@@ -4,14 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Frames live in `design.figcraft` on a page named for this ticket, at 1440×900 (plus 1280 wide where layout changes)
-- [ ] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
-- [ ] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
-- [ ] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply
-- [ ] Current brush visible from the studio edge
-- [ ] Quick brush picker with stroke previews
-- [ ] Full library: categories, search, favourites, duplicate, delete
-- [ ] Vector brush library in the same pattern
+- [x] Frames live in `design.figcraft` on a page named for this ticket, at 1440×900 (plus 1280 wide where layout changes)
+- [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
+- [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
+- [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
+- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (loading and import errors moved to 19)
+- [x] Current brush visible from the studio edge
+- [x] Quick brush picker with stroke previews
+- [x] Full library: categories, search, favourites, duplicate, delete
+- [x] Vector brush library in the same pattern
