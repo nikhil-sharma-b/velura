@@ -15,3 +15,9 @@
 - [x] Curve editor for each modulator
 - [x] Live preview updates as values change
 - [x] Save, save as new, reset
+
+**Design decisions that change behaviour (carry into DESIGN.md, ticket 18):**
+
+- Dynamics mappings: one open at a time, the rest fold to a row with a curve thumbnail (the code shows all open).
+- Curve editor: arrow keys nudge the focused point (the code only has Delete).
+- Reset to saved is an icon button with a tooltip in the footer.
