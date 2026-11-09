@@ -4,17 +4,17 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Frames live in `design.figcraft` on a page named for this ticket, at 1440×900 (plus 1280 wide where layout changes)
-- [ ] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
-- [ ] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
-- [ ] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply
-- [ ] Edge reveal frames for all four edges, unpinned and pinned
-- [ ] Active-tool marker that is visible at a glance
-- [ ] Zoom indicator and fit-to-screen control
-- [ ] Brush size cursor at small, medium and large sizes, and over light and dark art
-- [ ] Sync states: saved, saving, offline, failed
-- [ ] Zen mode (everything hidden) and how to leave it
-- [ ] Behaviour note updated to match the final frames
+- [x] Frames live in `design.figcraft` on a page named for this ticket, at 1440×900 (plus 1280 wide where layout changes)
+- [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
+- [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
+- [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply
+- [x] Edge reveal frames for all four edges, unpinned and pinned
+- [x] Active-tool marker that is visible at a glance
+- [x] Zoom indicator and fit-to-screen control
+- [x] Brush size cursor at small, medium and large sizes, and over light and dark art
+- [x] Sync states: saved, saving, offline, failed
+- [x] Zen mode (everything hidden) and how to leave it
+- [x] Behaviour note updated to match the final frames
