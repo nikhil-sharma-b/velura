@@ -19,6 +19,9 @@
 - [x] Zen mode (everything hidden) and how to leave it
 - [x] Behaviour note updated to match the final frames
 
-## Addendum: smoothing
+## Addendum: brush dot
 
-- [x] Smoothing (stabilisation) slider on the bottom edge after size: wave icon, 0–100%, tooltip with the value (frames 2d, 3, 4, 2a, 2c; foundations Controls; behaviour note point 12)
+- [x] Bottom edge has no sliders: pin, current brush, swatches and one brush dot, centred, the same in every studio frame on every page
+- [x] Brush dot shows size and opacity; drag sideways to resize, [ and ] still work; tooltip "Brush settings"
+- [x] Click opens the brush card (frame 2e): Size, Opacity (Strength for smudge), Smoothing; closes on stroke or Esc
+- [x] Foundations Controls has the brush dot and brush card; behaviour note point 12
