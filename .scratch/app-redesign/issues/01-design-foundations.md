@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Foundations page in `design.figcraft` with every token named and shown
-- [ ] Icon page holds the final icon set, with the archived brush-drawn set clearly marked
-- [ ] Contrast of text and icons on paper checked (≥4.5:1 text, ≥3:1 icons)
-- [ ] Motion: fade timings and easing for edge reveal and dialogs written down
+- [x] Foundations page in `design.figcraft` with every token named and shown
+- [x] Icon page holds the final icon set, with the archived brush-drawn set clearly marked
+- [x] Contrast of text and icons on paper checked (≥4.5:1 text, ≥3:1 icons)
+- [x] Motion: fade timings and easing for edge reveal and dialogs written down
