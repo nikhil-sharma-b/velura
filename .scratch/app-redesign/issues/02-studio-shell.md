@@ -18,3 +18,7 @@
 - [x] Sync states: saved, saving, offline, failed
 - [x] Zen mode (everything hidden) and how to leave it
 - [x] Behaviour note updated to match the final frames
+
+## Addendum: smoothing
+
+- [x] Smoothing (stabilisation) slider on the bottom edge after size: wave icon, 0–100%, tooltip with the value (frames 2d, 3, 4, 2a, 2c; foundations Controls; behaviour note point 12)
