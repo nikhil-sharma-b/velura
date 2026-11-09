@@ -40,6 +40,9 @@ next-env.d.ts
 tmp/
 test-assets/
 
-# scratch
-/.scratch
+# scratch: only milestone issue files are tracked
+/.scratch/*
+!/.scratch/*/
+/.scratch/*/*
+!/.scratch/*/issues/
 .vercel
