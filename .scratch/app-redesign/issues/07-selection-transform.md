@@ -22,3 +22,5 @@
 - Modifier-held modes light the matching mode button and badge the cursor.
 - With rulers on, the top and left edges move in by 24 px.
 - Snapped handles turn vermilion.
+
+- Bars end in a quiet tip (12px, muted, right-aligned) that fills the free space: modifier keys for the current tool. Kept to a few words so it never cuts off; left out when the bar is full (magic wand, vector brush).
