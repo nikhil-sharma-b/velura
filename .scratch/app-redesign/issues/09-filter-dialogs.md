@@ -22,3 +22,4 @@
 - Ranges are the code's (`engine/filters/filter.ts`, `feather-dialog.tsx`).
 - New against the code: a Preview switch (filters always preview today), a feather preview band (feather previews nothing today), a "Previewing…" state, and Enter to apply.
 - "Within selection" chip when a selection limits the filter; feather has none, since it is always about the selection.
+- Opening: filters from a new layer menu (right-click a row, or its …) → Filters submenu (9f); feather from the Feather field in the selection bar (9g); all four stay in the command palette. The layer menu is new (the code has none) and is on the foundations page.
