@@ -10,4 +10,4 @@
 - [ ] Card menu: keyboard focus on an item (distinct from hover, if it differs)
 - [ ] Rename: the name rejected by the server (error under the field)
 - [ ] Duplicate and delete: failure messages
-- [ ] Empty library: hover and focus on the dashed New document tile
+- [ ] Empty and failed states: hover and focus on New document and Try again
