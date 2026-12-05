@@ -25,4 +25,6 @@
 - Offline and sync use the existing sync slot (foundations sync icons); only Share needs a connection, so only it disables.
 - Everything is centred or uses existing slots, so 1280 wide changes nothing and has no frame. No empty states apply.
 - Foundations → "Controls · System states (ticket 15)": top-bar icon chip states, sync-slot spinner, Restart canvas button, veil, preview blur and Copy link rules.
+- 15o has no sync icon: nothing is synced until the document opens. Its buttons reuse the states drawn in 15g–i.
+- Restart canvas, Restarting… and Reload page share one fixed-width button so the label change never moves it.
 - Code changes are in app redesign code 04.
