@@ -19,5 +19,5 @@
 ## Result
 
 - Painted stroke: `.scratch/app-redesign/assets/my-storke.svg` (the Logo V layer; a stray dot off the canvas and two empty paths were dropped).
-- Smoothed (centripetal Catmull-Rom) and thickened with Clipper2 round offsets: +12 px each side for the logo and large icons, +20 for 32–48 px icons, +32 for the 16 px favicon. As painted it was lighter than Inter Medium beside it.
-- Swapped into 42 logos and 13 marks across sign-in, shared view, foundations and "Brand — logo"; `velura-logo.svg`, `velura-mark.svg` (+12) and `velura-mark-small.svg` (+32) re-exported.
+- Smoothed (centripetal Catmull-Rom) and thickened with Clipper2 round offsets: +28 px each side for the logo and large icons, +36 for 32–48 px icons, +48 for the 16 px favicon. +12 was the first pass; it read too light.
+- Swapped into 42 logos and 13 marks across sign-in, shared view, foundations and "Brand — logo"; `velura-logo.svg`, `velura-mark.svg` (+28) and `velura-mark-small.svg` (+48) re-exported.
