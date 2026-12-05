@@ -19,4 +19,4 @@
 - Lockup: V at 80% of the type size, landing on the cap height, its turn on the baseline; "elura" in Inter Medium −1%, starting 5% of the type size past the stroke at mid x-height. 20 px in page headers, and never smaller. The V alone is the app icon.
 - The painted stroke is thickened 28 px each side (at 690 px tall) so the V leads the word; icons at 32–48 px use +36 and the 16 px favicon +48. Weights compared in "Logo weights" on the "Brand — logo" page.
 - SVGs for code: `.scratch/app-redesign/assets/velura-logo.svg` (the whole logo, outlined), `velura-mark.svg` and `velura-mark-small.svg` (the V alone).
-- Foundations → "Logo (Brand — logo page)". Sign-in (13): the logo is the last word of the title "Sign in to Velura" at 32 px, with no logo top-left. Shared view (14): logo in the header. Code changes are in 33.
+- Foundations → "Logo (Brand — logo page)". Sign-in (13): the logo is the last word of the title "Sign in to Velura" at 32 px, with no logo top-left. Shared view (14): logo in the header. Code changes are in app redesign code 01.

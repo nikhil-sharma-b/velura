@@ -1,8 +1,8 @@
-# 33: Logo code changes
+# 01: Logo code changes
 
-**What to build:** Put ticket 32's logo into the app.
+**What to build:** Put app redesign 32's logo into the app.
 
-**Blocked by:** 32
+**Blocked by:** app redesign 32 (design)
 
 **Status:** ready-for-agent
 

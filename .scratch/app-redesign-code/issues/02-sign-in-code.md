@@ -1,8 +1,8 @@
-# 30: Sign-in code changes from the design
+# 02: Sign-in code changes from the design
 
-**What to build:** The code changes ticket 13's design needs.
+**What to build:** The code changes app redesign 13's design needs.
 
-**Blocked by:** 13
+**Blocked by:** app redesign 13 (design)
 
 **Status:** ready-for-agent
 
