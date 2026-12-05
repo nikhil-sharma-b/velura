@@ -1,0 +1,15 @@
+# 05: Error pages code changes from the design
+
+**What to build:** The code changes app redesign 16's design needs.
+
+**Blocked by:** app redesign 16 (design), 01 (the logo)
+
+**Status:** ready-for-agent
+
+- [ ] Root `app/not-found.tsx` (16a–d): paper ground, the logo, the page-not-found illustration, "There's nothing at this address.", "The link may be mistyped, or the page has moved." and Open Velura (outline, label then ArrowRight) to `/`
+- [ ] `app/global-error.tsx` (16e–j) with its own `<html>`, `<body>`, styles and fonts: the torn-sheet illustration, "Something went wrong on our side.", "Your paintings are safe. Try again in a moment.", Try again and the Open Velura text button. Try again calls `retry()` and shows a spinner and "Trying…" in the same 128-wide button; `retry()` returns nothing, so count attempts outside the component; if it fails again the page says "Still not working.", "Your paintings are safe. Reload the page, or come back in a few minutes." with Reload page in that slot
+- [ ] Share page for an unknown or revoked token (`app/s/[token]/not-found.tsx`, 16k–l): the logo, the hanging-frame illustration, "This shared painting isn't available.", "The artist may have stopped sharing it, or the link is incomplete." and Open Velura (40 high on phone); it still answers 404 and isn't indexed
+- [ ] Document missing or not yours (`DocumentNotFound`, 16m–q): the logo, the document-missing illustration, "This document isn't here.", "It may have been deleted, or it belongs to another account.", "You're signed in as <email>." (a hairline bar 180 × 10 in that line until the address loads, 16q), Back to library (to `/library`) and Use a different account
+- [ ] `app/(cloud)/d/[documentId]/error.tsx` shows 16m only for the missing-or-not-yours error; any other error opening a document shows "Couldn't open" (code 04)
+- [ ] Use a different account signs out and opens sign in, and signing in returns to the document (sign in has no return path today)
+- [ ] The four illustrations come from Foundations → "Controls · Error pages (ticket 16)" as SVG
