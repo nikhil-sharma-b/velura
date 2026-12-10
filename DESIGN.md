@@ -51,7 +51,7 @@ Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants
 | `primary-hover`   | #3A3631 | #D8D1C4                                 | Primary button fill, hover                            |
 | `primary-pressed` | #000000 | #C9C1B3                                 | Primary button fill, pressed                          |
 
-- Overlays are a token at an opacity: hover ink 6%, pressed ink 10%, active row ink 6%, active tool disc ink 8%, text selection vermilion 20%, modal scrim paper 70%, blocking veil paper 85%.
+- Overlays are a token at an opacity: hover ink 6%, pressed ink 10%, active row ink 6%, active tool disc ink 8%, drop-inside target vermilion 10%, text selection vermilion 20%, modal scrim paper 70%, blocking veil paper 85%.
 - Dark mode swaps each token for its twin and **keeps the opacity**.
 - Light tool-tip hint colour #8A8378; in dark, placeholders, empty-state lines, shortcut hints, the hex "#" and tool tips use `ink-2` (ink-3 and #8A8378 fail on dark raised).
 - Shadows: dialog shadow in light; in dark, black at 2.5× the light opacity, at most 60%.
@@ -91,7 +91,7 @@ Inter, two weights only (Regular 400, Medium 500).
 
 ## Icons
 
-- Phosphor **Light**, 24px on a 24 grid; 16px for pins and inline marks.
+- Phosphor **Light**, 24px on a 24 grid; 16px for pins and inline marks; 12px only inside a 16px thumbnail badge (layer kind, ticket 22).
 - Colour `ink`; disabled `ink-3`.
 - Custom icons only where Phosphor has none, drawn to the same rules: 256 viewBox, stroke 12, round caps and joins. Smudge (`SmudgeA2` on the Icons page) is the first.
 - Hit target 40×40 even when the icon is 24.
@@ -111,7 +111,7 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Tooltip:** ink at 90%, pill, 12px label plus shortcut in ink-3 (ink-2 in dark); 8px from the control; never covers the canvas point under the pen. Dark: inverts (ink 90%, paper label).
 - **Pin:** 16px. Outline ink at 60% = off; filled vermilion = on. Tooltip "Pin tools" / "Unpin tools".
 - **Active tool:** 36px ink disc at 8% behind the icon.
-- **Focus ring:** 2px vermilion ring with a 2px gap, keyboard only, never clipped.
+- **Focus ring:** 2px vermilion ring with a 2px gap, keyboard only, never clipped. A row that runs edge to edge in its sheet takes the ring 2px inside the row (radius 8) instead.
 - **Paper fade (veil):** paper 96% → 85% at 40% → 0, 220px from the edge, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
 - **Top-bar icon control:** 36×36 chip, radius 8; hover ink 6%, pressed ink 10%, focus ring; disabled icon ink-3.
 - **Primary button:** ink fill, paper label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label. Inverts in dark.
@@ -123,7 +123,7 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true.
 - **Document card:** 4:3 thumbnail, radius 10, hairline inside edge; DotsThree on hover.
 - **Storage meter:** 120px; turns vermilion at 90%, vermilion-ink when full.
-- **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred.
+- **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A toast with actions puts its outline buttons under the message and stays 12s.
 - **Brush cursor:** inner ring ink 1px, outer ring white 70% 1px, 6px minimum, centre dot over 60px; same in both themes.
 - **Logo:** vermilion painted V then "elura" in Inter Medium −1%, ink (paper on dark). 20px in page headers, never smaller, top-left at the screen inset. The V alone is the app icon; 48px and under use heavier cuts.
 - **Loading placeholders:** hairline blocks and bars at the final size (e.g. 180 × 10), so nothing moves when content arrives.
@@ -211,6 +211,11 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 8. Blend and opacity under the list apply to the active layer. The blend list is grouped like the engine's modes: Normal, darken, lighten, contrast, difference, colour.
 9. Footer: Add layer, Add vector layer, Group, Place an image, Add mask, Duplicate, Delete, each with a tooltip. Delete and Clear always confirm, with the code's wording: You can undo it afterwards.
 10. Same size at 1280, so there is no separate 1280 frame.
+11. Keyboard focus (22a–22e): the foundations ring; a row's ring sits 2 px inside the row. The list is one Tab stop (↑ ↓ rows, → ← open and close a group, Enter makes active, F2 renames), then the row's lock and eye, whose tooltips show on focus; the lock shows while focused (new: the code tabs through every control).
+12. Drop inside (22f): over the middle of a group row, a vermilion 10% fill, a 1 px vermilion line and "Drop to move inside"; no drop line. A closed group opens after 600 ms (new: the code draws a 2 px ring, a 15% fill and a "Move into group" tag).
+13. Thumbnails (22g, 22h): a hairline tile until each is drawn, names at once; a layer with nothing on it is a dashed ink-2 outline.
+14. Kinds (22i–22k): a 16 px badge on the thumbnail, PenNib for vector, Image for a placed photo (new: the code badges vector with BezierCurve and photos not at all); the meta line starts with Vector or Photo. A photo's Move, scale or rotate and Paint on it live in the row menu (new: the code puts buttons in the row). A stroke on the photo brings a toast with Add mask (new) and Paint on it; it stays 12 s.
+15. Painting the mask (22l): a 2 px vermilion ring on the mask thumbnail, "Painting the mask" in the meta line, the footer's mask button on (new: the code names the state nowhere). Foundations → "Controls · Layers (ticket 22)" has every state.
 
 ### Selection & transform (07)
 
