@@ -1,6 +1,6 @@
 # DESIGN.md — Velura
 
-The design system for the redesigned app, written from the finished frames in [`design.figcraft`](design.figcraft). When this file and a frame disagree, the frame wins; fix this file.
+The design system for the redesigned app, written from the finished frames in `design.figcraft`. When this file and a frame disagree, the frame wins; fix this file.
 
 **Direction: empty paper.** The painting owns the screen. Rice paper and sumi ink, one vermilion accent, tools that appear only when asked. Every surface is built from the tokens below.
 
@@ -8,26 +8,26 @@ The design system for the redesigned app, written from the finished frames in [`
 
 Open `design.figcraft` in FigCraft and pick the page by name; FigCraft has no per-page URL, so the page name and id are the link (ids work with FigCraft tools and scripts). Each surface page has a dark twin right after it with the same frame names and positions, on a #121110 page background. Frames are 1440×900; a 1280 frame exists only where layout changes. Frame names start with an id (`2c`, `11g`, `15o`) that tickets and notes cite.
 
-| Ticket | Page                                              | Page id | Dark twin · id                                   | What is on it                                              |
-| ------ | ------------------------------------------------- | ------- | ------------------------------------------------ | ---------------------------------------------------------- |
-| 01     | [Foundations](design.figcraft)                    | 1587    | —                                                | Every token, control and motion rule                       |
-| 01     | [Icons](design.figcraft)                          | 1137    | —                                                | Final Phosphor Light set; brush-drawn set archived         |
-| 02     | [Studio — empty paper](design.figcraft)           | 1049    | Studio — empty paper (dark) · 19592              | Edge reveal, pin, zoom, sync, Zen, brush dot, brush cursor |
-| 03     | [Studio — brushes](design.figcraft)               | 2025    | Studio — brushes (dark) · 20322                  | Current brush, quick picker, raster and vector library     |
-| 04     | [Studio — brush editor](design.figcraft)          | 2811    | Studio — brush editor (dark) · 21097             | Brush editor sheet                                         |
-| 05     | [Studio — colour](design.figcraft)                | 4099    | Studio — colour (dark) · 22330                   | Colour picker, eyedropper, recent, palettes                |
-| 06     | [Studio — layers](design.figcraft)                | 5023    | Studio — layers (dark) · 23244                   | Layer sheet                                                |
-| 07     | [Studio — selection & transform](design.figcraft) | 6447    | Studio — selection & transform (dark) · 24676    | Selection bar, transform, rulers, guides, straight-edge    |
-| 08     | [Studio — vector](design.figcraft)                | 7480    | Studio — vector (dark) · 25680                   | Vector tools, pen, node tool, style panel                  |
-| 09     | [Studio — filters](design.figcraft)               | 8703    | Studio — filters (dark) · 26405                  | Filter card                                                |
-| 10     | [Studio — commands & settings](design.figcraft)   | 9800    | Studio — commands & settings (dark) · 27415      | Command palette, settings, shortcuts                       |
-| 11     | Studio — export, share & versions                 | 11559   | Studio — export, share & versions (dark) · 28611 | Export/share card, version history                         |
-| 12     | [Library — documents](design.figcraft)            | 13402   | Library — documents (dark) · 30333               | Document library, new document, storage                    |
-| 13     | [Account — sign in](design.figcraft)              | 14957   | Account — sign in (dark) · 31480                 | Sign-in, account menu, carry-over                          |
-| 14     | [Share — view](design.figcraft)                   | 15905   | Share — view (dark) · 32127                      | Public shared view                                         |
-| 15     | [Studio — system states](design.figcraft)         | 17380   | Studio — system states (dark) · 32452            | Unsupported browser, GPU lost, opening, offline/sync       |
-| 16     | [Errors — pages](design.figcraft)                 | 19144   | Errors — pages (dark) · 33860                    | 404, server error, share unavailable, document missing     |
-| 32/34  | [Brand — logo](design.figcraft)                   | 16612   | —                                                | Logo construction and exports                              |
+| Ticket | Page                              | Page id | Dark twin · id                                   | What is on it                                              |
+| ------ | --------------------------------- | ------- | ------------------------------------------------ | ---------------------------------------------------------- |
+| 01     | Foundations                       | 1587    | —                                                | Every token, control and motion rule                       |
+| 01     | Icons                             | 1137    | —                                                | Final Phosphor Light set; brush-drawn set archived         |
+| 02     | Studio — empty paper              | 1049    | Studio — empty paper (dark) · 19592              | Edge reveal, pin, zoom, sync, Zen, brush dot, brush cursor |
+| 03     | Studio — brushes                  | 2025    | Studio — brushes (dark) · 20322                  | Current brush, quick picker, raster and vector library     |
+| 04     | Studio — brush editor             | 2811    | Studio — brush editor (dark) · 21097             | Brush editor sheet                                         |
+| 05     | Studio — colour                   | 4099    | Studio — colour (dark) · 22330                   | Colour picker, eyedropper, recent, palettes                |
+| 06     | Studio — layers                   | 5023    | Studio — layers (dark) · 23244                   | Layer sheet                                                |
+| 07     | Studio — selection & transform    | 6447    | Studio — selection & transform (dark) · 24676    | Selection bar, transform, rulers, guides, straight-edge    |
+| 08     | Studio — vector                   | 7480    | Studio — vector (dark) · 25680                   | Vector tools, pen, node tool, style panel                  |
+| 09     | Studio — filters                  | 8703    | Studio — filters (dark) · 26405                  | Filter card                                                |
+| 10     | Studio — commands & settings      | 9800    | Studio — commands & settings (dark) · 27415      | Command palette, settings, shortcuts                       |
+| 11     | Studio — export, share & versions | 11559   | Studio — export, share & versions (dark) · 28611 | Export/share card, version history                         |
+| 12     | Library — documents               | 13402   | Library — documents (dark) · 30333               | Document library, new document, storage                    |
+| 13     | Account — sign in                 | 14957   | Account — sign in (dark) · 31480                 | Sign-in, account menu, carry-over                          |
+| 14     | Share — view                      | 15905   | Share — view (dark) · 32127                      | Public shared view                                         |
+| 15     | Studio — system states            | 17380   | Studio — system states (dark) · 32452            | Unsupported browser, GPU lost, opening, offline/sync       |
+| 16     | Errors — pages                    | 19144   | Errors — pages (dark) · 33860                    | 404, server error, share unavailable, document missing     |
+| 32/34  | Brand — logo                      | 16612   | —                                                | Logo construction and exports                              |
 
 Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants" (an early exploration). Tickets 19–29 add remaining states to these pages; implement those from the frames once their tickets close.
 
