@@ -9,3 +9,4 @@
 - [ ] Keyboard focus on the wheel thumb, lightness slider, hex field, swatches and palette controls, using the foundations focus ring
 - [ ] Palettes loading (placeholder rows, no layout shift when they land)
 - [ ] A palette create, rename, add or remove that fails to save, with a message that says what happened and what to do
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

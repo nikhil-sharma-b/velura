@@ -11,3 +11,4 @@
 - [ ] Thumbnails loading, and a layer with nothing on it yet
 - [ ] Vector layer and placed-photo rows (their badges and the photo's "Paint on" warning)
 - [ ] Painting the mask: how the row shows the mask is the target
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

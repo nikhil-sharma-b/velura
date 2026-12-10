@@ -11,3 +11,4 @@
 - [ ] Rename: the name rejected by the server (error under the field)
 - [ ] Duplicate and delete: failure messages
 - [ ] Empty and failed states: hover and focus on New document and Try again
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

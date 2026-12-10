@@ -10,3 +10,4 @@
 - [ ] Hover and focus states for the tab switcher, footer buttons, selects and the remove-mapping button
 - [ ] Loading state while an imported tip or paper texture is read, with no layout shift
 - [ ] Wet, fluid and blot variants of the Rendering tab (settings that appear for those brushes)
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

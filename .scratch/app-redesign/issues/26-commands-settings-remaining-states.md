@@ -11,3 +11,4 @@
 - [ ] Reset all disabled (no changes) and pressed
 - [ ] Shortcut search matched by pressed keys, and no match
 - [ ] Keyboard focus moving through the sections column and the shortcut rows
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

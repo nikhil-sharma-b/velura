@@ -12,3 +12,4 @@
 - [ ] Feather selection dialog in this language
 - [ ] Commands that need a selection when there is none (disabled state in menus and the palette)
 - [ ] Transforming placed photos and vector objects (their handles if they differ)
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

@@ -1,0 +1,15 @@
+# 06: Dark mode code changes from the design
+
+**What to build:** The code changes app redesign 17's design needs.
+
+**Blocked by:** app redesign 17 (design), and the code that brings in ticket 01's light tokens (paper, ink, hairline, vermilion and the rest; not ticketed yet: `:root` still holds the shadcn greys)
+
+**Status:** ready-for-agent
+
+- [ ] `.dark` in `app/globals.css` holds the dark twin of each redesign token (Foundations → "Dark mode (ticket 17)"): paper #1A1917, paper-raised #24221F, hairline #3A3631, ink #ECE6DA, ink-2 #A8A094, ink-3 #5E5950, vermilion #D9542B (unchanged), vermilion-ink #EC7A52, mist as text #8E9BA3. Each replaces today's grey-and-violet dark values (#242526, the violet `--primary` and `--ring`, and the rest). The `--brand-*` stops stay the same in both themes, as their comment says Wherever a light rule uses a token at an opacity (hover ink 6%, selection ink 15%, scrims paper 70%), the dark rule keeps that opacity
+- [ ] The primary button and the tooltip invert in dark: ink fill with a paper label. Primary hover #D8D1C4, pressed #C9C1B3. This drops the "`--tooltip` is the same in both themes" rule; check the inverted tooltip against the dark surround
+- [ ] Shadows in dark are black at 2.5× the light opacity, at most 60%
+- [ ] The paper fade (veil) in dark runs from dark paper at 96% at the edge to 92% halfway to 0, so edge controls keep ink-2 at 4.5:1 or more over white art
+- [ ] Placeholders, empty-state lines, shortcut hints, the hex "#" and tool tips use ink-2 in dark. Only disabled, busy and hidden-layer text stays ink-3
+- [ ] Art is never themed: the canvas, the document's paper (`WORKSPACE_BACKGROUND` and `--canvas-matting` are the surround, not the paper, and the surround becomes dark paper #1A1917), layer and document thumbnails, paint swatches, the lightness ramp, the eyedropper loupe, paper samples and the brush cursor look the same in both themes. Swatches under 1.6:1 against dark paper or paper-raised (ink, for one) get a 1px inner ring of ink at 24%
+- [ ] The theme still follows the system, and D still toggles it

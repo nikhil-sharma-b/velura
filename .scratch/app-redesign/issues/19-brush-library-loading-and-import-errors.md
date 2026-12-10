@@ -11,3 +11,4 @@
 - [ ] Partly imported set: what came in, what didn't and why
 - [ ] Keyboard focus on cards, set rows, the Raster/Vector switch, search and menu items, using the foundations focus ring
 - [ ] Disabled states where they apply (e.g. Move to set… with no other user set, import while one is running)
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

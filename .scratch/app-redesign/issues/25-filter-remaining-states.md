@@ -11,3 +11,4 @@
 - [ ] Empty selection: the chip and what the filter does
 - [ ] 1280-wide frame check
 - [ ] Keyboard focus on the Preview switch, Cancel and Apply
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"

@@ -12,3 +12,4 @@
 - [ ] Version history with no versions yet (empty)
 - [ ] Restoring in progress and restore failed (the code's "That version could not be saved")
 - [ ] Tooltips drawn for the Export, sync and close buttons
+- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"
