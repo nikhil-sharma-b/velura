@@ -1,0 +1,315 @@
+# DESIGN.md — Velura
+
+The design system for the redesigned app, written from the finished frames in [`design.figcraft`](design.figcraft). When this file and a frame disagree, the frame wins; fix this file.
+
+**Direction: empty paper.** The painting owns the screen. Rice paper and sumi ink, one vermilion accent, tools that appear only when asked. Every surface is built from the tokens below.
+
+## Where the frames live
+
+Open `design.figcraft` in FigCraft and pick the page by name; FigCraft has no per-page URL, so the page name and id are the link (ids work with FigCraft tools and scripts). Each surface page has a dark twin right after it with the same frame names and positions, on a #121110 page background. Frames are 1440×900; a 1280 frame exists only where layout changes. Frame names start with an id (`2c`, `11g`, `15o`) that tickets and notes cite.
+
+| Ticket | Page                                              | Page id | Dark twin · id                                   | What is on it                                              |
+| ------ | ------------------------------------------------- | ------- | ------------------------------------------------ | ---------------------------------------------------------- |
+| 01     | [Foundations](design.figcraft)                    | 1587    | —                                                | Every token, control and motion rule                       |
+| 01     | [Icons](design.figcraft)                          | 1137    | —                                                | Final Phosphor Light set; brush-drawn set archived         |
+| 02     | [Studio — empty paper](design.figcraft)           | 1049    | Studio — empty paper (dark) · 19592              | Edge reveal, pin, zoom, sync, Zen, brush dot, brush cursor |
+| 03     | [Studio — brushes](design.figcraft)               | 2025    | Studio — brushes (dark) · 20322                  | Current brush, quick picker, raster and vector library     |
+| 04     | [Studio — brush editor](design.figcraft)          | 2811    | Studio — brush editor (dark) · 21097             | Brush editor sheet                                         |
+| 05     | [Studio — colour](design.figcraft)                | 4099    | Studio — colour (dark) · 22330                   | Colour picker, eyedropper, recent, palettes                |
+| 06     | [Studio — layers](design.figcraft)                | 5023    | Studio — layers (dark) · 23244                   | Layer sheet                                                |
+| 07     | [Studio — selection & transform](design.figcraft) | 6447    | Studio — selection & transform (dark) · 24676    | Selection bar, transform, rulers, guides, straight-edge    |
+| 08     | [Studio — vector](design.figcraft)                | 7480    | Studio — vector (dark) · 25680                   | Vector tools, pen, node tool, style panel                  |
+| 09     | [Studio — filters](design.figcraft)               | 8703    | Studio — filters (dark) · 26405                  | Filter card                                                |
+| 10     | [Studio — commands & settings](design.figcraft)   | 9800    | Studio — commands & settings (dark) · 27415      | Command palette, settings, shortcuts                       |
+| 11     | Studio — export, share & versions                 | 11559   | Studio — export, share & versions (dark) · 28611 | Export/share card, version history                         |
+| 12     | [Library — documents](design.figcraft)            | 13402   | Library — documents (dark) · 30333               | Document library, new document, storage                    |
+| 13     | [Account — sign in](design.figcraft)              | 14957   | Account — sign in (dark) · 31480                 | Sign-in, account menu, carry-over                          |
+| 14     | [Share — view](design.figcraft)                   | 15905   | Share — view (dark) · 32127                      | Public shared view                                         |
+| 15     | [Studio — system states](design.figcraft)         | 17380   | Studio — system states (dark) · 32452            | Unsupported browser, GPU lost, opening, offline/sync       |
+| 16     | [Errors — pages](design.figcraft)                 | 19144   | Errors — pages (dark) · 33860                    | 404, server error, share unavailable, document missing     |
+| 32/34  | [Brand — logo](design.figcraft)                   | 16612   | —                                                | Logo construction and exports                              |
+
+Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants" (an early exploration). Tickets 19–29 add remaining states to these pages; implement those from the frames once their tickets close.
+
+## Tokens
+
+### Colour
+
+| Token             | Light   | Dark                                    | Use · contrast on paper (light / dark)                |
+| ----------------- | ------- | --------------------------------------- | ----------------------------------------------------- |
+| `paper`           | #F4F0E8 | #1A1917                                 | Ground, canvas surround                               |
+| `paper-raised`    | #FBF9F4 | #24221F                                 | Dialogs, popovers, bars                               |
+| `hairline`        | #DED7C9 | #3A3631                                 | Dividers and outlines only                            |
+| `ink`             | #1E1C19 | #ECE6DA                                 | Text, icons · 15.0:1 / 14.1:1                         |
+| `ink-2`           | #6B655C | #A8A094                                 | Secondary text · 5.1:1 / 6.8:1                        |
+| `ink-3`           | #A39C90 | #5E5950                                 | Disabled only · 2.4:1 / 2.5:1 (2.3:1 on dark raised)  |
+| `vermilion`       | #D9542B | #D9542B                                 | Accent marks, pin on · 3.5:1 / 4.4:1 · **never text** |
+| `vermilion-ink`   | #B8431F | #EC7A52                                 | Accent text, errors · 4.8:1 / 6.3:1                   |
+| `sage`            | #9AA38E | unchanged                               | Swatch, success mark · decorative                     |
+| `stone`           | #B8AE9C | unchanged                               | Swatch · decorative                                   |
+| `mist`            | #5E6B73 | unchanged (as text: `mist-ink` #8E9BA3) | Swatch · 4.8:1                                        |
+| `primary-hover`   | #3A3631 | #D8D1C4                                 | Primary button fill, hover                            |
+| `primary-pressed` | #000000 | #C9C1B3                                 | Primary button fill, pressed                          |
+
+- Overlays are a token at an opacity: hover ink 6%, pressed ink 10%, active row ink 6%, active tool disc ink 8%, text selection vermilion 20%, modal scrim paper 70%, blocking veil paper 85%.
+- Dark mode swaps each token for its twin and **keeps the opacity**.
+- Light tool-tip hint colour #8A8378; in dark, placeholders, empty-state lines, shortcut hints, the hex "#" and tool tips use `ink-2` (ink-3 and #8A8378 fail on dark raised).
+- Shadows: dialog shadow in light; in dark, black at 2.5× the light opacity, at most 60%.
+
+### Type
+
+Inter, two weights only (Regular 400, Medium 500).
+
+| Role         | Spec                | Used for                                   |
+| ------------ | ------------------- | ------------------------------------------ |
+| Page title   | 32 / Medium / −1%   | Page and wall-label titles                 |
+| Dialog title | 20 / Medium         | Dialogs                                    |
+| Body         | 15 / Regular / 150% | Running text                               |
+| Label        | 13 / Regular        | Document title, layer names, settings rows |
+| Meta         | 12 / Regular        | Tooltips, hex values, zoom %               |
+
+- Numbers use tabular figures (sizes, zoom, opacity).
+- No uppercase labels, no eyebrows.
+
+### Spacing
+
+- 4-point scale: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64.
+- Screen-edge inset 28. Icon rhythm 48 (24 icon + 24 gap). Pin sits 16 from the first icon.
+
+### Radii
+
+- 2 shared painting · 6 inputs and outline buttons · 8 top-bar icon chips · 10 swatch chips and document cards · 12 dialogs, popovers, toasts · full for tooltips, swatches, thumbnails, pills.
+
+### Motion — quiet fades, nothing bounces
+
+- Ease: `cubic-bezier(0.16, 1, 0.3, 1)` for everything that appears.
+- Edge reveal: 400ms dwell, then 180ms fade in (opacity plus 4px slide from the edge). Hide: 120ms fade, instant when a stroke starts.
+- Tooltip: 400ms delay, 120ms fade; moving between icons swaps instantly.
+- Popovers and dialogs: 200ms fade and 8px rise; close 140ms.
+- Toast: fades in 200ms, stays 4s (errors stay until dismissed). Duplicated card thumbnail fades in 200ms.
+- Reduced motion: fades only, no slides; delays stay.
+
+## Icons
+
+- Phosphor **Light**, 24px on a 24 grid; 16px for pins and inline marks.
+- Colour `ink`; disabled `ink-3`.
+- Custom icons only where Phosphor has none, drawn to the same rules: 256 viewBox, stroke 12, round caps and joins. Smudge (`SmudgeA2` on the Icons page) is the first.
+- Hit target 40×40 even when the icon is 24.
+- Every icon-only control has a tooltip with name and shortcut.
+- Final set: Icons page → "Final icon set · Phosphor Light 24px" (PaintBrush, Eraser, Lasso, ArrowsOutCardinal, Eyedropper, PaintBucket, Stack, ArrowCounterClockwise, ArrowClockwise, Export, SquaresFour, Plus, CloudCheck, smudge, pin off/on). Added by later surfaces: DotsThree, UserCircle, HardDrives, X, Warning, ArrowsClockwise, EnvelopeSimple, ArrowLeft, ArrowRight, CheckCircle, SignOut, CloudArrowUp, CloudSlash, CloudWarning, Copy.
+- "(archived) Brush-drawn icons" and the exploration board are not to be used.
+
+### Illustrations
+
+- ink-2 strokes 1.5 with round ends, paper-raised sheets, hairline fills, hairline shadow offset 5, dashes 5/5 for what is missing or leads nowhere. Vermilion only for an accent mark. Pictures only, never clickable.
+- Set: empty library, failed to load, unsupported browser, page not found, server error, share link unavailable, document missing.
+
+## Components
+
+Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
+
+- **Tooltip:** ink at 90%, pill, 12px label plus shortcut in ink-3 (ink-2 in dark); 8px from the control; never covers the canvas point under the pen. Dark: inverts (ink 90%, paper label).
+- **Pin:** 16px. Outline ink at 60% = off; filled vermilion = on. Tooltip "Pin tools" / "Unpin tools".
+- **Active tool:** 36px ink disc at 8% behind the icon.
+- **Focus ring:** 2px vermilion ring with a 2px gap, keyboard only, never clipped.
+- **Paper fade (veil):** paper 96% → 85% at 40% → 0, 220px from the edge, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
+- **Top-bar icon control:** 36×36 chip, radius 8; hover ink 6%, pressed ink 10%, focus ring; disabled icon ink-3.
+- **Primary button:** ink fill, paper label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label. Inverts in dark.
+- **Outline button:** hairline, radius 6, 32 high (40 on phone); hover ink 6%, pressed 10%, focus ring.
+- **Text button:** ink-2 label turning ink on hover; hover ink 6%, pressed 10%.
+- **Field:** paper-raised, hairline, radius 6 (40 high on sign-in); error swaps the hairline for vermilion-ink; the help line and error share one fixed slot.
+- **Slider:** knob travels inside the rail ends; a vermilion dot beside a setting marks a change from saved/default.
+- **Brush dot and brush card:** see behaviour rule 12; card holds Size, Opacity (Strength for smudge), Smoothing.
+- **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true.
+- **Document card:** 4:3 thumbnail, radius 10, hairline inside edge; DotsThree on hover.
+- **Storage meter:** 120px; turns vermilion at 90%, vermilion-ink when full.
+- **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred.
+- **Brush cursor:** inner ring ink 1px, outer ring white 70% 1px, 6px minimum, centre dot over 60px; same in both themes.
+- **Logo:** vermilion painted V then "elura" in Inter Medium −1%, ink (paper on dark). 20px in page headers, never smaller, top-left at the screen inset. The V alone is the app icon; 48px and under use heavier cuts.
+- **Loading placeholders:** hairline blocks and bars at the final size (e.g. 180 × 10), so nothing moves when content arrives.
+
+## Global rules
+
+- **No layout shift.** Opening, closing or changing state never moves the canvas or neighbouring controls. Busy labels change inside fixed widths; reserved slots stay reserved.
+- **Every state drawn:** default, hover, focus, active, disabled, empty, loading, error where they apply. Disabled is shown, never hidden.
+- **Dark mode:** follows `prefers-color-scheme`; D toggles it. Art is never recoloured (paintings, thumbnails, paint swatches, lightness ramp, loupe, paper samples, canvas strokes and paths). A swatch under 1.6:1 against dark paper or paper-raised gets a 1px inner ring of ink at 24%.
+- **On the canvas, follow the painting's paper, not the theme:** the veil, edge icons and title, canvas tooltips and pills, selection marks, rulers and the GPU-lost veil use whichever rules (light or dark) give more contrast against the paper. Cards, sheets, bars, menus and dialogs float above and follow the theme. A dark fade over a light painting never happens.
+- **Contrast:** text ≥ 4.5:1, icons ≥ 3:1; only disabled, busy and hidden-layer text may use ink-3.
+
+## Edge reveal and pin behaviour
+
+From "Note · Edge reveal behaviour" on Studio — empty paper (frames 1–5, 2a–2e, 4a).
+
+1. Never mid-stroke. While the pen or mouse button is down, edge tools stay hidden, even if the stroke reaches the edge.
+2. Reveal on purpose. Tools fade in only when the pen hovers or the mouse rests in a ~24px edge strip for ~400ms with nothing pressed. Each edge reveals on its own (frames 2, 2a, 2c, 2d).
+3. Draw through it. Only the icons are hit targets; the paper veil ignores the pointer. Starting a stroke anywhere else paints on the canvas and hides the tools at once.
+4. No layout shift. Tools float over the canvas and never move or resize it.
+5. Manual control. ` (backtick) shows or hides every edge; panning the canvas away from an edge works as usual. Tab is left alone: it moves keyboard focus, and focusing a control reveals its edge.
+6. Pin per edge. Every revealed edge shows its pin. Outline ink pin = off (edge auto-hides); filled vermilion pin = on (edge stays visible). Clicking toggles; tooltip reads “Pin tools” / “Unpin tools”. Also in Settings as “Keep tools visible”, for keyboard, touch and motor needs.
+7. Active tool. A soft ink disc (8%) sits behind the active tool icon.
+8. Zoom. Bottom edge, right: zoom % (click to type a value) and fit-to-screen. Pinch, Ctrl/⌘+scroll and the existing zoom keys work everywhere.
+9. Sync. Icon after the document title: saved, saving, offline, failed. A failed sync keeps the top edge revealed until it is seen.
+10. Zen. F (existing keybind) hides everything, including pinned edges; a hint pill shows for 2s. Esc or F returns. Edge reveal stays off in Zen; ` still shows everything for a moment.
+11. Brush cursor. Two-ring outline of the true brush size (see states sheet).
+12. Brush dot. Bottom edge, centred: pin, current brush, swatches, brush dot; no sliders on the edge. The dot's inner disc shows size and opacity. Drag sideways on it to resize (the canvas cursor follows); [ and ] still work. Tooltip "Brush settings". Click opens the brush card above it (frame 2e): Size, Opacity (Strength for smudge) and Smoothing. It closes when a stroke starts or on Esc.
+
+Related: the layer sheet follows the right edge's pin (pinned stays open, unpinned closes when the pen returns to the canvas); Settings → "Keep tools visible" has one switch per edge, and the switch and that edge's pin are the same setting. Rulers move the top and left edges in by 24.
+
+## Surface behaviour notes
+
+Each is the behaviour note on that surface's page, condensed to the rules code must follow. Read the frames for layout.
+
+### Brushes (03)
+
+- Current brush sits on the bottom edge (3a); the quick picker (3b) shows stroke previews; the full library (3c raster, 3d vector) has sets (Favourites, Built-in, Imported, own sets, New set…), search, and card menus differing for built-in (3f) and own brushes (3g). No-results search: 3e.
+
+### Brush editor (04)
+
+1. A sheet on the right edge, 360 wide, inset 28. It sits over the painting: the canvas never moves and the bottom edge stays live. Same size at 1280, so there is no separate 1280 frame.
+2. The preview redraws on every change with the brush's own engine. It sits above the tabs so every control is in view of it.
+3. Six tabs in two rows of three (Shape, Scatter, Colour, Grain, Rendering, Dynamics), so no name is cut.
+4. A vermilion dot beside a setting means it differs from the saved brush. The header says Edited.
+5. Save overwrites your own brushes. A built-in brush only offers Save as new. Reset goes back to the saved brush. All three are disabled until something changes.
+6. Settings that don't apply are shown disabled, never hidden (grain sliders with no paper), so the panel doesn't jump.
+7. A problem with a control (import failed) is said in that control's label line, in vermilion ink, so nothing below moves.
+8. Mappings: one open at a time, the rest fold to a row with a curve thumbnail (new: the code shows all open). On the curve: drag a point, click the line to add one, Delete removes the focused point, arrow keys nudge it (new: the code has no arrow keys yet).
+9. Slider knobs travel inside the rail ends, so a knob at 0% or 100% is never cut off.
+10. Escape closes the editor. Tooltips: Close brush editor (Esc), Reset to saved, Remove mapping.
+
+### Colour (05)
+
+1. Click the current swatch on the bottom edge and the picker opens in place, above the swatches, 16 above the edge. Nothing on the edge moves. Escape or a click on the canvas closes it.
+2. Wheel: hue round the rim, saturation out from the centre, drawn at the lightness below (as the code does). Lightness is a ramp through the current hue. Both knobs stay inside their track.
+3. Hex: the colour applies as soon as the text is one. Until then the field says Not a colour inside itself, so nothing moves; on leaving it, the field goes back to the last good colour.
+4. Eyedropper button (new) arms one pick. Holding ⌥ still works anywhere. Its tooltip says Eyedropper · Hold ⌥.
+5. Over the art the loupe shows the sampled colour on top and the current colour below, with the hex underneath. On pick both halves take the new colour for a moment and the bottom-edge swatch updates.
+6. Recent: the last colours painted with, newest first, one row.
+7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Hovering a swatch shows a remove badge. The … menu holds Rename and Delete palette…
+8. Empty: Recent and Palettes each say one line about how they fill.
+9. The picker is the same size at 1280, so there is no separate 1280 frame.
+
+### Layers (06)
+
+1. Collapsed, the right edge shows round thumbnails; the stack icon (tooltip Show layers) opens the sheet. The sheet replaces the thumbnails in the same place: 320 wide, inset 28, over the painting. The canvas never moves.
+2. The sheet follows the right edge's pin: pinned, it stays open; unpinned, it closes when the pen goes back to the canvas. The caret closes it.
+3. A row: thumbnail, name, blend and opacity, then lock and visibility. The lock shows on hover or when the layer is locked; its space is always kept so the eye never moves.
+4. Active row has an ink 6% fill. Hidden rows fade to ink-3 with the eye crossed out. Rows hidden by their group say so in their tooltip (as the code does).
+5. Groups have a caret and a folder tile; children indent 16. A clipped layer shows the elbow arrow in the lead column. A mask shows its own thumbnail beside the layer's.
+6. Drag: the row lifts with a shadow, its slot stays at 35%, and a vermilion line marks where it lands. Over the middle of a group row, the group itself highlights instead: drop inside.
+7. Double-click a name to rename in place; Enter keeps it, Escape cancels.
+8. Blend and opacity under the list apply to the active layer. The blend list is grouped like the engine's modes: Normal, darken, lighten, contrast, difference, colour.
+9. Footer: Add layer, Add vector layer, Group, Place an image, Add mask, Duplicate, Delete, each with a tooltip. Delete and Clear always confirm, with the code's wording: You can undo it afterwards.
+10. Same size at 1280, so there is no separate 1280 frame.
+
+### Selection & transform (07)
+
+1. Picking a selection tool shows one bar at the top centre: the five tools (M, ⇧M, L, ⇧L, W), the four modes, then that tool's options. The bar is a fixed 636 wide so switching tools never moves a button.
+2. Modes: Replace, Add (hold ⇧), Subtract (hold ⌥), Intersect (hold ⇧⌥), as in the engine. While a modifier is held, the cursor carries a + or − badge and the mode button lights.
+3. The outline is a 1 px paper line under 4/4 ink dashes, so it reads on light paper and on dark ink alike.
+4. Magic wand adds Tolerance and Sample (Active layer or All layers) in place of nothing: the tools never move.
+5. Transform uses the same bar: size and angle readout, flip horizontally, flip vertically, snapping (⌘;), Cancel (Esc), Apply (Enter). Handles are 8 px paper squares with an ink line; rotate is the circle above the top edge; the pivot sits at the centre.
+6. Snapping: a handle that lands on a guide or the canvas edge turns vermilion. Rotating shows the angle beside the cursor; ⇧ steps by 15°.
+7. Rulers (⇧R) are 24 px paper bands on the top and left; when they're on, the top and left edges move in by 24 so nothing hides. Drag from a ruler to make a guide: dashed while dragging, with its position; solid once placed. Guides are vermilion, 2 px on hover. Show or hide guides with ⌘'.
+8. The straight-edge is a translucent paper ruler on the canvas: drag the middle to move it, the end circles to turn it, with the angle shown. A stroke that starts near it is held to its edge.
+9. Same at 1280, so there is no separate 1280 frame.
+
+### Vector (08)
+
+1. On a vector layer the same fixed 636 bar holds the vector tools: Object selection (V), Rectangle (U), Ellipse, Line, Polygon, Pen (P), Node (N), Vector brush. Tooltips give name and key.
+2. Shape tools: a dashed box follows the drag with the shape drawn live inside, and a size pill by the cursor. Fill, outline and width in the bar set the next shape.
+3. Pen: placed nodes are paper squares; the current node is ink; dragging pulls a handle; a dashed line runs to the cursor. Hovering the first node closes the path.
+4. Style panel opens under the Fill or Outline chip for the selected objects: Fill and Outline each with a colour and an on/off switch, one Opacity, Line ends (Butt, Round, Square) and Corners (Miter, Round, Bevel) as in the code, then Transform, Duplicate, Bring to front, Send to back and Delete. Join appears only for curves.
+5. Node tool: smooth nodes are circles, cusps squares; the selected node is ink with its handles. Hovering a segment shows a vermilion insert point and a + on the cursor. The bar shows the node type as a list (Cusp, Smooth, Symmetric, Auto), Break, Join (dimmed until two ends are selected) and Delete.
+6. Vector brush draws a pressure stroke with the brush, colour and size on the bottom edge; its bar only says so.
+7. Same at 1280, so there is no separate 1280 frame.
+
+### Filters (09)
+
+0. Opening. Filters: right-click a layer row (or its …) → Filters → one of three (9f); it runs on that layer. Feather: click the Feather field in the selection bar (9g). All four are also in the command palette (ticket 10). Today the code opens filters only from the palette.
+1. One card for all four: Hue/saturation, Brightness/contrast, Gaussian blur and Feather selection. 320 wide, centred, 22 above the bottom edge, so the painting stays in view and the edge never moves.
+2. Sliders use the code's ranges: hue −180–180°, saturation, lightness, brightness and contrast −100–100, blur radius 0–100 px, feather 1–200 px.
+3. Live preview. Every change redraws the layer at once (filters do this today). The Preview switch shows the untouched pixels while off; settings are kept. Feather today previews nothing: new here, a soft band shows where the edge will fade (9d).
+4. Selection. With a selection the filter works only inside it, feather included, and a “Within selection” chip says so (9b). Feather is always about the selection, so it has no chip.
+5. Apply makes the change one undo step; Cancel, Esc or a click on the canvas puts every pixel back. The pen can't paint the layer while the card is open.
+6. A slow preview (big blur on a large layer) shows “Previewing…” in place of the chip and dims Apply until the redraw lands (9e).
+7. Keyboard: Tab moves through sliders, the switch, Cancel and Apply; arrows nudge a slider, ⇧ by 10. Enter applies, Esc cancels.
+
+### Commands & settings (10)
+
+1. Palette. ⌘K anywhere. 560 wide, 120 from the top, centred; it grows downward only, so nothing under it moves and the painting stays in view. No scrim.
+2. Empty query lists recent commands (last five run). Typing ranks by label, then category; Enter runs the selected row, ↑↓ move, Esc closes. Hovering a row selects it, so hover and keyboard share one highlight (10b).
+3. Commands that can’t run now stay listed in ink-3 with the reason in place of the category, and can’t be selected (10c). The code hides them today; listing them is new.
+4. No match says so and points to where the thing lives (10d). The palette is local, so it has no loading or error state.
+5. Settings (⌘, or the palette). 720 × 560, centred; sections on the left: General (theme), Tools, Canvas (raster magnification), Keyboard shortcuts. General and Canvas keep today’s rows in the settings-row pattern. Close with × (tooltip “Close · Esc”) or Esc.
+6. Keep tools visible: one switch per edge (10e). A switch and the pin on that edge are the same setting; on, the edge’s tools stop fading and its pin turns vermilion. New: the code has per-edge pins but no settings for them.
+7. Shortcuts (10f): grouped by category, searchable by name or by pressing keys. Click a key to change it, + to add another, hover shows Reset on a changed row; a vermilion dot marks a change from the default. Reset all is disabled with no changes.
+8. Recording (10g): the key field outlines in vermilion and reads “Press keys · Esc cancels”. A key already in use opens the conflict inline under the row (10h): Swap (the other command takes the old key), Take it (the other command loses it) or Cancel. Swap only shows when the row had a key to give.
+9. Sync, bottom of the sections column: synced (cloud check), saving (arrows), signed out (“On this device. Sign in to keep them everywhere.”), failed (10i: cloud slash, “Not synced” in vermilion-ink and a banner with Try again). Failure never loses a change: the device copy keeps working.
+10. At 1280 wide both surfaces keep their size and stay centred, so no separate 1280 frames.
+
+### Export, share & versions (11)
+
+1. The Export button (top right, tooltip “Share & export · ⇧⌘E”) opens one card, 340 wide, hung 8 under the button. Two tabs: Export and Share link. The card grows downward only.
+2. Export: format (PNG, JPEG, SVG, Velura backup; the code’s names and descriptions), JPEG quality with a size estimate, and size ½× / 1× / 2× with the pixels. Size is new: the code always exports full size. Size is hidden for SVG and backup.
+3. Exporting (11c): choices lock, a progress line runs under the footer, the button becomes Cancel. Done (11d): “Downloaded · 4.1 MB” and Export again; the card stays open. Failed (11e): the code’s message in vermilion-ink and Try again.
+4. Share link: not shared (11f) explains what the link shows and offers Create link. Created (11g): the link, Copy (“Copied ✓” for 2 s), when it was shared, and Revoke link. Revoke confirms in place (11h); focus starts on Revoke, Keep or Esc backs out. Today sharing lives only in the library; the card adds it to the studio.
+5. Versions: click the sync icon (or the palette) for Version history, a 300-wide panel under it on the left. Now first, then points grouped Today / Yesterday / weekday / date, labels from restore-point-label.ts.
+6. Click a point to preview it (11j): the canvas shows that version, painting is off, the bottom bar dims, and a bar at the top offers Back to now (Esc) and Restore this version. Restore asks first (11k) and saves Now as a version before it restores.
+7. Loading (11l): Now is real, the rest are placeholder rows. A point that fails to open says so on its row (11m) and the canvas stays as it was.
+8. At 1280 the card and panel keep their size and anchors, so there are no 1280 frames.
+
+### Document library (12)
+
+1. The library is its own screen (the SquaresFour icon top-left of the studio opens it). Documents are a 4-column grid of 4:3 thumbnails, most recently edited first. Name in label 13, then "Edited … · width × height" in meta 12. A document without a preview shows "Blank canvas" (the code's words).
+2. Pressing a card darkens the thumbnail and insets it by 4 px (12q). Hover a card: a More actions button (DotsThree) appears in the thumbnail's top-right corner. Click the thumbnail to open the document. The keyboard focuses whole cards (the vermilion ring, 2px with a 2px gap, goes round the thumbnail); Enter opens, F2 renames, ⌘D duplicates, ⌫ asks to delete, Shift+F10 or the context key opens the menu.
+3. Card menu: Open, Rename, Duplicate, Copy share link, Delete. Share link reuses ticket 11's create-and-copy; signed out it is hidden (ticket 13).
+4. Rename happens in place: the name becomes a field of the same height, its text selected. Enter saves, Esc puts the old name back, clicking away saves. A blank name becomes "Untitled" (normaliseDocumentName). Nothing else on the card moves.
+5. Duplicate: the copy is named "<name> copy", then "copy 2"… (duplicateName). It is the most recently edited document, so it lands first and the grid shifts by one card; its thumbnail reads "Copying" until the server answers, then fades in (200 ms).
+6. Delete asks first with the foundations confirm dialog over a paper veil. Copy is the code's: "Delete <name>?", "The document and everything in it goes. This cannot be undone.", Keep it / Delete. Keep it has focus because this cannot be undone.
+7. New document: one dialog, 480 wide, centred over a paper veil. Name (placeholder Untitled), Size (the code's five presets plus Custom; choosing one fills Width and Height, typing in either selects Custom), and Paper (Hot press, Cold press, Rough with real grain, as the studio's paper picker). The Width and Height fields are always there, so choosing Custom moves nothing. The help line and an error share one line: "Up to 8192 pixels on a side." becomes the code's "Width must be at most 8192 pixels." and Create is disabled while it shows. Creating: fields, radios and the chosen paper's border go to ink-3, Create reads "Creating…". Failure: "Could not create that document." beside Try again.
+8. Storage quota sits bottom-left: HardDrives icon, a 120 px meter, then the words. Under 90%: ink-2. From 90%: the meter turns vermilion and the line says to delete or export. Full: meter and text in vermilion-ink, New document and Duplicate disabled with the reason (tooltip, menu label). Opening, renaming, exporting and deleting still work.
+9. Empty: an ink illustration drawn straight on the paper (a blank sheet, a brush and an inkstone with vermilion ink), "No documents yet", "Create one and it appears here." (the code's words) and a New document button. Loading: hairline skeletons where cards will be, same grid, so nothing jumps when they arrive. Failed: the same illustration with the sheet missing (dashed outline) and the ink dried, "Couldn't load your documents.", Try again. The illustrations are pictures only, not clickable. A painterly pair is kept aside on the "Illustration options" board next to 12f.
+10. At 1280 the grid stays at 4 columns with a 64 margin (cards 264 wide); see 12p.
+11. New against the code: the grid layout and hover menu (the code lists rows), paper chosen at creation (the code picks paper only in the studio), in-place rename (the code uses a dialog), and the storage quota (the code has none yet).
+
+### Sign-in (13)
+
+- The sign-in page is plain paper: one 400-wide column. The logo is the last word of the title, "Sign in to Velura" (painted V, "elura" set in the title type), so the page needs no logo top-left. Every slot is fixed (title, body, label, field, one help-or-error slot two lines tall (a long address can wrap without crowding the button), 24 above the button, button, link row, carry-over note), so moving between email and code, or into an error, moves nothing.
+- Copy is the code's where it exists: "Sign in to Velura", "Send me a code", "Velura emails a one-time code. There is no password to remember.", "Enter the email address you want the code sent to.", "Could not send that code. Check the address and try again.", "Sent to <email>. It expires in fifteen minutes.", "The code is the eight digits from the email.", "Use a different address".
+- Wrong and expired codes are split (13i, 13j). The code has one message for both ("That code is wrong or has expired. Ask for a new one."); the design asks for two. Code change tracked in app redesign code 02. Expired disables Sign in and points to Send a new code.
+- Resend is new. "Send a new code" waits 60 s after each send, counting down in its own label (ink-3, disabled); the label is right-aligned so its width change moves nothing. A new code makes the old one stop working (13l).
+- Buttons keep their width while busy: "Sending…", "Signing in…" with the spinner. While signing in the field and links are disabled.
+- Carry-over: if this device holds anonymous drawings, a hairline note under the form says how many move into the library (13a). With none, the slot is empty (13p).
+- Signed in lands in the library. A toast confirms "Signed in as <email>"; drawings being moved show at the front of the grid as dimmed cards, "Moving from this device…" (13q), then "2 local drawings are now in your library." (13r, the code's copy). A drawing that fails stays dimmed with "Not uploaded yet · safe on this device" in vermilion-ink, and the code's error toast stays until dismissed (13s).
+- Conflicts: none to draw. Each local drawing is claimed by its device id, idempotently, and becomes its own document; a name already in the library is kept as is (same as Duplicate). Palettes and brushes move the same way, with the code's toasts.
+- Account: the avatar opens a menu with the address and Sign out (13t). Keyboard focus shows the tooltip "Account" (13u); it has no shortcut, so the tooltip shows the name only. Signing out shows "Signing out…" in place (13v) and lands on sign-in with "You are signed out. Your documents stay in your account." and the address kept (13w).
+- Layout does not change at 1280: the column is centred and the library keeps ticket 12's 1280 frame, so no 1280 frames are added.
+- Foundations → "Controls · Sign-in (ticket 13)": 40 px field states, primary button hover/pressed/disabled/busy, text button states, toast (info, error), account menu, carry-over note, new icons.
+- The body says why to sign in ("Your drawings follow you to every device you sign in on."); how it works stays in the helper line, so the two don't repeat. The carry-over note sits 24 below the last control of each step.
+
+### Shared view (14)
+
+- Plain paper, like a wall label beside a hung painting: the logo top-left (the vermilion pen-stroke V starting the wordmark), the painting contained in a fixed stage on the left, a label column on the right whose bottom sits level with the painting's. No mat, no shadow, so the painting stays the only object.
+- Label: a 24 × 2 vermilion accent mark, the document name (32 Medium, two lines at most, then an ellipsis), "Shared from Velura", "<width> × <height> · view only", a hairline, then "Open Velura →" (to "/"), the one quiet way in. The logo is not a link.
+- Stage: x 80, y 128, 880 × 692 at 1440×900, the painting aligned bottom-left; label column x 1008, 352 wide. Phone 390×844: stage 16 / 72, 358 × 520, the painting centred and bottom-aligned; the label sits under it at fixed slots. Nothing moves between states or image shapes. At 1280 only the stage narrows, so there is no 1280 frame.
+- Painting: hairline inside edge, radius 2, never upscaled past its own pixels, never cropped.
+- Loading (14f, 14n): hairline block at the painting's size and bars for the name and the two lines. The page needs the name and size before the image (app redesign code 03).
+- Image failed (14g–14k, 14o): the library's failed-to-load illustration in the stage, "Couldn't load this painting.", "Check your connection and try again.", Try again; busy reads "Trying…", same width. The label stays.
+- No empty state: a blank painting shows as blank paper. Revoked or unknown links are ticket 16.
+- No icon-only controls, so no tooltips. Phone targets are 40 high.
+
+### System states (15)
+
+1. Unsupported browser (15a–e). Shown before the studio loads when navigator.gpu or a GPU adapter is missing. Names what is missing (WebGPU) and the browsers that work: Chrome or Edge 113+, Safari 26+, Firefox 141+. Copy link copies the document URL; the label turns to "Link copied" for 2 s at the same width slot, so nothing moves.
+2. GPU lost (15f–k). On device loss the last frame stays under the paper veil (paper 85%) and edges stay hidden. Restart canvas asks for a new device and replays the document; the button shows a spinner and "Restarting…" in place. A second failure offers Reload page. Strokes are saved to the device as they are made, so nothing is lost. Recovery returns straight to 1 · Painting.
+3. Opening a document (15l–o). Paper and title show at once (spinner in the sync slot, tooltip "Opening…", undo, redo and share at ink-3). Then a blurred preview of the visible area (the saved thumbnail, layer blur 24), then the visible area drawn sharp, then the rest of the painting in the background (tooltip gives the percent). Painting is allowed once the visible area is sharp. If opening fails: Try again and Back to library; their hover, pressed and focus states are those of 15g–i.
+4. Offline and sync (15p–y). Offline: CloudSlash in the sync slot, painting carries on and saves to the device, Share is disabled at ink-3 with the tooltip "Share needs a connection". Back online: CloudArrowUp breathes while changes sync, then CloudCheck at 50% (15s, recovered). Sync failed: CloudWarning in vermilion-ink and the top edge stays revealed until seen; click or Enter retries; hover 6% ink, pressed 10% ink, focus ring as foundations. A failure after retrying says the changes are safe on the device.
+5. No layout shift: every state uses the existing top-bar slots and the canvas never moves. Layout is centred, so 1280 wide changes nothing and has no frame. No empty states apply.
+
+### Error pages (16)
+
+1. Page not found (16a–d). Any address Velura doesn't serve. The logo, the illustration, "There's nothing at this address." and Open Velura, which goes to / (someone signed in lands in their library, anyone else on a fresh canvas). Hover 6% ink, pressed 10% ink, focus ring as foundations. The page answers 404.
+2. Server error (16e–j). The global error page, shown when a page fails to render. "Something went wrong on our side." with Try again and Open Velura. Try again retries in place: a spinner and "Trying…" in the same fixed width. Success returns to the page; a second failure says "Still not working." and offers Reload page in the same slot. No error details are shown, and saved work is never touched.
+3. Share link unavailable (16k–l). An unknown or revoked link shows the same page, so guessing a link learns nothing. Links don't expire on a timer today; if they ever do, this page covers it. Open Velura uses the states of 16b–d. On phone the stack narrows to 358 and the button is 40 high. The page answers 404 and isn't indexed.
+4. Document missing or not yours (16m–q). A deleted document and someone else's document read the same, so a stranger learns nothing. The signed-in address is named so someone with two accounts can tell which one they're in; until it loads its line keeps its slot as a hairline bar (16q), so nothing moves. Back to library (states as 16b–d) and Use a different account, which signs out, goes to sign in and comes back to this document. Someone signed out goes to sign in first, so they never see it.
+5. No layout shift: one centred stack, and labels change inside fixed widths (Try again, Trying…, Reload page). 1280 wide changes nothing, so there is no 1280 frame. No icon-only controls, so no tooltips. Beyond Trying… and the address bar, no empty, disabled or loading states apply. Only "not found or not yours" shows 4; any other failure on a document is 15o (Couldn't open).

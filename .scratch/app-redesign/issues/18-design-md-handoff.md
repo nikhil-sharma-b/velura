@@ -4,8 +4,8 @@
 
 **Blocked by:** 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] DESIGN.md written from the finished frames, with tokens
-- [ ] Each surface links to its page in `design.figcraft`
-- [ ] Edge reveal and pin behaviour rules included
+- [x] DESIGN.md written from the finished frames, with tokens
+- [x] Each surface links to its page in `design.figcraft`
+- [x] Edge reveal and pin behaviour rules included
