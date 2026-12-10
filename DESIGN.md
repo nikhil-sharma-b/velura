@@ -195,6 +195,9 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Hovering a swatch shows a remove badge. The … menu holds Rename and Delete palette…
 8. Empty: Recent and Palettes each say one line about how they fill.
 9. The picker is the same size at 1280, so there is no separate 1280 frame.
+10. Keyboard focus (21a–21i): the foundations ring on every control; on the wheel and lightness thumbs the gap is paper-raised with a 1 px halo so it reads over any hue. The wheel thumb's tooltip names its keys (Hue ← →, Saturation ↑ ↓). Swatches in a row are one Tab stop with arrow keys between them; a focused palette swatch shows its remove badge and ⌫ removes it (new). Icon buttons show their tooltips on focus too.
+11. Loading (21j): placeholders in the shape of the last read (swatches under Recent, a name bar and swatches per palette), so the picker is its final height before they land (new: the code shows nothing). New palette waits until they land.
+12. Save failed (21k–21p): a card beside the picker, top-aligned, says which change failed, what happened and what to do, with Try again (or Start a new palette, or Sign in). The picker shows the palettes as saved and nothing in it moves (new: the code puts a line at the top). Foundations → "Controls · Colour (ticket 21)" has every state.
 
 ### Layers (06)
 

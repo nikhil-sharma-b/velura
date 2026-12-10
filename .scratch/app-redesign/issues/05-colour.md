@@ -10,7 +10,7 @@
 - [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
 - [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
 - [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (keyboard focus, palette loading and save errors moved to 21)
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (keyboard focus, palette loading and save errors drawn in 21)
 - [x] Swatch row opens the full picker in place
 - [x] Perceptual picker and hex entry
 - [x] Palettes: create, rename, add, remove

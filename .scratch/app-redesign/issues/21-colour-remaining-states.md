@@ -4,9 +4,25 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Keyboard focus on the wheel thumb, lightness slider, hex field, swatches and palette controls, using the foundations focus ring
-- [ ] Palettes loading (placeholder rows, no layout shift when they land)
-- [ ] A palette create, rename, add or remove that fails to save, with a message that says what happened and what to do
-- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"
+- [x] Keyboard focus on the wheel thumb, lightness slider, hex field, swatches and palette controls, using the foundations focus ring
+- [x] Palettes loading (placeholder rows, no layout shift when they land)
+- [x] A palette create, rename, add or remove that fails to save, with a message that says what happened and what to do
+- [x] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"
+
+## Design decisions
+
+- Page "Studio — colour": keyboard focus on 21a the wheel thumb, 21b the lightness slider, 21c the hex field, 21d a recent colour, 21e a palette colour, 21f a palette name, 21g New palette (with its tooltip), 21h Add current colour (with its tooltip), 21i the palette menu (with its tooltip); 21j loading; save failures for 21k a new palette, 21l a rename, 21m adding a colour, 21n removing a colour, 21o a full palette, 21p a signed-out session. Rows from y 3000, two to a row, as the 5x frames.
+- Focus is the foundations ring (2 px vermilion, 2 px gap) outside the control, never clipped. The wheel thumb and the lightness thumb sit on colour, where a vermilion ring can vanish (the 5a colour is vermilion), so there the gap is drawn in paper-raised and a 1 px paper-raised halo goes round the outside of the ring. It reads over any hue.
+- The wheel thumb's tooltip shows on keyboard focus and names its keys: "Hue ← →" with "Saturation ↑ ↓" as the key part, as the code's arrow keys do. It sits 8 px right of the picker at the thumb's height, so it covers no colour. The lightness slider needs no tooltip: its label and value are above it.
+- The hex field shows the ring and a caret at the end of the text; the hairline border stays.
+- Tab order: eyedropper, hex, wheel, lightness, recent swatches, New palette, then for each palette its name, options (…), swatches and Add current colour. Arrow keys move between swatches in one row, so a long palette is one Tab stop (new: the code tabs to every swatch and to each remove badge).
+- A focused palette swatch shows its remove badge, as hover does, and ⌫ or Delete removes the colour. Its tooltip says "Remove from <palette>" with ⌫ (new: the code puts the badge in the tab order as its own stop).
+- The palette name is a text button: focus rings the name, Enter opens the rename field (5c). New palette, Add current colour and the … menu are icon buttons and show their tooltips (New palette, Add current colour, Palette options) on keyboard focus as on hover.
+- Loading (21j, new: the code shows "Colours you paint with collect here." and no palettes until the first read lands): placeholders take the shape of the last read, remembered in this browser: Recent shows as many placeholder swatches as it held (up to 12, wrapping as the colours will), and Palettes shows one placeholder per palette, a name bar (hairline, 10 high, radius 5) in the 24 px name row over as many placeholder swatches as that palette held, in hairline, still, no shimmer. A first visit draws one row of 8 and one palette of 5. So the picker is already its final height when they land and nothing moves (21j is the same 635 px as 5a). Colours and names fade in over 120 ms. The … menus and Add current colour keep their space but are not drawn, and New palette is disabled (40%), until then; the hex field, wheel, lightness and eyedropper work at once.
+- Save failed (21k–21p, new: the code puts the error text at the top of the picker, which pushes everything down): a card 8 px right of the picker, top-aligned with it, 300 wide, in the ticket 19 import report style (paper-raised, hairline, radius 10, padding 12, the picker's shadow). Warning icon in vermilion-ink, title 13 Medium naming the change ("Couldn't rename Dusk"), what happened in ink, what to do in ink-2, one outline button, Dismiss (×). Nothing in the picker moves, and the picker shows the palettes as saved: the failed change is not shown as if it went through. The card is role="alert"; it stays until dismissed, the change goes through, or the picker closes.
+- Copy: a connection failure says the change wasn't saved and the palette is as it was, then "Check your connection, then try again." with Try again, which repeats the same change. A rule the server gives keeps the server's words as what happened and adds what to do: a full palette (21o) says "A palette holds at most 256 colours." then "Remove one you no longer use, or start a new palette for this colour." with Start a new palette (which makes one from the current colour). Signed out (21p) is the one exception to keeping the server's words: its "Sign in to keep your palettes." is written for someone who never signed in, so the card says "You've been signed out, so palette changes can't be kept." then "Sign in again, then make the change once more." with Sign in. 21o draws Dusk with its first five colours for space; the message is for a palette that already holds 256. Deleting a palette and reordering use the same card ("Couldn't delete Sumi", "Couldn't move the colour").
+- Dark twins of 21a–21p are on "Studio — colour (dark)" at the same positions, built with the dark tokens. Tooltips over the dark picker invert (ink 90%, paper label); the wheel's tooltip sits over the painting, so it keeps the light rule, as 5a's eyedropper tooltip does. The audit's only contrast finding is the "#" before the hex in light (ink-3, inherited from 5a, decorative).
+- Foundations → "Controls · Colour (ticket 21)": every focused control, the loading placeholders and two save-failed cards, with the rules under them.
+- Code changes are in app redesign code 09.
