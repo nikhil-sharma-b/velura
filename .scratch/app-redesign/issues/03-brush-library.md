@@ -10,7 +10,7 @@
 - [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
 - [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
 - [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (loading, import errors, focus and disabled moved to 19)
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (loading, import errors, focus and disabled drawn in 19)
 - [x] Current brush visible from the studio edge
 - [x] Quick brush picker with stroke previews
 - [x] Full library: categories, search, favourites, duplicate, delete
