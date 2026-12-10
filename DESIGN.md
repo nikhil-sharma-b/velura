@@ -179,6 +179,10 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 8. Mappings: one open at a time, the rest fold to a row with a curve thumbnail (new: the code shows all open). On the curve: drag a point, click the line to add one, Delete removes the focused point, arrow keys nudge it (new: the code has no arrow keys yet).
 9. Slider knobs travel inside the rail ends, so a knob at 0% or 100% is never cut off.
 10. Escape closes the editor. Tooltips: Close brush editor (Esc), Reset to saved, Remove mapping.
+11. Scatter (20a, 20b): Scatter amount, Dabs per step, Thrown; an old distance-style scatter mapping gets a card at the top with Convert to an amount. Colour (20c): three jitter sliders, each with a fixed 24 px slot under it holding "Vary <target> per dab" or "<input> → <target> under Dynamics" (new), so adding a mapping moves nothing.
+12. Rendering (20o–20r, 4d): one Paint switch, Dry · Wet · Fluid · Blot, with a one-line summary (new: the code has three switches). Dry: dabs within a stroke, opacity, flow. Wet: pickup, flow (colour laid), and the Blender line at flow 0. Fluid: water, drying, bleed, edge, granulation, opacity, flow. Blot: water taken, pigment taken, opacity, flow. When the body outgrows the sheet it scrolls under fixed preview, tabs and footer, with a 32 px fade at its foot.
+13. Reading an imported tip or paper (20l, 20m): the select shows the spinner and "Reading <file>…" and takes no choice until it lands; the brush and preview keep the old texture meanwhile (new). Opening on a brush whose textures aren't read (20n): ticket 19's placeholder stroke in the preview, fading to the drawn stroke in 120 ms.
+14. Hover and focus (20d–20k): tabs hover ink 4%, pressed 8%, focus on the selected tab; outline buttons and icon buttons ink 6% / 10%; Save #3A3631 / #000000; selects hover ink 6%. Icon-button tooltips show on keyboard focus too. Foundations → "Controls · Brush editor (ticket 20)" has every state.
 
 ### Colour (05)
 
