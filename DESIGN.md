@@ -120,7 +120,7 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Field:** paper-raised, hairline, radius 6 (40 high on sign-in); error swaps the hairline for vermilion-ink; the help line and error share one fixed slot.
 - **Slider:** knob travels inside the rail ends; a vermilion dot beside a setting marks a change from saved/default.
 - **Brush dot and brush card:** see behaviour rule 12; card holds Size, Opacity (Strength for smudge), Smoothing.
-- **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true.
+- **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true. A disabled item keeps its place: label ink-3, the reason in ink-2 at the row's end (in place of › or a key); hover or focus shows a tooltip, what is wrong · what to do.
 - **Document card:** 4:3 thumbnail, radius 10, hairline inside edge; DotsThree on hover.
 - **Storage meter:** 120px; turns vermilion at 90%, vermilion-ink when full.
 - **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A toast with actions puts its outline buttons under the message and stays 12s.
@@ -263,7 +263,12 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 4. Selection. With a selection the filter works only inside it, feather included, and a “Within selection” chip says so (9b). Feather is always about the selection, so it has no chip.
 5. Apply makes the change one undo step; Cancel, Esc or a click on the canvas puts every pixel back. The pen can't paint the layer while the card is open.
 6. A slow preview (big blur on a large layer) shows “Previewing…” in place of the chip and dims Apply until the redraw lands (9e).
-7. Keyboard: Tab moves through sliders, the switch, Cancel and Apply; arrows nudge a slider, ⇧ by 10. Enter applies, Esc cancels.
+7. Keyboard: Tab moves through sliders, the switch, Cancel and Apply, wrapping while the card is open; arrows nudge a slider, ⇧ by 10; Space toggles the switch. Enter applies (on Cancel it cancels), Esc cancels.
+8. Can't run (25a–c): Filters stays in the layer menu, disabled, with the reason at the row's end (Group, Locked, Hidden, Vector, Image, Empty); hover or focus gives what is wrong · what to do ("Sky is a group · pick a layer in it", "Branches is locked · unlock to filter", "Wash is hidden · show it to filter", "Shapes is a vector layer · rasterise to filter", "Photo is a placed image · filter a painted layer", "Nothing on Glow yet · paint first"). The palette lists the filters in ink-3 with the same reason (10c). New: the code dims them at 50% with no reason, opens nothing on an empty layer, and filters hidden layers.
+9. Preview failed (25d): a graphics card reset mid-preview brings the canvas back from what was saved, so the layer is as it was. The card stays with its settings: "Preview stopped" (vermilion-ink) and the reason under the title, growing upward; Apply dims; Cancel and Esc close. The preview redraws itself once the canvas is back; a failed restart hands over to 15k and the card closes. New: the code leaves the dialog over a dead preview.
+10. Empty selection (25e): a selection holding none of the layer reads "Empty selection" in the chip (tooltip "None of Sun is in the selection · nothing will change"); nothing changes and Apply dims. New: the code says nothing; Apply closes the card and records nothing.
+11. 1280 (25f): same card, same place; a pinned layer sheet clears it by 132.
+12. Focus (25g–i): the foundations ring on the Preview switch, Cancel and Apply, keys as rule 7 (new: the ring and Enter-to-apply; the dialog already traps focus). Foundations → "Controls · Filters (ticket 25)" has every state.
 
 ### Commands & settings (10)
 
