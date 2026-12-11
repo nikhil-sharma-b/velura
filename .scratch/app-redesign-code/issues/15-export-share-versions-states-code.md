@@ -1,0 +1,19 @@
+# 15: Export, share and versions states code changes from the design
+
+**What to build:** The code changes app redesign 27's design needs.
+
+**Blocked by:** app redesign 27 (design), and the 11 Share & export card and version panel in code: where they aren't built yet, build these states with them
+
+**Status:** ready-for-agent
+
+- [ ] SVG shows Paint layers as a segmented control, Embed as PNG images · Leave out, with a line under it ("Paint layers go in as pictures; shapes stay sharp." / "Only shapes go in. Paint layers are left out."), and Keep brush settings as a switch with "Larger file" (today a `<select>` and a checkbox); Size hides for SVG and Velura backup; backup has no options and its button reads Export Velura backup
+- [ ] The Share link tab knows whether the device is online and whether someone is signed in: offline or signed out, Create link is disabled (hairline fill, ink-3 label) with the reason in the footer line ("Offline. Links need a connection." / "Signed out. Links belong to your account.") and a tooltip on hover or focus (a disabled button gets no pointer events, so it hangs on a wrapper); signed out, Sign in takes Revoke link's place and goes to sign-in and back
+- [ ] Offline, the Share & export button stays enabled (exporting is local); only Create link disables
+- [ ] Signed out, the top bar's sync slot is empty
+- [ ] Creating: the field shows the turning arrows and "Creating link…", the button "Creating…" at its width; a failed `shareLinks.create` shows "The link could not be created." (or the server's "Sync this document before sharing it") in vermilion-ink in the footer line and the button reads Try again (today the library's `createShare` has no catch)
+- [ ] A failed `shareLinks.revoke` keeps the in-place confirm open with "Not revoked. The link still works." in vermilion-ink and Try again focused; Keep and Esc back out (today `onRevoke` has no catch and the toast says revoked regardless of order)
+- [ ] Version panel with no points shows Now, then "No earlier versions yet" (13 ink) and "One is kept each time this document syncs to the cloud." (12 ink-2), and the panel hugs it
+- [ ] Restoring: Restore keeps its width and shows the spinner alone (aria-live "Restoring…"); Cancel, the preview bar and the panel are inert while `busy`
+- [ ] Restore failed: the confirm stays open, "That version could not be saved. Try restoring it again." replaces its body in vermilion-ink, focus returns to Restore (today the message shows in the panel)
+- [ ] ⇧⌘E opens the Share & export card (a command in `studio-commands.ts`, so it is listed in the palette and rebindable; nothing binds it today)
+- [ ] Tooltips: the Export button "Share & export · ⇧⌘E" (today "Export or import"), the sync button "Version history" with the sync state as secondary words, the panel's × "Close · Esc"; each also on keyboard focus
