@@ -10,7 +10,7 @@
 - [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
 - [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
 - [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (default, hover, focus, disabled, empty and error drawn; the rest moved to 26)
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (default, hover, focus, disabled, empty and error drawn here; the rest drawn in 26)
 - [x] Command palette: empty, typing, results, recent, disabled commands
 - [x] Keybind editor: list, recording, conflict
 - [x] Settings: sections, 'Keep tools visible' toggles, sync state

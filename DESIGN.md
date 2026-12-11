@@ -115,10 +115,11 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Paper fade (veil):** paper 96% → 85% at 40% → 0, 220px from the edge, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
 - **Top-bar icon control:** 36×36 chip, radius 8; hover ink 6%, pressed ink 10%, focus ring; disabled icon ink-3.
 - **Primary button:** ink fill, paper label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label. Inverts in dark.
-- **Outline button:** hairline, radius 6, 32 high (40 on phone); hover ink 6%, pressed 10%, focus ring.
+- **Outline button:** hairline, radius 6, 32 high (40 on phone); hover ink 6%, pressed 10%, focus ring; disabled: label ink-3, no hover fill, and a tooltip says why.
 - **Text button:** ink-2 label turning ink on hover; hover ink 6%, pressed 10%.
 - **Field:** paper-raised, hairline, radius 6 (40 high on sign-in); error swaps the hairline for vermilion-ink; the help line and error share one fixed slot.
 - **Slider:** knob travels inside the rail ends; a vermilion dot beside a setting marks a change from saved/default.
+- **Settings row:** label 13 ink and hint 12 ink-2 on the left, the control on the right (a switch, or a segmented control for two or three choices), hairline under; it applies at once. Before its value has loaded a switch is an ink 6% pill with no knob.
 - **Brush dot and brush card:** see behaviour rule 12; card holds Size, Opacity (Strength for smudge), Smoothing.
 - **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true. A disabled item keeps its place: label ink-3, the reason in ink-2 at the row's end (in place of › or a key); hover or focus shows a tooltip, what is wrong · what to do.
 - **Document card:** 4:3 thumbnail, radius 10, hairline inside edge; DotsThree on hover.
@@ -282,6 +283,11 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 8. Recording (10g): the key field outlines in vermilion and reads “Press keys · Esc cancels”. A key already in use opens the conflict inline under the row (10h): Swap (the other command takes the old key), Take it (the other command loses it) or Cancel. Swap only shows when the row had a key to give.
 9. Sync, bottom of the sections column: synced (cloud check), saving (arrows), signed out (“On this device. Sign in to keep them everywhere.”), failed (10i: cloud slash, “Not synced” in vermilion-ink and a banner with Try again). Failure never loses a change: the device copy keeps working.
 10. At 1280 wide both surfaces keep their size and stay centred, so no separate 1280 frames.
+11. General (26a) and Canvas (26b): settings rows with a segmented control. Theme: Match system · Light · Dark (D toggles it). Raster layers when magnified: Pixels when zoomed in · Smooth. Both stay on this device, as today, and the section text says so.
+12. Loading (26c): opened before the account's preferences arrive, with no copy on this device, the switches are placeholders (ink 6%, no knob, no clicks) and the sync line reads "Getting your settings…" with the arrows; the edges use the defaults meanwhile. Once Keep tools visible is stored (10's code, cache-first like keybinds), a device copy shows at once and only the sync line waits. New: the code shows nothing while loading.
+13. Reset all (26d, 26e): disabled with nothing changed (label ink-3; hover or focus: "Nothing to reset · every shortcut is the default"), pressed ink 10%. It resets at once and a toast, "Shortcuts back to the defaults", offers Undo for 12 s. New: the code can't undo it.
+14. Search by keys (26f, 26g): in the focused field a chord with ⌘, ⌃ or ⌥ becomes a keycap ("Keys pressed · ⌫ clears"); plain keys and Shift-keys search by name, so B or ⇧M is found by its command's name. The command using it shows with that key outlined in ink; none gives "No command uses ⌥⌘P" and how to give it one. A name with no match keeps the code's words. New: the code searches by name only.
+15. Focus (26h, 26i): the foundations ring. The sections column is one Tab stop, ↑ ↓ move and select. The shortcut list is one Tab stop: ↑ ↓ rows, ← → along a row's keys, + and Reset, Enter records into the focused key (tooltip "Change shortcut · Enter"), ⌫ removes it; the focused row shows + as on hover (Reset shows whenever the row is changed). New: the code tabs through every key, cross, Add and Reset button. Foundations → "Controls · Commands & settings (ticket 26)" has every state.
 
 ### Export, share & versions (11)
 
