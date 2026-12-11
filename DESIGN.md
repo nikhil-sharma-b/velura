@@ -126,7 +126,9 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A toast with actions puts its outline buttons under the message and stays 12s.
 - **Brush cursor:** inner ring ink 1px, outer ring white 70% 1px, 6px minimum, centre dot over 60px; same in both themes.
 - **Selection cursor:** ink crosshair 16px with a paper 70% halo; a held mode adds a 13px ink badge beside it (cursor art, not a type role): + add (⇧), − subtract (⌥), × intersect (⇧⌥). Same in both themes.
-- **Outline being drawn:** the selection outline; the line that would close it is a 2/4 ink dash at 60%. Polygon points are 6px paper squares; the first point grows to a 12px vermilion ring (2px) when the pointer is on it.
+- **Outline being drawn:** the selection outline; the line that would close it is a 2/4 ink dash at 60%. Polygon points (and vector polygon corners) are 6px paper squares; the first point grows to a 12px vermilion ring (2px) when the pointer is on it.
+- **Mixed value:** when selected things differ, a field reads "Mixed" in ink-2, a swatch is paper-raised with an ink 24% ring and an 8px ink-2 dash, a slider has no thumb, a segmented choice has nothing picked. A change sets them all.
+- **Fill or outline off:** the switch is off and the swatch keeps its colour at 35%; settings that need the paint dim to 35% and stay in place.
 - **Logo:** vermilion painted V then "elura" in Inter Medium −1%, ink (paper on dark). 20px in page headers, never smaller, top-left at the screen inset. The V alone is the app icon; 48px and under use heavier cuts.
 - **Loading placeholders:** hairline blocks and bars at the final size (e.g. 180 × 10), so nothing moves when content arrives.
 
@@ -245,6 +247,12 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 5. Node tool: smooth nodes are circles, cusps squares; the selected node is ink with its handles. Hovering a segment shows a vermilion insert point and a + on the cursor. The bar shows the node type as a list (Cusp, Smooth, Symmetric, Auto), Break, Join (dimmed until two ends are selected) and Delete.
 6. Vector brush draws a pressure stroke with the brush, colour and size on the bottom edge; its bar only says so.
 7. Same at 1280, so there is no separate 1280 frame.
+8. Keyboard focus (24a, 24b): the foundations ring, inside the bar or panel. The bar: the tools are one stop (← → move), then Fill, Outline, Width and options. The panel: Fill colour and switch, Outline colour and switch, Opacity, Line ends and Corners (one stop each, ← → pick), then the actions; tooltips show on focus (new: the code tabs through every button).
+9. Drawing (24c–24e): the ellipse draws in the dashed box with its size (⇧ circle); the line shows length and angle by the cursor (⌥ no snapping) (new: the code shows no readout). The polygon is clicked corner by corner: paper corners, the last ink, a 2/4 dash to the pointer, the fill of what ↵ closes (new: the engine's preview counts the pointer), a Sides readout in the bar; a click on the first corner, a double-click or ↵ closes (new: the code shows a hint line and no count).
+10. Node type (24f–24h): the bar field opens a menu of Cusp ⇧C, Smooth ⇧S, Symmetric ⇧Y, Auto ⇧A that sets every selected node (new: the code has keys and Ctrl-click only). Several nodes of differing types read Mixed; the tip counts them. Join lights when the engine can join (two open ends, or one or two whole open paths), tooltip "Join curves ⇧J"; ⌥J joins with a segment, which keeps its place in the style panel.
+11. Fill or outline off (24i, 24j): Fill or outline off (foundations); with the outline off, Line ends, Corners and Width dim (new: the code shows a slash and None).
+12. Mixed (24k): Mixed value in the panel and the bar; a change sets every selected object (new: the code shows the bottom object's style for all).
+13. Empty vector layer (24l): the bar's tip reads "Empty layer · U draws"; the chips set the next shape (new: the code says nothing). Foundations → "Controls · Vector (ticket 24)" has every state.
 
 ### Filters (09)
 
