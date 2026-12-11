@@ -10,7 +10,7 @@
 - [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
 - [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
 - [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (focus, lasso in progress, subtract and intersect results, feather dialog, empty selection moved to 23)
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (focus, lasso in progress, subtract and intersect results, feather dialog, empty selection drawn in 23)
 - [x] Each selection tool and its mode switches
 - [x] Selection outline readable over light and dark art
 - [x] Transform handles: move, scale, rotate, flip, with snap indicators

@@ -125,6 +125,8 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 - **Storage meter:** 120px; turns vermilion at 90%, vermilion-ink when full.
 - **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A toast with actions puts its outline buttons under the message and stays 12s.
 - **Brush cursor:** inner ring ink 1px, outer ring white 70% 1px, 6px minimum, centre dot over 60px; same in both themes.
+- **Selection cursor:** ink crosshair 16px with a paper 70% halo; a held mode adds a 13px ink badge beside it (cursor art, not a type role): + add (⇧), − subtract (⌥), × intersect (⇧⌥). Same in both themes.
+- **Outline being drawn:** the selection outline; the line that would close it is a 2/4 ink dash at 60%. Polygon points are 6px paper squares; the first point grows to a 12px vermilion ring (2px) when the pointer is on it.
 - **Logo:** vermilion painted V then "elura" in Inter Medium −1%, ink (paper on dark). 20px in page headers, never smaller, top-left at the screen inset. The V alone is the app icon; 48px and under use heavier cuts.
 - **Loading placeholders:** hairline blocks and bars at the final size (e.g. 180 × 10), so nothing moves when content arrives.
 
@@ -220,7 +222,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 ### Selection & transform (07)
 
 1. Picking a selection tool shows one bar at the top centre: the five tools (M, ⇧M, L, ⇧L, W), the four modes, then that tool's options. The bar is a fixed 636 wide so switching tools never moves a button.
-2. Modes: Replace, Add (hold ⇧), Subtract (hold ⌥), Intersect (hold ⇧⌥), as in the engine. While a modifier is held, the cursor carries a + or − badge and the mode button lights.
+2. Modes: Replace, Add (hold ⇧), Subtract (hold ⌥), Intersect (hold ⇧⌥), as in the engine. While a modifier is held, the cursor carries a +, − or × badge (Selection cursor) and the mode button lights.
 3. The outline is a 1 px paper line under 4/4 ink dashes, so it reads on light paper and on dark ink alike.
 4. Magic wand adds Tolerance and Sample (Active layer or All layers) in place of nothing: the tools never move.
 5. Transform uses the same bar: size and angle readout, flip horizontally, flip vertically, snapping (⌘;), Cancel (Esc), Apply (Enter). Handles are 8 px paper squares with an ink line; rotate is the circle above the top edge; the pivot sits at the centre.
@@ -228,6 +230,11 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 7. Rulers (⇧R) are 24 px paper bands on the top and left; when they're on, the top and left edges move in by 24 so nothing hides. Drag from a ruler to make a guide: dashed while dragging, with its position; solid once placed. Guides are vermilion, 2 px on hover. Show or hide guides with ⌘'.
 8. The straight-edge is a translucent paper ruler on the canvas: drag the middle to move it, the end circles to turn it, with the angle shown. A stroke that starts near it is held to its edge.
 9. Same at 1280, so there is no separate 1280 frame.
+10. Keyboard focus (23a, 23b): the foundations ring round the bar control, inside the bar. Tab reaches the tools, the modes, then each option; ← → move within tools and within modes, Enter or Space picks; tooltips show on focus. The transform bar tabs through flip, snapping, Cancel and Apply; Enter applies and Esc cancels from anywhere in it (new: the code tabs through every button).
+11. Drawing (23c, 23d): the lasso shows a dashed line back to its start and closes on letting go. The polygonal lasso's first point rings vermilion under the pointer; a click there or a double-click closes, Esc cancels.
+12. Subtract and intersect (23e, 23f): one outline for the result; the crosshair carries − or × while ⌥ or ⇧⌥ is held, and the mode button lights.
+13. No selection (23g, 23h): the bar's Feather field stays, dimmed, tooltip "Feather selection · Needs a selection"; the palette lists Deselect, Invert selection, Copy selection to new layer and Feather selection after the commands that can run, in ink-3, with "Needs a selection" (new: the bar hides Feather and its To layer button without a selection, and only Feather has an availability rule, so the other three show as runnable). The feather card is 9d and 9g.
+14. Placed photos and vector objects (23i, 23j) transform with the same box, handles and bar as painted pixels (new: the code draws their box in gold and coral). Foundations → "Controls · Selection (ticket 23)" has every state.
 
 ### Vector (08)
 
