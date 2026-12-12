@@ -4,9 +4,13 @@
 
 **Blocked by:** 13
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Email and code field hover
-- [ ] Send a new code keyboard focus, and its hover while waiting (disabled)
-- [ ] Account menu keyboard focus on Sign out, and the avatar hover
-- [ ] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"
+- [x] Email and code field hover
+- [x] Send a new code keyboard focus, and its hover while waiting (disabled)
+- [x] Account menu keyboard focus on Sign out, and the avatar hover
+- [x] Dark twins of the new frames on the matching "(dark)" page, using Foundations → "Dark mode (ticket 17)"
+
+## Design decisions
+
+Frames 29a–29f follow 13w on both Account — sign in pages. See DESIGN.md for the field, resend and account states.

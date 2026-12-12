@@ -10,7 +10,7 @@
 - [x] Uses only the foundations from ticket 01 (colours, type, spacing, icons, tooltip, paper fade, motion); anything new is added to the foundations page first
 - [x] Icons are Phosphor Light (or custom drawn to its rules) and every icon-only control shows a tooltip with name and shortcut
 - [x] No layout shift: opening, closing or changing state never moves the canvas or neighbouring controls
-- [ ] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (default, hover, focus, active, disabled, empty, loading and error drawn for the main flows; the dialog's control hover and focus states, card-menu keyboard focus, rename, duplicate and delete failures, and the empty tile's hover and focus moved to 28)
+- [x] Every state is drawn: default, hover, focus, active, disabled, empty, loading and error where they apply (default, hover, focus, active, disabled, empty, loading and error drawn for the main flows; the dialog's control hover and focus states, card-menu keyboard focus, rename, duplicate and delete failures, and the empty tile's hover and focus moved to 28)
 - [x] Grid with real-looking thumbnails, and the empty library
 - [x] New document: presets, custom size, paper picker
 - [x] Rename, duplicate, delete with confirmation
