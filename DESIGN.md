@@ -108,7 +108,26 @@ Inter, two weights only (Regular 400, Medium 500).
 
 Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 
-- **Tooltip:** ink at 90%, pill, 12px label plus shortcut in ink-3 (ink-2 in dark); 8px from the control; never covers the canvas point under the pen. Dark: inverts (ink 90%, paper label).
+The **Velura controls** collection in FigCraft supplies the following overrides to the general overlay rules. See Foundations → Shared controls · Interaction tokens. Dark pages inherit Dark mode. Keep paint samples independent of these variables.
+
+| Control token          | Light   | Dark    |
+| ---------------------- | ------- | ------- |
+| `choice/track`         | #E8E4DB | #35312D |
+| `choice/selected`      | #1E1C19 | #ECE6DA |
+| `choice/on-selected`   | #FBF9F4 | #24221F |
+| `choice/idle`          | #6B655C | #C4BCB0 |
+| `brush/current`        | #E8E4DB | #45403A |
+| `brush/hover`          | #EFEBE3 | #38342F |
+| `brush/preview`        | #DED7C9 | #696358 |
+| `brush/preview-active` | #8C857A | #B3ADA0 |
+| `picker/rim`           | #FBF9F4 | #FBF9F4 |
+| `picker/hover`         | #1E1C19 | #ECE6DA |
+| `picker/keyline`       | #6B655C | #A8A094 |
+| `focus/ring`           | #D9542B | #D9542B |
+
+- **Tabs and segmented controls** use an opaque track, selected fill with on-selected text, and idle labels for the remaining choices. A mixed value leaves all choices idle.
+- **Warning icons** use a 0.45 px reinforcing stroke matching the icon fill. Centre the 16 px icon on the first line of a multiline heading.
+- **Tooltip:** render above edge veils and blur. Use ink at 90%, pill, 12px label plus shortcut in ink-3 (ink-2 in dark); 8px from the control; never covers the canvas point under the pen. Dark: inverts (ink 90%, paper label).
 - **Pin:** 16px. Outline ink at 60% = off; filled vermilion = on. Tooltip "Pin tools" / "Unpin tools".
 - **Active tool:** 36px ink disc at 8% behind the icon.
 - **Focus ring:** 2px vermilion ring with a 2px gap, keyboard only, never clipped. A row that runs edge to edge in its sheet takes the ring 2px inside the row (radius 8) instead.
@@ -137,7 +156,7 @@ Drawn on Foundations ("Velura · Foundations" and the "Controls · …" frames).
 
 - **No layout shift.** Opening, closing or changing state never moves the canvas or neighbouring controls. Busy labels change inside fixed widths; reserved slots stay reserved.
 - **Every state drawn:** default, hover, focus, active, disabled, empty, loading, error where they apply. Disabled is shown, never hidden.
-- **Dark mode:** follows `prefers-color-scheme`; D toggles it. Art is never recoloured (paintings, thumbnails, paint swatches, lightness ramp, loupe, paper samples, canvas strokes and paths). A swatch under 1.6:1 against dark paper or paper-raised gets a 1px inner ring of ink at 24%.
+- **Dark mode:** follows `prefers-color-scheme`; D toggles it. Art is never recoloured (paintings, thumbnails, paint swatches, lightness ramp, loupe, paper samples, canvas strokes and paths). In the picker, recent and palette colours under 1.6:1 against dark paper-raised get a 1 px inner ring in `picker/keyline`. Keep the actual paint colour unchanged.
 - **On the canvas, follow the painting's paper, not the theme:** the veil, edge icons and title, canvas tooltips and pills, selection marks, rulers and the GPU-lost veil use whichever rules (light or dark) give more contrast against the paper. Cards, sheets, bars, menus and dialogs float above and follow the theme. A dark fade over a light painting never happens.
 - **Contrast:** text ≥ 4.5:1, icons ≥ 3:1; only disabled, busy and hidden-layer text may use ink-3.
 
@@ -167,11 +186,11 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 ### Brushes (03)
 
 - Current brush sits on the bottom edge (3a); the quick picker (3b) shows stroke previews; the full library (3c raster, 3d vector) has sets (Favourites, Built-in, Imported, own sets, New set…), search, and card menus differing for built-in (3f) and own brushes (3g). No-results search: 3e.
-- Loading (19a–c): previews not drawn yet are hairline placeholder strokes in the same box, then fade in (120 ms); built-in names show at once, loading counts and own sets are hairline bars. Nothing moves when they land.
+- Loading (19a–c): use `brush/preview` for placeholder strokes and `brush/preview-active` on current and hovered cards and rows. Fade in the preview in the same box over 120 ms. Built-in names show at once, loading counts and own sets are hairline bars. Nothing moves when they land.
 - Import (19d–i): the report is a card at the bottom of the sets column. Importing: Import icon is the spinner and disabled ("Wait for this import to finish"). Done: "Imported N brushes", each with what carried over; the first new brush is chosen. Failed: "Couldn't import <file>", the reader's reason, what to do, Choose other files…. Partly: "N imported, M failed" (brushes in, files out) with Came in / Didn't come in.
 - Focus (19j–o): the foundations ring outside cards, set rows, Raster/Vector, search, menu items, picker rows. Disabled (19p): Move to set… with "No other set" when the brush's set is your only one.
 - Import failures (35a–c) leave the brush list unchanged. List every rejected file and reason when all fail, show “Those files could not be imported.” on an exception, and use 19h’s recovery advice for “A .kpp must be a PNG.”
-- Library controls (35d–h) place the Krita watercolour option below New set… and disable it while importing. New set… expands inline and explains why Add set is disabled for blank or built-in names. Search spans every set, so dim and disable set rows until it clears.
+- Every full library with import shows the Krita watercolour option below New set… in both themes (35d–h). Disable it during import and keep its value. Only Krita presets use it. Keep long reports scrollable below the option. New set… expands inline and explains why Add set is disabled for blank or built-in names. Search spans every set, so dim and disable set rows until it clears.
 - Foundations → "Controls · Brush library (ticket 19)": placeholder stroke on a card and a picker row, import report (busy, done, failed, partly imported), disabled menu item with its reason.
 
 ### Brush editor (04)
@@ -179,7 +198,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 1. A sheet on the right edge, 360 wide, inset 28. It sits over the painting: the canvas never moves and the bottom edge stays live. Same size at 1280, so there is no separate 1280 frame.
 2. The preview redraws on every change with the brush's own engine. It sits above the tabs so every control is in view of it.
 3. Six tabs in two rows of three (Shape, Scatter, Colour, Grain, Rendering, Dynamics), so no name is cut.
-4. A vermilion dot beside a setting means it differs from the saved brush. The header says Edited.
+4. A vermilion dot beside a setting means it differs from the saved brush. Centre Edited and Built-in beside the name at 15 px Regular in ink-2. Allow 12 px extra space between the Dynamics axis labels and Range.
 5. Save overwrites your own brushes. A built-in brush only offers Save as new. Reset goes back to the saved brush. All three are disabled until something changes.
 6. Settings that don't apply are shown disabled, never hidden (grain sliders with no paper), so the panel doesn't jump.
 7. A problem with a control (import failed) is said in that control's label line, in vermilion ink, so nothing below moves.
@@ -197,14 +216,14 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 2. Wheel: hue round the rim, saturation out from the centre, drawn at the lightness below (as the code does). Lightness is a ramp through the current hue. Both knobs stay inside their track.
 3. Hex: the colour applies as soon as the text is one. Until then the field says Not a colour inside itself, so nothing moves; on leaving it, the field goes back to the last good colour.
 4. Eyedropper button (new) arms one pick. Holding ⌥ still works anywhere. Its tooltip says Eyedropper · Hold ⌥.
-5. Over the art the loupe shows the sampled colour on top and the current colour below, with the hex underneath. On pick both halves take the new colour for a moment and the bottom-edge swatch updates.
+5. Over the art the loupe shows the sampled colour on top and the current colour below, with the hex pill centred 8 px below the lens in both states. On pick both halves take the new colour for a moment and the bottom-edge swatch updates.
 6. Recent: the last colours painted with, newest first, one row.
-7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Hovering a swatch shows a remove badge. The … menu holds Rename and Delete palette…
+7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Centre the Inter + glyph with 3 px bottom padding, including Add shortcut. Hovering a swatch shows a concentric 30 px ring in `picker/hover` around the 24 px swatch and a remove badge. The … menu holds Rename and Delete palette…
 8. Empty: Recent and Palettes each say one line about how they fill.
 9. The picker is the same size at 1280, so there is no separate 1280 frame.
-10. Keyboard focus (21a–21i): the foundations ring on every control; on the wheel and lightness thumbs the gap is paper-raised with a 1 px halo so it reads over any hue. The wheel thumb's tooltip names its keys (Hue ← →, Saturation ↑ ↓). Swatches in a row are one Tab stop with arrow keys between them; a focused palette swatch shows its remove badge and ⌫ removes it (new). Icon buttons show their tooltips on focus too.
+10. Keyboard focus (21a–21i): the foundations ring on every control; wheel and lightness thumbs have a 2 px `picker/rim` stroke. On focus the gap is paper-raised with a 1 px halo so it reads over any hue. The wheel thumb's tooltip names its keys (Hue ← →, Saturation ↑ ↓). Swatches in a row are one Tab stop with arrow keys between them; a focused palette swatch shows its remove badge and ⌫ removes it (new). Icon buttons show their tooltips on focus too.
 11. Loading (21j): placeholders in the shape of the last read (swatches under Recent, a name bar and swatches per palette), so the picker is its final height before they land (new: the code shows nothing). New palette waits until they land.
-12. Save failed (21k–21p): a card beside the picker, top-aligned, says which change failed, what happened and what to do, with Try again (or Start a new palette, or Sign in). The picker shows the palettes as saved and nothing in it moves (new: the code puts a line at the top). Foundations → "Controls · Colour (ticket 21)" has every state.
+12. Save failed (21k–21p): a card beside the picker, top-aligned, says which change failed, what happened and what to do. Bold palette names, including both names after a failed rename. Offer recovery with Try again (or Start a new palette, or Sign in). The picker shows the palettes as saved and nothing in it moves (new: the code puts a line at the top). Foundations → "Controls · Colour (ticket 21)" has every state.
 
 ### Layers (06)
 
