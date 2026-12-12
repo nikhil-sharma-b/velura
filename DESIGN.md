@@ -170,6 +170,8 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 - Loading (19a–c): previews not drawn yet are hairline placeholder strokes in the same box, then fade in (120 ms); built-in names show at once, loading counts and own sets are hairline bars. Nothing moves when they land.
 - Import (19d–i): the report is a card at the bottom of the sets column. Importing: Import icon is the spinner and disabled ("Wait for this import to finish"). Done: "Imported N brushes", each with what carried over; the first new brush is chosen. Failed: "Couldn't import <file>", the reader's reason, what to do, Choose other files…. Partly: "N imported, M failed" (brushes in, files out) with Came in / Didn't come in.
 - Focus (19j–o): the foundations ring outside cards, set rows, Raster/Vector, search, menu items, picker rows. Disabled (19p): Move to set… with "No other set" when the brush's set is your only one.
+- Import failures (35a–c) leave the brush list unchanged. List every rejected file and reason when all fail, show “Those files could not be imported.” on an exception, and use 19h’s recovery advice for “A .kpp must be a PNG.”
+- Library controls (35d–h) place the Krita watercolour option below New set… and disable it while importing. New set… expands inline and explains why Add set is disabled for blank or built-in names. Search spans every set, so dim and disable set rows until it clears.
 - Foundations → "Controls · Brush library (ticket 19)": placeholder stroke on a card and a picker row, import report (busy, done, failed, partly imported), disabled menu item with its reason.
 
 ### Brush editor (04)

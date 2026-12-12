@@ -27,6 +27,6 @@
 - Focus uses the foundations ring (2px vermilion, 2px gap, keyboard only) drawn outside the control: cards (radius 14), set rows and the switch (12), search (10, with the caret), menu items (10, the ring replaces the hover fill), picker rows (12). A focused card shows its star and More like hover.
 - Move to set… is disabled when the brush's set is the only set of your own: label ink-3 and "No other set" in ink-2 on the right, so the reason is readable. 19p hides Imported to show that case; 3g (light and dark) had Built-in in Medium while My inks was selected; that is corrected there and in 19n and 19p.
 - Dark twins of 19a–19p are on "Studio — brushes (dark)" at the same positions, built from the dark 3b, 3c and 3g with the dark tokens. Over the dark sheet the tooltip inverts (ink fill, paper label). Contrast passes at the accessibility preset apart from the disabled Move to set… label (ink-3, allowed).
-- Disabled states that are in the code but not in ticket 03's design are not drawn: the Adapt Krita presets to watercolour checkbox (disabled while importing), Add set, and the set toggles while searching. They move to 35.
+- Disabled states that are in the code but not in ticket 03's design are drawn in 35: the Adapt Krita presets to watercolour checkbox (disabled while importing), Add set, and the set toggles while searching. See 35d–h on both brushes pages.
 - Foundations → "Controls · Brush library (ticket 19)": placeholder card and picker row, the four import reports, the disabled menu item.
 - Code changes are in app redesign code 07.
