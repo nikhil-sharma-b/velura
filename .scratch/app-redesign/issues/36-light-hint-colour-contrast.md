@@ -4,9 +4,15 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] New light hint colour reaches 4.5:1 on paper-raised and on the tool-tip fill, and still reads as quieter than the label (`ink-2` #6B655C is the first candidate)
-- [ ] DESIGN.md colour rule and Foundations colour frame updated; #8A8378 removed or kept only where it passes
-- [ ] Every frame using #8A8378 in light pages recoloured (menus, tool tips, 9f, 22j); design.audit shows no contrast finding for it
-- [ ] Code ticket in `.scratch/app-redesign-code/issues` if the code uses the old colour
+- [x] New light hint colour reaches 4.5:1 on paper-raised and on the tool-tip fill, and still reads as quieter than the label (`ink-2` #6B655C is the first candidate)
+- [x] DESIGN.md colour rule and Foundations colour frame updated; #8A8378 removed or kept only where it passes
+- [x] Every frame using #8A8378 in light pages recoloured (menus, tool tips, 9f, 22j); design.audit shows no contrast finding for it
+- [-] Code ticket in `.scratch/app-redesign-code/issues` if the code uses the old colour
+
+## Verification
+
+- Replaced 52 light and 9 dark menu and bar hints with their theme’s ink-2. No old fills remain in the saved document.
+- The light tooltip already uses #A39C90 on 90% ink. FigCraft’s contrast audit passed the updated hints and existing light tooltip shortcuts.
+- No code ticket needed. The app does not use the old colour.

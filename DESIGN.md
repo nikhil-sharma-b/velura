@@ -42,7 +42,7 @@ Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants
 | `hairline`        | #DED7C9 | #3A3631                                 | Dividers and outlines only                            |
 | `ink`             | #1E1C19 | #ECE6DA                                 | Text, icons · 15.0:1 / 14.1:1                         |
 | `ink-2`           | #6B655C | #A8A094                                 | Secondary text · 5.1:1 / 6.8:1                        |
-| `ink-3`           | #A39C90 | #5E5950                                 | Disabled only · 2.4:1 / 2.5:1 (2.3:1 on dark raised)  |
+| `ink-3`           | #A39C90 | #5E5950                                 | Disabled on paper · 2.4:1 / 2.5:1 (2.3:1 dark raised) |
 | `vermilion`       | #D9542B | #D9542B                                 | Accent marks, pin on · 3.5:1 / 4.4:1 · **never text** |
 | `vermilion-ink`   | #B8431F | #EC7A52                                 | Accent text, errors · 4.8:1 / 6.3:1                   |
 | `sage`            | #9AA38E | unchanged                               | Swatch, success mark · decorative                     |
@@ -53,7 +53,7 @@ Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants
 
 - Overlays are a token at an opacity: hover ink 6%, pressed ink 10%, active row ink 6%, active tool disc ink 8%, drop-inside target vermilion 10%, text selection vermilion 20%, modal scrim paper 70%, blocking veil paper 85%.
 - Dark mode swaps each token for its twin and **keeps the opacity**.
-- Light tool-tip hint colour #8A8378; in dark, placeholders, empty-state lines, shortcut hints, the hex "#" and tool tips use `ink-2` (ink-3 and #8A8378 fail on dark raised).
+- Menu shortcuts and contextual bar hints use `ink-2` in both themes. On the dark tooltip pill in light mode, use `ink-3` (#A39C90) for shortcuts. In dark mode, placeholders, empty-state lines, the hex "#" and tooltip hints use `ink-2`.
 - Shadows: dialog shadow in light; in dark, black at 2.5× the light opacity, at most 60%.
 
 ### Type
