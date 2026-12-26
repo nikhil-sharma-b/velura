@@ -19,7 +19,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: ["page-title", "dialog-title", "body", "label", "meta"],
-      shadow: ["dialog"],
+      shadow: ["dialog", "choice"],
       ease: ["appear"],
     },
     classGroups: {

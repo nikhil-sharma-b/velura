@@ -1,5 +1,6 @@
 "use client"
 
+import { IconContext } from "@phosphor-icons/react"
 import * as React from "react"
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes"
 
@@ -22,6 +23,12 @@ const CLIENT_SCRIPT_PROPS: React.ComponentProps<
     ? undefined
     : { type: "application/json", suppressHydrationWarning: true }
 
+/**
+ * Phosphor Light, the weight every icon is drawn in unless it says otherwise.
+ * A context of its own replaces Phosphor's whole, so the size is said again.
+ */
+const ICONS = { weight: "light", size: "1em" } as const
+
 function ThemeProvider({
   children,
   ...props
@@ -36,7 +43,7 @@ function ThemeProvider({
       {...props}
     >
       <ThemeHotkey />
-      {children}
+      <IconContext value={ICONS}>{children}</IconContext>
     </NextThemesProvider>
   )
 }

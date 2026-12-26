@@ -23,7 +23,7 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { GearIcon } from "@phosphor-icons/react"
 import { FormProvider, useForm } from "react-hook-form"
-import { IconButton } from "@/features/studio/components/icon-button"
+import { IconButton } from "@/components/ui/icon-button"
 
 export function AppSettingsDialog() {
   const isMobile = useIsMobile()
@@ -56,7 +56,7 @@ export function AppSettingsDialog() {
         </IconButton>
       </ResponsiveDialogTrigger>
       <ResponsiveDialogContent className="gap-0 p-0 md:min-w-150">
-        <ResponsiveDialogHeader>
+        <ResponsiveDialogHeader className="p-4">
           <DialogTitle>App settings</DialogTitle>
         </ResponsiveDialogHeader>
         <hr className="bg-border" />
@@ -94,8 +94,8 @@ export function AppSettingsDialog() {
             </div>
           </ScrollArea>
         </Tabs>
-        <ResponsiveDialogFooter>
-          <Button size="xs" type="submit" form="app-settings-form">
+        <ResponsiveDialogFooter className="p-4">
+          <Button size="sm" type="submit" form="app-settings-form">
             Save
           </Button>
         </ResponsiveDialogFooter>

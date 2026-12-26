@@ -1,7 +1,18 @@
 "use client"
 
-import { type ComponentProps, createContext, useContext, useRef } from "react"
+import {
+  type ComponentProps,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+} from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
+import { useComposedRefs, useControllableState } from "radix-ui/internal"
+
+import { RISE } from "@/components/ui/styles"
+import { lastInputWasPointer } from "@/lib/input-modality"
+import { cn } from "@/lib/utils"
 
 /**
  * What the parts of one popover share. A modal popover is dismissed by the
@@ -14,6 +25,8 @@ import { Popover as PopoverPrimitive } from "radix-ui"
  */
 type Shared = {
   modal: boolean
+  open: boolean
+  focusTrigger: () => void
   setTrigger: (node: HTMLElement | null) => void
   /** Notes whether a press outside the content landed on the trigger. */
   markDismissal: (target: EventTarget | null) => void
@@ -27,12 +40,22 @@ const PopoverContext = createContext<Shared | null>(null)
 
 function Root({
   modal = false,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   ...props
 }: ComponentProps<typeof PopoverPrimitive.Root>) {
+  const [open, setOpen] = useControllableState({
+    prop: openProp,
+    defaultProp: defaultOpen,
+    onChange: onOpenChange,
+  })
   const trigger = useRef<HTMLElement | null>(null)
   const dismissedByTrigger = useRef(false)
   const shared: Shared = {
     modal,
+    open,
+    focusTrigger: () => trigger.current?.focus(),
     setTrigger: (node) => {
       trigger.current = node
     },
@@ -51,7 +74,12 @@ function Root({
   }
   return (
     <PopoverContext value={shared}>
-      <PopoverPrimitive.Root modal={modal} {...props} />
+      <PopoverPrimitive.Root
+        modal={modal}
+        open={open}
+        onOpenChange={setOpen}
+        {...props}
+      />
     </PopoverContext>
   )
 }
@@ -124,18 +152,46 @@ function Anchor({
   )
 }
 
+/**
+ * Closed, the content is only a picture fading out. The next stroke or key may
+ * come before it has gone, so it lets go of the pointer (app/globals.css) and
+ * of the focus at once rather than when Radix unmounts it. Closed by a key,
+ * the focus goes to the trigger; closed by a click or a tap it goes nowhere, as
+ * a trigger focused that way opens its tooltip under a pointer that has already
+ * moved on.
+ */
 function Content({
+  className,
   onPointerDownOutside,
+  ref,
   ...props
-}: ComponentProps<typeof PopoverPrimitive.Content>) {
+}: Omit<ComponentProps<typeof PopoverPrimitive.Content>, "onCloseAutoFocus">) {
   const shared = useContext(PopoverContext)
+  const content = useRef<HTMLDivElement>(null)
+  const open = shared?.open
+  const focusTrigger = shared?.focusTrigger
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    const closed = wasOpen.current && !open
+    wasOpen.current = !!open
+    const focused = document.activeElement
+    if (!closed || !content.current?.contains(focused)) return
+    if (lastInputWasPointer()) (focused as HTMLElement).blur()
+    else focusTrigger?.()
+  })
   return (
     <PopoverPrimitive.Content
+      ref={useComposedRefs(ref, content)}
+      data-slot="popover-content"
+      sideOffset={10}
+      collisionPadding={12}
+      onCloseAutoFocus={(event) => event.preventDefault()}
       {...props}
+      className={cn("z-50 rounded-xl raised p-3 outline-none", RISE, className)}
       onPointerDownOutside={(event) => {
         // Only a modal popover needs this: a non-modal one already ignores a
         // press on its trigger and lets the click toggle it.
-        if (shared?.modal) shared.markDismissal(event.target)
+        if (shared?.modal && open) shared.markDismissal(event.target)
         onPointerDownOutside?.(event)
       }}
     />

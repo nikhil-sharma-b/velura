@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* The choice that is on, as Radix marks a tab or a radio. */
+@custom-variant picked (&:is([data-state="active"], [data-state="checked"]));
 
 @theme inline {
   /* DESIGN.md → Tokens, by their design names. */
@@ -31,7 +33,9 @@
   --color-picker-hover: var(--picker-hover);
   --color-picker-keyline: var(--picker-keyline);
   --color-focus-ring: var(--focus-ring);
+  --color-field: var(--field);
   --shadow-dialog: var(--dialog-shadow);
+  --shadow-choice: var(--choice-shadow);
 
   /* Headings are Inter too. Kept as its own token so they stay a named role in
      markup, not so they load a second family. */
@@ -65,8 +69,6 @@
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
-  --color-tooltip-foreground: var(--tooltip-foreground);
-  --color-tooltip: var(--tooltip);
   --color-studio-surface: var(--studio-surface);
   --color-canvas-matting: var(--canvas-matting);
   --color-studio-edge: var(--studio-edge);
@@ -155,6 +157,11 @@
   --focus-ring: #d9542b;
   --dialog-shadow:
     0 8px 24px rgb(30 28 25 / 0.12), 0 1px 2px rgb(30 28 25 / 0.06);
+  /* Under the picked tab or segment. */
+  --choice-shadow: 0 1px 2px rgb(30 28 25 / 0.08);
+  /* What a field is filled with: the other paper from the one it lies on.
+     `raised` swaps it. */
+  --field: var(--paper-raised);
 
   /* The names components still use, pointed at the tokens above. They go once
      every surface is on the design names (app redesign code 38). */
@@ -198,8 +205,6 @@
      canvas host hands this same value to the engine, which paints it from
      then on. It has to stay a hex colour for that. */
   --canvas-matting: var(--paper);
-  --tooltip: var(--ink);
-  --tooltip-foreground: var(--paper);
 
   /* Brand identity — theme-independent by design. These are the four stops of
      the pressure stroke plus one auxiliary hue, and they hold their value in
@@ -212,6 +217,33 @@
 }
 
 .dark {
+  /* DESIGN.md's dark twins, which the shared controls are drawn in. The
+     surfaces around them keep the older names below until dark mode is done
+     (app redesign code 06). */
+  --paper: #1a1917;
+  --paper-raised: #24221f;
+  --hairline: #3a3631;
+  --ink: #ece6da;
+  --ink-2: #a8a094;
+  /* #5e5950 in DESIGN.md, which would be lost on those older, greyer
+     surfaces: 1.2:1 on the rails. */
+  --ink-3: #8c857a;
+  --vermilion-ink: #ec7a52;
+  --primary-hover: #d8d1c4;
+  --primary-pressed: #c9c1b3;
+  --choice-track: #35312d;
+  --choice-selected: #ece6da;
+  --choice-on-selected: #24221f;
+  --choice-idle: #c4bcb0;
+  --brush-current: #45403a;
+  --brush-hover: #38342f;
+  --brush-preview: #696358;
+  --brush-preview-active: #b3ada0;
+  --picker-hover: #ece6da;
+  --picker-keyline: #a8a094;
+  --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.15);
+  --choice-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+
   --background: #242526;
   --foreground: #f5f5f4;
   --card: #2d2e31;
@@ -256,12 +288,6 @@
   --studio-edge: #6f7079;
   /* The canvas surround, handed to the engine as in light; a hex colour. */
   --canvas-matting: #303136;
-
-  /* Tooltips float over the studio matting and over the artwork itself. This
-     sits between the indigo and violet brand stops: light enough to clear the
-     matting at 3.5:1, dark enough to hold white 12px text at 5.1:1. */
-  --tooltip: #6a5fd0;
-  --tooltip-foreground: #ffffff;
   /* Brand identity — theme-independent by design. These are the four stops of
      the pressure stroke plus one auxiliary hue, and they hold their value in
      both themes so the mark never shifts. Do not reassign per theme. */
@@ -274,10 +300,20 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+    /* Said here rather than with the ring, as a control that fades its colours
+       would fade the ring in from its text's. */
+    outline-color: var(--focus-ring);
+  }
+  /* The one focus ring: 2px with a 2px gap that shows whatever is under it,
+     for the keyboard only. A control needs no class of its own for it. */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
   body {
     @apply min-h-svh bg-background text-body text-foreground;
+    accent-color: var(--ink);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -326,6 +362,57 @@
       animation-name: fadeOut !important;
     }
   }
+}
+
+/* A row that runs edge to edge in its sheet, where a ring outside it would be
+   clipped: the ring is drawn 2px inside the row instead. */
+@utility focus-ring-inset {
+  position: relative;
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border: 2px solid var(--focus-ring);
+    border-radius: var(--radius-md);
+    pointer-events: none;
+  }
+}
+
+/* The ring round a label whose control is out of sight inside it. */
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* A tooltip that takes over from another shows at once, so the other goes at
+   once too rather than fading under it. Its fade is cut short, not removed:
+   Radix takes the tooltip away when the animation ends. */
+body:has([data-slot="tooltip-content"][data-state="instant-open"])
+  [data-slot="tooltip-content"][data-state="closed"] {
+  animation-duration: 0s;
+}
+
+/* A closed popover on its way out no longer holds back the page behind it: the
+   next stroke may start before the fade ends. Radix sets both inline. */
+body:has([data-slot="popover-content"][data-state="closed"]) {
+  pointer-events: auto !important;
+}
+[data-slot="popover-content"][data-state="closed"] {
+  pointer-events: none !important;
+}
+
+/* What a dialog, popover, menu or toast is made of. */
+@utility raised {
+  --field: var(--paper);
+  border: 1px solid var(--hairline);
+  background-color: var(--paper-raised);
+  color: var(--ink);
+  box-shadow: var(--dialog-shadow);
 }
 
 @layer utilities {

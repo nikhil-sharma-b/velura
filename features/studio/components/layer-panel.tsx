@@ -36,7 +36,6 @@ import { Slider } from "@/components/ui/slider"
 import {
   Tooltip,
   TooltipContent,
-  TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import {
@@ -151,62 +150,58 @@ function LayerThumbnail({
     // Nothing in the preview can be used, so it closes the moment the pointer
     // leaves the thumbnail rather than waiting for it to cross the preview —
     // which, heading back to the canvas, it never does.
-    <TooltipProvider delayDuration={450} disableHoverableContent>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            data-testid={`thumbnail-${label}`}
-            data-state={state}
-            data-hidden-by={hidden || undefined}
-            className={`relative grid size-8 shrink-0 place-items-center ${
-              empty
-                ? "border border-dashed border-muted-foreground/50"
-                : "border"
-            } ${className}`}
-          >
-            <ThumbnailCanvas
-              engine={engine}
-              id={id}
-              edge={THUMBNAIL_EDGE}
-              onEmpty={setEmpty}
-              className={
-                empty ? "invisible" : hidden ? "opacity-30 grayscale" : ""
-              }
-            />
-            {hidden === "self" && (
-              <EyeSlashIcon
-                aria-hidden
-                className="absolute size-3.5 text-foreground"
-              />
-            )}
-            {children}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent
-          side="left"
-          sideOffset={12}
-          data-testid={`preview-${label}`}
-          // Radix repeats tooltip content for screen readers unless given a
-          // label, and a repeated canvas is a second thumbnail to draw.
-          aria-label={`${label}${empty ? ", empty" : hidden ? ", hidden" : ""}`}
-          className="flex-col items-stretch gap-1.5 p-1.5"
+    <Tooltip disableHoverableContent>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`thumbnail-${label}`}
+          data-state={state}
+          data-hidden-by={hidden || undefined}
+          className={`relative grid size-8 shrink-0 place-items-center ${
+            empty ? "border border-dashed border-muted-foreground/50" : "border"
+          } ${className}`}
         >
-          {!empty && (
-            <ThumbnailCanvas engine={engine} id={id} edge={PREVIEW_EDGE} />
+          <ThumbnailCanvas
+            engine={engine}
+            id={id}
+            edge={THUMBNAIL_EDGE}
+            onEmpty={setEmpty}
+            className={
+              empty ? "invisible" : hidden ? "opacity-30 grayscale" : ""
+            }
+          />
+          {hidden === "self" && (
+            <EyeSlashIcon
+              aria-hidden
+              className="absolute size-3.5 text-foreground"
+            />
           )}
-          <span className="px-0.5">
-            {label}
-            {empty
-              ? " — empty"
-              : hidden === "group"
-                ? " — hidden with its group"
-                : hidden
-                  ? " — hidden"
-                  : ""}
-          </span>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent
+        side="left"
+        sideOffset={12}
+        data-testid={`preview-${label}`}
+        // Radix repeats tooltip content for screen readers unless given a
+        // label, and a repeated canvas is a second thumbnail to draw.
+        aria-label={`${label}${empty ? ", empty" : hidden ? ", hidden" : ""}`}
+        className="flex-col items-stretch gap-1.5 p-1.5"
+      >
+        {!empty && (
+          <ThumbnailCanvas engine={engine} id={id} edge={PREVIEW_EDGE} />
+        )}
+        <span className="px-0.5">
+          {label}
+          {empty
+            ? " — empty"
+            : hidden === "group"
+              ? " — hidden with its group"
+              : hidden
+                ? " — hidden"
+                : ""}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -325,7 +320,7 @@ function LayerRow({
               if (layer.kind !== "group")
                 void engine.dispatch({ type: "selectLayer", id: layer.id })
             }}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-sm text-left"
           >
             {layer.clip && (
               <IntersectIcon
@@ -379,6 +374,7 @@ function LayerRow({
                 onKeyDown={(event) => {
                   if (event.key === "Enter") finishRename()
                   if (event.key === "Escape") {
+                    event.preventDefault()
                     setName(layer.name)
                     setEditing(false)
                   }
@@ -809,13 +805,13 @@ export function LayerPanel({
 
       {selected && (
         <details className="shrink-0 border-t bg-studio-surface/95">
-          <summary className="cursor-pointer px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
+          <summary className="focus-ring-inset cursor-pointer px-3 py-2 text-xs text-muted-foreground hover:text-foreground">
             Layer properties
           </summary>
           <div className="space-y-3 px-3 pb-3">
             <div className="flex items-center gap-1">
               <Button
-                variant={selected.clip ? "secondary" : "outline"}
+                variant="outline"
                 size="sm"
                 aria-pressed={selected.clip}
                 onClick={() => runCommand("layer.toggleClip", selected.id)}
@@ -824,7 +820,8 @@ export function LayerPanel({
               </Button>
               {selected.kind !== "group" && (
                 <Button
-                  variant={snapshot.paintingMask ? "secondary" : "outline"}
+                  variant="outline"
+                  aria-pressed={snapshot.paintingMask}
                   size="sm"
                   onClick={() => runCommand("layer.mask", selected.id)}
                 >

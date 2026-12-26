@@ -25,7 +25,7 @@ import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-override
 
 import type { PaletteRecord, PaletteStore } from "../lib/palette-store"
 import { ColorWheel } from "./color-wheel"
-import { IconButton } from "@/features/studio/components/icon-button"
+import { IconButton } from "@/components/ui/icon-button"
 
 /**
  * How the artist holds a colour while choosing it: lightness and hue as OKLCH
@@ -170,16 +170,17 @@ function Swatch({
         style={{ backgroundColor: hex }}
       />
       {onRemove && (
-        <button
-          type="button"
+        <IconButton
+          label="Remove"
           aria-label={`Remove ${hex}`}
           onClick={onRemove}
           // Out of the way until the swatch is reached for, but never out of
-          // the DOM: a keyboard can still tab to it, and focus reveals it.
-          className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-background text-muted-foreground opacity-0 shadow transition-opacity group-hover/swatch:pointer-events-auto group-hover/swatch:opacity-100 hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100"
+          // the DOM: a keyboard can still tab to it, and focus reveals it. It
+          // takes no more than it is drawn at, as the rest is the swatch.
+          className="pointer-events-none absolute -top-1 -right-1 size-4 rounded-full border-hairline bg-paper-raised text-ink-2 opacity-0 transition-opacity group-hover/swatch:pointer-events-auto group-hover/swatch:opacity-100 after:hidden focus-visible:pointer-events-auto focus-visible:opacity-100"
         >
-          <XIcon className="size-3.5" />
-        </button>
+          <XIcon className="size-3" />
+        </IconButton>
       )}
     </div>
   )
@@ -236,6 +237,7 @@ function PaletteSection({
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur()
               if (event.key === "Escape") {
+                event.preventDefault()
                 setName(palette.name)
                 setEditing(false)
               }
@@ -254,24 +256,22 @@ function PaletteSection({
             {palette.name}
           </button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
+        <IconButton
+          size="icon-sm"
+          label="Add this colour"
           aria-label={`Add the current colour to ${palette.name}`}
           onClick={() => onRun(store.addColor(palette.id, currentHex))}
-          className="size-7 rounded-md"
         >
-          <PlusIcon className="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
+          <PlusIcon />
+        </IconButton>
+        <IconButton
+          size="icon-sm"
+          label="Delete"
           aria-label={`Delete ${palette.name}`}
           onClick={() => onRun(store.remove(palette.id))}
-          className="size-7 rounded-md"
         >
-          <TrashIcon className="size-3.5" />
-        </Button>
+          <TrashIcon />
+        </IconButton>
       </div>
       {palette.colors.length === 0 ? (
         <p className="text-xs text-muted-foreground">
@@ -400,11 +400,10 @@ export function ColorPanel({
         <IconButton
           label="Close colour picker"
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           onClick={onClose}
-          className="size-7 rounded-md"
         >
-          <XIcon className="size-3.5" />
+          <XIcon />
         </IconButton>
       </div>
 
@@ -504,9 +503,8 @@ export function ColorPanel({
                   setProblem("That palette could not be created.")
                 )
             }
-            className="h-7 rounded-md text-xs"
           >
-            <PlusIcon className="size-3.5" /> New
+            <PlusIcon /> New
           </Button>
         </div>
         {state.palettes.map((palette) => (

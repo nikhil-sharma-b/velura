@@ -2,11 +2,19 @@
 
 import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
+import { flushSync } from "react-dom"
 
 import { cn } from "@/lib/utils"
 
+/** The pointer's rest before a tooltip shows: `--transition-delay-tooltip`. */
+const DELAY_MS = 400
+
+/**
+ * One for the whole app (app/layout.tsx), so that going from any control to
+ * the next swaps tooltips at once instead of waiting out the delay again.
+ */
 function TooltipProvider({
-  delayDuration = 0,
+  delayDuration = DELAY_MS,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
@@ -18,37 +26,111 @@ function TooltipProvider({
   )
 }
 
+const EscapeContext = React.createContext<{
+  escaped: boolean
+  escape: () => void
+}>({ escaped: false, escape: () => {} })
+
+/**
+ * Escape takes a tooltip down and then goes on to whatever it was meant for.
+ * Radix has it stop at the topmost layer, which a tooltip would be: with one
+ * showing on its close button, a dialog would need the key twice.
+ */
 function Tooltip({
+  onOpenChange,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+}: Omit<
+  React.ComponentProps<typeof TooltipPrimitive.Root>,
+  "open" | "defaultOpen"
+>) {
+  const [state, setState] = React.useState<"open" | "closed" | "escaped">(
+    "closed"
+  )
+  const escape = React.useMemo(
+    () => ({
+      escaped: state === "escaped",
+      escape: () => setState("escaped"),
+    }),
+    [state]
+  )
+  return (
+    <EscapeContext value={escape}>
+      <TooltipPrimitive.Root
+        data-slot="tooltip"
+        open={state === "open"}
+        onOpenChange={(open) => {
+          setState(open ? "open" : "closed")
+          onOpenChange?.(open)
+        }}
+        {...props}
+      />
+    </EscapeContext>
+  )
+}
+
+/** Mounted for as long as the tooltip is, its fade out included. */
+function EscapeFirst() {
+  const { escape } = React.use(EscapeContext)
+  React.useEffect(() => {
+    // Radix listens on the document, so the window hears of it sooner. The
+    // tooltip has to be gone by then, not merely on its way.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") flushSync(escape)
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    return () => window.removeEventListener("keydown", onKeyDown, true)
+  }, [escape])
+  return null
 }
 
 function TooltipTrigger({
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      {...props}
+      onFocus={(event) => {
+        onFocus?.(event)
+        // Focus the keyboard did not move, as when a closing dialog hands it
+        // back after a click, is nobody asking what this is.
+        if (!event.currentTarget.matches(":focus-visible"))
+          event.preventDefault()
+      }}
+    />
+  )
 }
 
+/**
+ * A pill of ink with the control's name, and its shortcut in a `Kbd` beside
+ * it. A second line rounds the pill no further, so it stays a card.
+ */
 function TooltipContent({
   className,
-  sideOffset = 0,
+  sideOffset = 8,
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  if (React.use(EscapeContext).escaped) return null
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
+        collisionPadding={8}
         className={cn(
-          "z-50 inline-flex w-fit max-w-xs origin-(--radix-tooltip-content-transform-origin) items-center gap-1.5 rounded-none bg-tooltip px-3 py-1.5 text-xs text-tooltip-foreground has-[>[data-slot=kbd]]:pr-1.5 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-none data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // Over every veil, dialog and menu, which are at 50.
+          "z-60 inline-flex min-h-7 w-fit max-w-xs items-center gap-2 rounded-[14px] bg-ink/90 px-3 py-1 text-meta text-paper ease-appear dark:[--ink-3:#5e5950]",
+          // Only the first of a run fades in; one that takes over from another
+          // is there at once, and the other gone (app/globals.css).
+          "data-[state=delayed-open]:animate-in data-[state=delayed-open]:duration-tooltip data-[state=delayed-open]:fade-in-0 data-closed:animate-out data-closed:duration-tooltip data-closed:fade-out-0",
           className
         )}
         {...props}
       >
         {children}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-none bg-tooltip fill-tooltip" />
+        <EscapeFirst />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   )

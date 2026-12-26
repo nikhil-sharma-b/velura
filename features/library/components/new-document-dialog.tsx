@@ -6,10 +6,10 @@ import { useMutation } from "convex/react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
-import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { DialogTitle } from "@/components/ui/dialog"
+import { FieldNote } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -19,7 +19,6 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog"
-import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import {
   DEFAULT_PRESET,
@@ -30,6 +29,7 @@ import {
   type NewDocumentFormValues,
   newDocumentFormSchema,
 } from "@/features/library/lib/schemas"
+import { toast } from "@/lib/toast"
 
 export function NewDocumentDialog() {
   const [open, setOpen] = useState(false)
@@ -70,7 +70,7 @@ export function NewDocumentDialog() {
         </ResponsiveDialogHeader>
         <form
           id="new-document-form"
-          className="flex flex-col gap-4 p-4"
+          className="flex flex-col gap-4 p-4 md:p-0"
           onSubmit={form.handleSubmit(onSubmit)}
           noValidate
         >
@@ -84,7 +84,7 @@ export function NewDocumentDialog() {
           </div>
 
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm">Presets</legend>
+            <legend className="mb-2 text-label">Presets</legend>
             <div className="flex flex-wrap gap-2">
               {DOCUMENT_PRESETS.map((preset) => (
                 <Button
@@ -119,6 +119,7 @@ export function NewDocumentDialog() {
                 inputMode="numeric"
                 max={MAX_CANVAS_SIZE}
                 aria-invalid={form.formState.errors.width !== undefined}
+                aria-describedby="document-size-note"
                 {...form.register("width", { valueAsNumber: true })}
               />
             </div>
@@ -130,28 +131,26 @@ export function NewDocumentDialog() {
                 inputMode="numeric"
                 max={MAX_CANVAS_SIZE}
                 aria-invalid={form.formState.errors.height !== undefined}
+                aria-describedby="document-size-note"
                 {...form.register("height", { valueAsNumber: true })}
               />
             </div>
           </div>
-          {(form.formState.errors.width ?? form.formState.errors.height) ? (
-            <p role="alert" className="text-sm text-destructive">
-              {form.formState.errors.width?.message ??
-                form.formState.errors.height?.message}
-            </p>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Up to {MAX_CANVAS_SIZE} pixels on a side.
-            </p>
-          )}
+          <FieldNote
+            id="document-size-note"
+            error={
+              form.formState.errors.width?.message ??
+              form.formState.errors.height?.message
+            }
+            help={`Up to ${MAX_CANVAS_SIZE} pixels on a side.`}
+          />
         </form>
         <ResponsiveDialogFooter>
           <Button
             type="submit"
             form="new-document-form"
-            disabled={form.formState.isSubmitting}
+            busy={form.formState.isSubmitting && "Creating…"}
           >
-            {form.formState.isSubmitting ? <Spinner /> : null}
             Create
           </Button>
         </ResponsiveDialogFooter>

@@ -11,8 +11,8 @@ import {
   SquaresFourIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import {
   FieldDescription,
@@ -54,6 +54,7 @@ import {
   type PatternSource,
 } from "@/engine/doc/vector-brush"
 import { pathData } from "@/engine/store/export-svg"
+import { toast } from "@/lib/toast"
 import type {
   VectorBrushLibrary as Library,
   VectorBrushStore,
@@ -257,7 +258,7 @@ export function VectorBrushLibrary({
                 type="button"
                 aria-expanded={open}
                 disabled={searching}
-                className="flex w-full items-center gap-1 rounded-sm px-1 py-1 text-left focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex w-full items-center gap-1 rounded-sm px-1 py-1 text-left"
                 onClick={() => toggle(name)}
               >
                 <CaretRightIcon
@@ -283,7 +284,7 @@ export function VectorBrushLibrary({
                     type="button"
                     aria-label={`${brush.name} vector brush`}
                     aria-pressed={current.id === brush.id}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-primary"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2.5 text-left"
                     onClick={() => {
                       select(brush)
                       close()
@@ -311,27 +312,23 @@ export function VectorBrushLibrary({
                   </button>
                   {name === MINE && (
                     <div className="flex shrink-0 flex-col justify-center border-l border-border/60 px-1">
-                      <Button
+                      <IconButton
                         size="icon-sm"
-                        variant="ghost"
-                        className="text-muted-foreground hover:text-foreground"
-                        title="Edit"
+                        label="Edit"
                         aria-label={`Edit ${brush.name}`}
                         onClick={() => edit(brush, brush.id)}
                       >
                         <PencilSimpleIcon />
-                      </Button>
-                      <Button
+                      </IconButton>
+                      <IconButton
                         size="icon-sm"
-                        variant="ghost"
-                        className="text-muted-foreground hover:text-destructive"
-                        title="Delete"
+                        label="Delete"
                         disabled={busy}
                         aria-label={`Delete ${brush.name}`}
                         onClick={() => void work(() => store.remove(brush.id))}
                       >
                         <TrashIcon />
-                      </Button>
+                      </IconButton>
                     </div>
                   )}
                 </div>
@@ -489,9 +486,9 @@ export function VectorBrushLibrary({
                     </Fragment>
                   ))}
               </FieldGroup>
-              <div className="sticky -bottom-4 -mb-4 flex justify-end border-t bg-popover pt-3 pb-4">
-                <Button type="submit" disabled={busy}>
-                  {busy ? "Saving…" : "Save vector brush"}
+              <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end border-t bg-paper-raised px-6 py-4">
+                <Button type="submit" busy={busy && "Saving…"}>
+                  Save vector brush
                 </Button>
               </div>
             </form>
@@ -527,7 +524,7 @@ function Row({ children }: { children: ReactNode }) {
 
 /** A native select dressed as an `Input`, so a form's controls match. */
 const SELECT =
-  "h-8 rounded-none border border-input bg-transparent px-2 text-xs outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:bg-input/30"
+  "h-8 rounded-sm border border-hairline bg-field px-2 text-label hover:border-ink-2"
 
 function ProfileSection({
   params,

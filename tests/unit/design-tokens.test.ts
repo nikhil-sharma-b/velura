@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs"
 
 import { parseHex, workingToHex } from "../../engine/color/oklch"
 import { WORKSPACE_BACKGROUND } from "../../engine/doc/scene"
+import { TOAST_STAY_MS } from "../../lib/toast"
 import { cn } from "../../lib/utils"
 
 /**
@@ -33,12 +34,15 @@ const light = declarations(":root")
 const dark = declarations(".dark")
 const shared = declarations("@theme static")
 
-/** Name and light value of every colour in DESIGN.md's two token tables. */
+/** Every colour in DESIGN.md's two token tables; no dark is "unchanged". */
 const designTokens = [
-  ...design.matchAll(/^\| `([a-z0-9/-]+)`\s*\| (#[0-9A-F]{6}) /gm),
-].map(([, name, hex]) => ({
+  ...design.matchAll(
+    /^\| `([a-z0-9/-]+)`\s*\| (#[0-9A-F]{6})\s*\| (#[0-9A-F]{6})?/gm
+  ),
+].map(([, name, hex, darkHex]) => ({
   name: name.replace("/", "-"),
   hex: hex.toLowerCase(),
+  darkHex: darkHex?.toLowerCase(),
 }))
 
 /** What a light token comes to, through the names it points at. */
@@ -76,6 +80,14 @@ const over = (top: Rgb, under: Rgb, alpha: number) =>
 
 const SURFACES = ["paper", "paper-raised"] as const
 
+/** The colours only ever seen on a fill, checked against it instead. */
+const LABELS_ON_FILLS = new Set([
+  "primary-foreground",
+  "paper",
+  "paper-raised",
+  "choice-on-selected",
+])
+
 const sources = [
   ...new Glob("{app,components,features}/**/*.tsx").scanSync("."),
 ]
@@ -94,11 +106,22 @@ describe("the light tokens", () => {
   test("the names the components use point at a design token", () => {
     const names = new Set(designTokens.map((token) => token.name))
     for (const name of dark.keys())
-      if (!name.startsWith("brand-"))
+      if (!name.startsWith("brand-") && !name.endsWith("-shadow"))
         expect({ name, known: names.has(resolve(name).name) }).toEqual({
           name,
           known: true,
         })
+  })
+
+  test("dark swaps each for its twin", () => {
+    for (const { name, hex, darkHex } of designTokens) {
+      // Lighter than its twin until the surfaces it lies on have theirs (06).
+      if (name === "ink-3") continue
+      expect({ name, hex: dark.get(name) ?? hex }).toEqual({
+        name,
+        hex: darkHex ?? hex,
+      })
+    }
   })
 
   test("the engine's own surround is paper", () => {
@@ -125,7 +148,11 @@ describe("contrast in light", () => {
       )) {
         // Dark has its own values, and a label on a fill is not on paper.
         if (variants.includes("dark:") || !light.has(name)) continue
-        if (/^(primary|tooltip)-foreground$/.test(name)) continue
+        if (LABELS_ON_FILLS.has(name)) continue
+        // The design's own exception: what is disabled may be faint. In a
+        // tooltip the same colour lies on the pill.
+        if (name === "ink-3" && /disabled|tooltip-content/.test(variants))
+          continue
         const ink = rgb(resolve(name).hex)
         for (const surface of SURFACES) {
           const under = rgb(resolve(surface).hex)
@@ -151,12 +178,21 @@ describe("contrast in light", () => {
     for (const [label, fill] of [
       ["primary-foreground", "primary"],
       ["primary-foreground", "destructive"],
-      ["tooltip-foreground", "tooltip"],
       ["muted-foreground", "muted"],
+      ["paper-raised", "ink"],
+      ["paper-raised", "primary-hover"],
+      ["paper-raised", "primary-pressed"],
+      ["paper-raised", "vermilion-ink"],
+      ["choice-on-selected", "choice-selected"],
+      ["choice-idle", "choice-track"],
     ])
       expect(
         contrast(rgb(resolve(label).hex), rgb(resolve(fill).hex))
       ).toBeGreaterThan(4.5)
+    // A tooltip is ink at 90% over whatever it covers, paper at the worst.
+    const pill = over(rgb(resolve("ink").hex), rgb(resolve("paper").hex), 0.9)
+    for (const label of ["paper", "ink-3"])
+      expect(contrast(rgb(resolve(label).hex), pill)).toBeGreaterThan(4.5)
   })
 })
 
@@ -208,6 +244,11 @@ describe("type, radii and motion", () => {
       "transition-duration-toast": "200ms",
       "toast-stay": "4s",
     })
+    // The two that a script times keep a copy in milliseconds.
+    expect(shared.get("toast-stay")).toBe(`${TOAST_STAY_MS / 1000}s`)
+    const tooltip = readFileSync("components/ui/tooltip.tsx", "utf8")
+    const [, delay] = /DELAY_MS = (\d+)/.exec(tooltip)!
+    expect(shared.get("transition-delay-tooltip")).toBe(`${delay}ms`)
   })
 
   test("cn knows a type role from a text colour, and the other tokens", () => {

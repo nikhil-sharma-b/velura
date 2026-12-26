@@ -11,15 +11,27 @@ import type { Icon, IconWeight } from "@phosphor-icons/react"
 
 import { cn } from "@/lib/utils"
 
+/** `lg` is for the palette's footer, `sm` for everywhere else. */
+type KeySize = "sm" | "lg"
+
 // A keycap. The Latin subset of Inter has no ⌘ ⇧ ⌥ or arrows, so a borrowed
 // glyph would sit at its own size beside the letters; the system face draws
-// them all as one set, the way the OS shows shortcuts in its own menus.
-function Kbd({ className, children, ...props }: React.ComponentProps<"kbd">) {
+// them all as one set, the way the OS shows shortcuts in its own menus. In a
+// tooltip the key is bare: the pill is its cap.
+function Kbd({
+  className,
+  size = "sm",
+  children,
+  ...props
+}: React.ComponentProps<"kbd"> & { size?: KeySize }) {
   return (
     <kbd
       data-slot="kbd"
       className={cn(
-        "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-0.5 rounded-none border border-border bg-muted/70 px-1 font-[system-ui,-apple-system,sans-serif] text-[11px] leading-none font-medium tracking-[0.04em] text-foreground/85 tabular-nums select-none in-data-[slot=tooltip-content]:border-white/30 in-data-[slot=tooltip-content]:bg-white/15 in-data-[slot=tooltip-content]:text-tooltip-foreground [&_svg:not([class*='size-'])]:size-3",
+        "pointer-events-none inline-flex w-fit shrink-0 items-center justify-center gap-0.5 rounded-[4px] border border-hairline bg-ink/6 font-[system-ui,-apple-system,sans-serif] leading-none text-ink-2 tabular-nums select-none in-data-[slot=tooltip-content]:h-auto in-data-[slot=tooltip-content]:min-w-0 in-data-[slot=tooltip-content]:border-0 in-data-[slot=tooltip-content]:bg-transparent in-data-[slot=tooltip-content]:p-0 in-data-[slot=tooltip-content]:text-[length:inherit] in-data-[slot=tooltip-content]:text-ink-3",
+        size === "lg"
+          ? "h-5 min-w-5 px-[5px] text-[12px]"
+          : "h-4 min-w-4 px-[3px] text-[10px]",
         className
       )}
       {...props}
@@ -74,14 +86,49 @@ function glyphs(text: string) {
     })
 }
 
-function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * A key and what it does, as "↵ Save": the word names the action and stays
+ * apart from the cap. Several go in a `KeyHints`, which spaces them.
+ */
+function KeyHint({
+  keys,
+  size = "sm",
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"span"> & { keys: string; size?: KeySize }) {
   return (
-    <kbd
-      data-slot="kbd-group"
-      className={cn("inline-flex items-center gap-1", className)}
+    <span
+      data-slot="key-hint"
+      className={cn(
+        "inline-flex items-center text-meta whitespace-nowrap text-ink-2",
+        size === "lg" ? "gap-1.5" : "gap-1",
+        className
+      )}
+      {...props}
+    >
+      <Kbd size={size}>{keys}</Kbd>
+      {children}
+    </span>
+  )
+}
+
+function KeyHints({
+  size = "sm",
+  className,
+  ...props
+}: React.ComponentProps<"span"> & { size?: KeySize }) {
+  return (
+    <span
+      data-slot="key-hints"
+      className={cn(
+        "inline-flex items-center",
+        size === "lg" ? "gap-4" : "gap-3",
+        className
+      )}
       {...props}
     />
   )
 }
 
-export { Kbd, KbdGroup }
+export { Kbd, KeyHint, KeyHints }

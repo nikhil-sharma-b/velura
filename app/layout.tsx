@@ -2,6 +2,7 @@ import { Caveat, Geist_Mono, Inter } from "next/font/google"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { APP_NAME } from "@/lib/constants"
 import { cn } from "@/lib/utils"
 import { Metadata } from "next"
@@ -47,7 +48,7 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider>
-          {children}
+          <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
         </ThemeProvider>
       </body>

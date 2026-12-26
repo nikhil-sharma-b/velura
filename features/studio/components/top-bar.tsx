@@ -205,7 +205,6 @@ export function TopBar({
           side="bottom"
           disabled={!snapshot.canUndo || historyBusy}
           onClick={() => runCommand("edit.undo")}
-          className="rounded-lg"
         >
           <ArrowUUpLeftIcon />
         </IconButton>
@@ -217,7 +216,6 @@ export function TopBar({
           side="bottom"
           disabled={!snapshot.canRedo || historyBusy}
           onClick={() => runCommand("edit.redo")}
-          className="rounded-lg"
         >
           <ArrowUUpRightIcon />
         </IconButton>
@@ -242,7 +240,6 @@ export function TopBar({
               // previewed now, and restoring it would keep that mix.
               disabled={historyBusy || (snapshot.loading && !historyOpen)}
               onClick={onToggleHistory}
-              className="rounded-lg"
             >
               <ClockCounterClockwiseIcon />
             </IconButton>

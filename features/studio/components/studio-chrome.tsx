@@ -2,8 +2,6 @@
 
 import type { ReactNode } from "react"
 
-import { TooltipProvider } from "@/components/ui/tooltip"
-
 import { IconButton } from "./icon-button"
 import { RULER_SIZE } from "./rulers-and-guides"
 
@@ -46,30 +44,28 @@ export function StudioChrome({
       data-testid="studio-chrome"
     >
       {topBar}
-      <TooltipProvider delayDuration={350}>
-        {/* The rails and, beside them, what only the tool in the hand offers:
-            those come and go with the tool, so they sit in a card of their own
-            rather than stretching the rails, which keep one height whichever
-            tool is held. */}
-        <div className="pointer-events-none absolute top-[4.375rem] bottom-0 left-0 flex items-start">
-          {/* One column holds both rails, so the gap between them stays the
-              same however tall the adjustments grow. On a window too short for
-              both (05) the column scrolls, never the studio under it, and ends
-              12px short of the bottom edge. Its side and bottom padding is the
-              margin the rails had, so their shadows are not cut off; it starts
-              where the rails do, so the canvas above them still takes strokes.
-              It takes the pointer, padding and all, so its scrollbar can be
-              dragged. Its top and its height share one offset. */}
-          <div
-            data-testid="tool-rails"
-            className="pointer-events-auto flex max-h-full flex-col gap-3 overflow-y-auto overscroll-contain px-3 pb-3 [scrollbar-width:thin] *:shrink-0"
-          >
-            {quickSettings}
-            {toolRail}
-          </div>
-          {toolOptions}
+      {/* The rails and, beside them, what only the tool in the hand offers:
+          those come and go with the tool, so they sit in a card of their own
+          rather than stretching the rails, which keep one height whichever
+          tool is held. */}
+      <div className="pointer-events-none absolute top-[4.375rem] bottom-0 left-0 flex items-start">
+        {/* One column holds both rails, so the gap between them stays the
+            same however tall the adjustments grow. On a window too short for
+            both (05) the column scrolls, never the studio under it, and ends
+            12px short of the bottom edge. Its side and bottom padding is the
+            margin the rails had, so their shadows are not cut off; it starts
+            where the rails do, so the canvas above them still takes strokes.
+            It takes the pointer, padding and all, so its scrollbar can be
+            dragged. Its top and its height share one offset. */}
+        <div
+          data-testid="tool-rails"
+          className="pointer-events-auto flex max-h-full flex-col gap-3 overflow-y-auto overscroll-contain px-3 pb-3 [scrollbar-width:thin] *:shrink-0"
+        >
+          {quickSettings}
+          {toolRail}
         </div>
-      </TooltipProvider>
+        {toolOptions}
+      </div>
       {panels}
       {children}
     </div>
@@ -90,7 +86,7 @@ export function ZenMark({ onLeave }: { onLeave(): void }) {
       // A white dot that subtracts itself from whatever is beneath: dark on
       // light paint, light on dark. The blend sits on the button, not the dot,
       // as opacity on the button would blend the dot only with the button.
-      className="group absolute top-2 left-2 size-6 rounded-full p-0 mix-blend-difference hover:bg-transparent dark:hover:bg-transparent"
+      className="group absolute top-2 left-2 size-6 rounded-full mix-blend-difference not-aria-disabled:hover:bg-transparent not-aria-disabled:active:bg-transparent"
       onClick={onLeave}
     >
       <span

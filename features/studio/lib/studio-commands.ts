@@ -781,12 +781,14 @@ export const studioCommands = createRegistry<StudioContext>(
     },
     {
       // Escape lets go of an outline half drawn, the polygonal lasso's above
-      // all, as it does in every editor with one.
+      // all, as it does in every editor with one. With none, the key is free
+      // for what else it does, such as taking down an error.
       id: "select.abandonOutline",
       label: "Cancel selection",
       category: "Select",
       keybinds: ["escape"],
       ...dispatching({ type: "abandonSelectionGesture" }),
+      available: ({ engine }) => !!engine?.canAbandonGesture(),
     },
     {
       id: "select.all",

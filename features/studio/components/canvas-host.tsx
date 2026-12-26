@@ -8,7 +8,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { toast } from "sonner"
 
 import {
   type CloudOptions,
@@ -31,6 +30,7 @@ import { PreferencesPanel } from "@/features/commands/components/preferences-pan
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { useKeybinds } from "@/features/commands/hooks/use-keybinds"
 import { lastInputWasPointer } from "@/lib/input-modality"
+import { toast } from "@/lib/toast"
 
 import { brushCommand } from "../lib/brush-draft"
 import { resolveLibraryBrush } from "../lib/brush-shelf"
@@ -855,9 +855,6 @@ export function CanvasHost({
               </>,
               {
                 id: "image-layer",
-                // Long enough to be read and acted on: the door closing
-                // before the artist reaches it is the wall again.
-                duration: 12000,
                 action: {
                   label: "Paint on it",
                   onClick: () =>

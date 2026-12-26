@@ -5,6 +5,7 @@ import { useRef, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import {
   Dialog,
   DialogContent,
@@ -15,12 +16,6 @@ import {
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Slider } from "@/components/ui/slider"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
 import { encodeExportImage, type Engine } from "@/engine"
 
 function download(blob: Blob, name: string) {
@@ -117,27 +112,13 @@ export function ExportDialog({ engine }: { engine: Engine }) {
 
   return (
     <Dialog>
-      <TooltipProvider delayDuration={350}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Export or import"
-                className="rounded-lg"
-              >
-                <DownloadSimpleIcon />
-              </Button>
-            </DialogTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={8}>
-            Export or import
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      <DialogTrigger asChild>
+        <IconButton label="Export or import" side="bottom">
+          <DownloadSimpleIcon />
+        </IconButton>
+      </DialogTrigger>
       <DialogContent>
-        <DialogHeader className="p-0">
+        <DialogHeader>
           <DialogTitle>Export or import</DialogTitle>
           <DialogDescription>
             Save this artwork as an image, or as a backup that keeps every layer
@@ -149,11 +130,11 @@ export function ExportDialog({ engine }: { engine: Engine }) {
             <legend className="sr-only">Format</legend>
             {/* One choice of format, so the dialog has one export button and
                 shows only the options that format has. */}
-            <div className="grid grid-cols-2 gap-px border bg-border">
+            <div className="grid grid-cols-2 gap-2">
               {FORMATS.map((option) => (
                 <label
                   key={option.id}
-                  className="relative grid cursor-pointer gap-0.5 bg-popover p-3 has-checked:bg-accent has-checked:shadow-[inset_0_0_0_1px_var(--color-primary)] has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-default has-disabled:opacity-60 dark:has-checked:bg-primary/10"
+                  className="relative grid cursor-pointer content-start gap-0.5 rounded-sm border border-hairline p-3 focus-ring-within hover:bg-ink/6 has-checked:border-ink has-checked:bg-ink/6 has-disabled:cursor-default has-disabled:opacity-60"
                 >
                   <input
                     type="radio"
@@ -169,7 +150,7 @@ export function ExportDialog({ engine }: { engine: Engine }) {
                   <span className="font-medium">{option.name}</span>
                   <span
                     id={`export-format-${option.id}`}
-                    className="text-xs text-muted-foreground"
+                    className="text-meta text-ink-2"
                   >
                     {option.description}
                   </span>
@@ -222,9 +203,9 @@ export function ExportDialog({ engine }: { engine: Engine }) {
               </div>
             )}
           </fieldset>
-          <Button disabled={busy !== null} onClick={exportFormat}>
+          <Button busy={busy !== null && `${busy}…`} onClick={exportFormat}>
             <DownloadSimpleIcon />
-            {busy ? `${busy}…` : `Export ${chosen.name}`}
+            Export {chosen.name}
           </Button>
           {warnings.length > 0 && (
             <Alert>
@@ -263,7 +244,7 @@ export function ExportDialog({ engine }: { engine: Engine }) {
           />
           {/* Bringing a backup in is not an export: it sits apart, below a
               rule, and quieter. */}
-          <div className="-mx-4 flex items-center border-t px-2 pt-2">
+          <div className="-mx-6 flex items-center border-t px-4 pt-4">
             <Button
               variant="ghost"
               size="sm"

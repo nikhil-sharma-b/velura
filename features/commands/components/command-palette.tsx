@@ -163,8 +163,8 @@ export function CommandPalette<Context>({
       onPointerMove={() => setActive(index)}
       onClick={() => run(index)}
       className={cn(
-        "flex cursor-default items-center gap-2 px-2 py-1.5",
-        index === highlighted && "bg-accent text-accent-foreground",
+        "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2",
+        index === highlighted && "bg-ink/6",
         !entry.available && "opacity-50"
       )}
     >
@@ -206,7 +206,7 @@ export function CommandPalette<Context>({
             setActive(0)
           }}
           onKeyDown={onKeyDown}
-          className="h-10 w-full border-b border-foreground/10 bg-transparent px-3 text-sm outline-none"
+          className="h-10 w-full border-b border-hairline bg-transparent px-3 text-label outline-none"
         />
         <ul
           id={listId}

@@ -1,12 +1,11 @@
 "use client"
 
 import { AngleIcon } from "@phosphor-icons/react"
-import { Popover as PopoverPrimitive } from "./popover"
 import { useRef, useState, type KeyboardEvent } from "react"
 
+import { Popover } from "@/components/ui/popover"
 import { Slider } from "@/components/ui/slider"
 import { boardDown, type Board, type Engine } from "@/engine"
-import { returnFocusForKeysOnly } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import { IconButton } from "./icon-button"
@@ -88,7 +87,7 @@ function DirectionDial({
       onPointerCancel={() => setDraft(null)}
       style={{ width: DIAL, height: DIAL }}
       className={cn(
-        "relative shrink-0 touch-none rounded-full border border-studio-edge bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "relative shrink-0 touch-none rounded-full border border-hairline bg-paper",
         disabled ? "opacity-50" : "cursor-grab"
       )}
     >
@@ -159,8 +158,8 @@ export function BoardControl({
   }
   const flat = steepness <= 0
   return (
-    <PopoverPrimitive.Root>
-      <PopoverPrimitive.Trigger asChild>
+    <Popover.Root>
+      <Popover.Trigger asChild>
         <IconButton
           variant="ghost"
           size="icon"
@@ -171,17 +170,14 @@ export function BoardControl({
         >
           <AngleIcon />
         </IconButton>
-      </PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          onCloseAutoFocus={returnFocusForKeysOnly}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
           side="bottom"
           align="start"
-          sideOffset={10}
-          collisionPadding={12}
           role="dialog"
           aria-label="Board"
-          className="z-50 flex w-64 items-center gap-3 rounded-xl border bg-background p-3 shadow-xl outline-none"
+          className="flex w-64 items-center gap-3"
         >
           <div className="flex flex-1 flex-col gap-2">
             <div className="flex items-baseline justify-between text-sm">
@@ -212,8 +208,8 @@ export function BoardControl({
             disabled={flat}
             onTurn={(direction) => tilt({ steepness, direction })}
           />
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

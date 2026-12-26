@@ -9,6 +9,8 @@ import { useTheme } from "next-themes"
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { ChangedDot } from "@/components/ui/changed-dot"
+import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import {
@@ -23,6 +25,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
 
@@ -171,12 +174,12 @@ export function PreferencesPanel<Context>({
         }}
         className="max-h-[85vh] grid-rows-[auto_auto_1fr] sm:max-w-lg"
       >
-        <div>
+        <DialogHeader>
           <DialogTitle>Preferences</DialogTitle>
           <DialogDescription>
             Settings for Velura on this device.
           </DialogDescription>
-        </div>
+        </DialogHeader>
         <section
           aria-labelledby="preferences-appearance"
           className="flex flex-col gap-2"
@@ -239,8 +242,9 @@ export function PreferencesPanel<Context>({
             </h3>
             <Button
               variant="outline"
-              size="xs"
+              size="sm"
               disabled={Object.keys(overrides).length === 0}
+              reason="Every shortcut is as it came"
               onClick={() => {
                 setCapture(undefined)
                 setPending(undefined)
@@ -253,7 +257,7 @@ export function PreferencesPanel<Context>({
           {pending && (
             <div
               role="alert"
-              className="flex flex-wrap items-center gap-2 bg-muted p-2"
+              className="flex flex-wrap items-center gap-2 rounded-md bg-ink/6 p-2"
             >
               <span className="flex-1">
                 <Kbd>{format(pending.chord)}</Kbd> is already bound to{" "}
@@ -261,20 +265,20 @@ export function PreferencesPanel<Context>({
               </span>
               {pending.replace !== undefined && (
                 <Button
-                  size="xs"
+                  size="sm"
                   onClick={() => commit(pending, pending.chord, "swap")}
                 >
                   Swap
                 </Button>
               )}
               <Button
-                size="xs"
+                size="sm"
                 onClick={() => commit(pending, pending.chord, "reassign")}
               >
                 Reassign
               </Button>
               <Button
-                size="xs"
+                size="sm"
                 variant="ghost"
                 onClick={() => setPending(undefined)}
               >
@@ -287,12 +291,13 @@ export function PreferencesPanel<Context>({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search shortcuts…"
+            className="shrink-0"
             aria-label="Search shortcuts"
           />
           <div className="scroll-rounded -mx-2 min-h-0 overflow-y-auto [--scroll-inset:0.25rem]">
             {categories.map((category) => (
               <div key={category} className="mb-3">
-                <h4 className="sticky top-0 z-10 bg-popover px-2 py-1 text-muted-foreground">
+                <h4 className="sticky top-0 z-10 bg-paper-raised px-2 py-1 text-meta text-ink-2">
                   {category}
                 </h4>
                 <ul>
@@ -313,7 +318,7 @@ export function PreferencesPanel<Context>({
                           onKeyDown={onCaptureKeyDown}
                           onKeyUp={onCaptureKeyUp}
                           onBlur={() => setCapture(undefined)}
-                          className="h-6 border border-primary bg-primary/10 px-2 text-xs text-foreground outline-none motion-safe:animate-pulse"
+                          className="h-6 rounded-sm border border-ink bg-ink/6 px-2 text-meta motion-safe:animate-pulse"
                         >
                           Press a key…
                         </button>
@@ -322,15 +327,12 @@ export function PreferencesPanel<Context>({
                         <li
                           key={command.id}
                           data-command={command.id}
-                          className="group/row flex min-h-9 flex-wrap items-center justify-end gap-1.5 px-2 py-1 focus-within:bg-muted/40 hover:bg-muted/40"
+                          className="group/row flex min-h-9 flex-wrap items-center justify-end gap-1.5 rounded-sm px-2 py-1 focus-within:bg-ink/6 hover:bg-ink/6"
                         >
                           <span className="flex flex-1 items-center gap-1.5 truncate">
                             {command.label}
                             {changed && (
-                              <span
-                                title="Changed from the default"
-                                className="size-1.5 shrink-0 rounded-full bg-primary"
-                              />
+                              <ChangedDot label="Changed from the default" />
                             )}
                           </span>
                           {capturing() ? (
@@ -347,7 +349,7 @@ export function PreferencesPanel<Context>({
                               // column of them does not crowd the keys themselves. It
                               // sits left of the keys, which keeps them flush right
                               // while it holds its place unseen.
-                              className={`flex h-6 items-center gap-1 border border-dashed border-muted-foreground/50 px-2 text-xs text-muted-foreground hover:border-solid hover:border-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary ${chords.length > 0 ? "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100" : ""}`}
+                              className={`flex h-6 items-center gap-1 rounded-sm border border-dashed border-hairline px-2 text-meta text-ink-2 hover:border-solid hover:border-ink-2 hover:text-ink ${chords.length > 0 ? "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100" : ""}`}
                             >
                               <PlusIcon className="size-3" />
                               Add
@@ -362,11 +364,10 @@ export function PreferencesPanel<Context>({
                               // both are there to be pressed.
                               <span
                                 key={chord}
-                                className="flex h-6 items-stretch border border-border bg-muted/60"
+                                className="flex h-6 items-center rounded-sm border border-hairline"
                               >
                                 <button
                                   aria-label={`Change ${format(chord)} for ${command.label}`}
-                                  title="Change"
                                   onClick={() => {
                                     setPending(undefined)
                                     setCapture({
@@ -374,15 +375,16 @@ export function PreferencesPanel<Context>({
                                       replace: chord,
                                     })
                                   }}
-                                  className="group flex items-center hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                                  className="relative z-1 flex h-full items-center rounded-l-[5px] px-1 hover:bg-ink/6 active:bg-ink/10"
                                 >
-                                  <Kbd className="border-0 bg-transparent text-foreground group-hover:text-accent-foreground">
+                                  <Kbd className="border-0 bg-transparent text-ink">
                                     {format(chord)}
                                   </Kbd>
                                 </button>
-                                <button
+                                <IconButton
+                                  size="icon-xs"
+                                  label="Remove"
                                   aria-label={`Remove ${format(chord)} from ${command.label}`}
-                                  title="Remove"
                                   onClick={() =>
                                     writeKeybindOverrides(
                                       unbind(
@@ -393,19 +395,18 @@ export function PreferencesPanel<Context>({
                                       )
                                     )
                                   }
-                                  className="grid w-5 place-items-center border-l border-border text-muted-foreground hover:bg-destructive/15 hover:text-destructive focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                                  className="size-5.5 rounded-l-none rounded-r-[5px] text-ink-2"
                                 >
                                   <XIcon className="size-3" />
-                                </button>
+                                </IconButton>
                               </span>
                             )
                           )}
                           {changed && (
-                            <Button
-                              variant="ghost"
+                            <IconButton
                               size="icon-xs"
+                              label="Reset to default"
                               aria-label={`Reset ${command.label}`}
-                              title="Reset to default"
                               onClick={() =>
                                 writeKeybindOverrides(
                                   resetCommand(defaults, overrides, command.id)
@@ -413,7 +414,7 @@ export function PreferencesPanel<Context>({
                               }
                             >
                               <ArrowCounterClockwiseIcon />
-                            </Button>
+                            </IconButton>
                           )}
                         </li>
                       )

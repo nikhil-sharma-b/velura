@@ -13,13 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { IconButton } from "@/components/ui/icon-button"
 
 /**
  * An anonymous studio's way to a fresh piece. It has one document and no
@@ -35,26 +29,11 @@ export function NewArtworkButton({
 }) {
   return (
     <AlertDialog>
-      <TooltipProvider delayDuration={350}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="New artwork"
-                disabled={disabled}
-                className="rounded-lg"
-              >
-                <FilePlusIcon />
-              </Button>
-            </AlertDialogTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={8}>
-            New artwork
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
+      <AlertDialogTrigger asChild>
+        <IconButton label="New artwork" side="bottom" disabled={disabled}>
+          <FilePlusIcon />
+        </IconButton>
+      </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Start a new artwork?</AlertDialogTitle>
