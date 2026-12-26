@@ -3,9 +3,10 @@
 import { useCallback, useState } from "react"
 
 /**
- * Every panel that opens over the canvas, and whether it is open as the studio
- * appears. Dialogs are not here: they cover the studio until they are answered,
- * so none of them ever belongs to an edge of it.
+ * The studio's panels, and whether each is open as the studio appears. A lone
+ * setting's popover keeps its own state, as nothing else opens or closes it,
+ * and so does a menu. Dialogs are not here either: they cover the studio until
+ * they are answered, so none of them ever belongs to an edge of it.
  */
 const OPEN_AT_FIRST = {
   layers: true,
@@ -22,8 +23,9 @@ export type StudioPanel = keyof typeof OPEN_AT_FIRST
 
 export type OpenPanels = Readonly<Record<StudioPanel, boolean>>
 
-export type SetPanelOpen = (
-  panel: StudioPanel,
+/** Opens or closes a panel; a component is given only the ones it may. */
+export type SetPanelOpen<Panel extends StudioPanel = StudioPanel> = (
+  panel: Panel,
   open: boolean | ((was: boolean) => boolean)
 ) => void
 

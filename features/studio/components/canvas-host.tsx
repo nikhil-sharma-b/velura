@@ -254,7 +254,7 @@ export function CanvasHost({
     // The two panels open into the same corner, so one gives way to the other
     // rather than drawing over it.
     if (!openPanels.color && openPanels.history) {
-      // Not while a version is being opened; see the history button for why
+      // Not while a version is being opened; see `closeHistory` for why
       // closing then would lose track of it.
       if (historyBusy) return
       // Opened once the history has gone, not beside it while a trial is still
@@ -460,7 +460,7 @@ export function CanvasHost({
     })
     void engine.dispatch({ type: "setTiltEnabled", enabled: pen.tiltEnabled })
     // Deliberately keyed on the engine alone. This restores what was stored;
-    // the controls below write to the store and dispatch themselves, and
+    // the pen settings write to the store and dispatch themselves, and
     // re-running here on every change would fight the artist's own edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine])
@@ -985,7 +985,7 @@ export function CanvasHost({
               open={openPanels}
               setOpen={setPanelOpen}
               onToggleColor={toggleColor}
-              brushEditorButton={brushButton}
+              brushEditorButtonRef={brushButton}
               runCommand={runCommand}
             />
           }

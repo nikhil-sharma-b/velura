@@ -31,7 +31,7 @@ import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-override
 import { returnFocusForKeysOnly } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
-import { studioCommands } from "../lib/studio-commands"
+import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import {
   BrushIcon,
@@ -336,7 +336,7 @@ export function ToolRail({
   open,
   setOpen,
   onToggleColor,
-  brushEditorButton,
+  brushEditorButtonRef,
   runCommand,
 }: {
   engine: Pick<Engine, "dispatch">
@@ -349,13 +349,12 @@ export function ToolRail({
   /** Paint goes into that layer's mask rather than the layer. */
   intoMask: boolean
   open: Pick<OpenPanels, "brushEditor" | "color">
-  setOpen: SetPanelOpen
+  setOpen: SetPanelOpen<"brushEditor" | "brushLibrary" | "erasers">
   /** The colour panel shares its corner with the history, so the host opens it. */
   onToggleColor(): void
   /** The brush editor's button, which takes focus back when the editor closes. */
-  brushEditorButton: Ref<HTMLButtonElement>
-  /** Runs a studio command by id, as its keybind or the palette would. */
-  runCommand(id: string): void
+  brushEditorButtonRef: Ref<HTMLButtonElement>
+  runCommand: RunCommand
 }) {
   // The layer in hand decides which kinds of tool can act on it, as the engine
   // does: a locked layer or a group takes no tool but a selection; shapes go
@@ -515,7 +514,7 @@ export function ToolRail({
         size="icon"
         disabled={snapshot.tool === "eraser"}
         aria-pressed={open.brushEditor}
-        ref={brushEditorButton}
+        ref={brushEditorButtonRef}
         onClick={() => setOpen("brushEditor", (was) => !was)}
         className="rounded-lg"
       >

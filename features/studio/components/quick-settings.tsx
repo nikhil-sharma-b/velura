@@ -22,6 +22,7 @@ import { brushCommand, isBrushEdited } from "../lib/brush-draft"
 import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import type { PenSettingsStore } from "../lib/local-pen-settings"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
+import type { RunCommand } from "../lib/studio-commands"
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import { studioImport } from "../lib/texture-import"
 import type {
@@ -55,6 +56,12 @@ const RAIL_CARD_INSET = -7
  */
 const BRUSH_PANEL =
   "scroll-rounded z-50 max-h-[min(36rem,var(--radix-popover-content-available-height))] overflow-y-auto rounded-xl border bg-background shadow-xl"
+
+type QuickSettingsPanel =
+  | "brushLibrary"
+  | "erasers"
+  | "penSettings"
+  | "vectorBrushes"
 
 /**
  * What the tool in the hand paints with, and the settings a hand reaches for
@@ -104,11 +111,8 @@ export function QuickSettings({
   intoMask: boolean
   /** The selected objects' style, or with none selected what the tool gives. */
   shapeOptions: ShapeStyle
-  open: Pick<
-    OpenPanels,
-    "brushLibrary" | "erasers" | "penSettings" | "vectorBrushes"
-  >
-  setOpen: SetPanelOpen
+  open: Pick<OpenPanels, QuickSettingsPanel>
+  setOpen: SetPanelOpen<QuickSettingsPanel>
   library: BrushLibraryState
   brushStore: BrushStore
   /** The brush as it was last saved, which the one in the hand may be ahead of. */
@@ -117,8 +121,7 @@ export function QuickSettings({
   vectorBrushLibrary: VectorBrushLibraryState
   vectorBrushStore: VectorBrushStore
   penStore: Pick<PenSettingsStore, "setPressureCurve" | "setTiltEnabled">
-  /** Runs a studio command by id, as its keybind or the palette would. */
-  runCommand(id: string): void
+  runCommand: RunCommand
 }) {
   const activeTip =
     snapshot.tool === "eraser" ? snapshot.eraser : snapshot.brush

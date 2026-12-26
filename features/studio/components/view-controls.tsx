@@ -21,7 +21,7 @@ import { type Engine, type EngineSnapshot, MAX_ZOOM, MIN_ZOOM } from "@/engine"
 import { KeybindHint } from "@/features/commands/components/keybind-hint"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 
-import { studioCommands } from "../lib/studio-commands"
+import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { NumberField } from "./slider-setting"
 
 const VIEW_ACTIONS = [
@@ -42,8 +42,7 @@ export function ViewControls({
 }: {
   engine: Pick<Engine, "dispatch">
   view: EngineSnapshot["view"]
-  /** Runs a studio command by id, as its keybind or the palette would. */
-  runCommand(id: string): void
+  runCommand: RunCommand
 }) {
   const commands = useBoundRegistry(studioCommands)
   return (

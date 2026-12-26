@@ -17,6 +17,7 @@ import {
   type Taper,
 } from "@/engine"
 
+import type { RunCommand } from "../lib/studio-commands"
 import { QuickSetting } from "./quick-setting"
 import { ShapeStylePanel } from "./shape-style-panel"
 import { SliderSetting } from "./slider-setting"
@@ -116,11 +117,8 @@ export function ToolOptions({
   shapeOptions: ShapeStyle
   /** How far the feather dialog last softened a selection, in pixels. */
   featherRadius: number
-  /**
-   * Runs a studio command by id, as its keybind or the palette would. One
-   * function for good: the shape options are memoised on it.
-   */
-  runCommand(id: string): void
+  /** One function for good: the shape options are memoised on it. */
+  runCommand: RunCommand
 }) {
   if (
     !isVectorTool(snapshot.tool) &&

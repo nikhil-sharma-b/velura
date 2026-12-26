@@ -39,7 +39,7 @@ export function PanelPlacement({
   "engine" | "runCommand" | "snapshot"
 > & {
   open: Pick<OpenPanels, "brushEditor" | "color" | "layers">
-  setOpen: SetPanelOpen
+  setOpen: SetPanelOpen<"layers">
   color: ReactNode
   brushEditor: ReactNode
   /** The docked editor, whose strip fitting the view has to avoid. */

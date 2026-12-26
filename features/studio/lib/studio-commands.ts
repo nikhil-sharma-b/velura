@@ -1319,6 +1319,12 @@ export const studioCommands = createRegistry<StudioContext>(
   ]
 )
 
+/**
+ * Runs a studio command by id, as its keybind or the palette would. A layer
+ * command acts on `layerId`, or without one on the active layer.
+ */
+export type RunCommand = (id: string, layerId?: string) => void
+
 /** Runs a studio command by id, as a button does, if it is available. */
 export function runStudioCommand(id: string, context: StudioContext) {
   const command = studioCommands.get(id)

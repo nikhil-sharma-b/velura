@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
 import type { Engine, EngineSnapshot, SyncStatus } from "@/engine"
 
+import type { RunCommand } from "../lib/studio-commands"
 import { BoardControl } from "./board-control"
 import { ExportDialog } from "./export-dialog"
 import { IconButton } from "./icon-button"
@@ -77,8 +78,7 @@ export function TopBar({
   onToggleHistory(): void
   onCloseHistory(): void
   onVersionPreviewChange(state: VersionPreviewState): void
-  /** Runs a studio command by id, as its keybind or the palette would. */
-  runCommand(id: string): void
+  runCommand: RunCommand
 }) {
   return (
     <>

@@ -22,7 +22,7 @@ import { Separator } from "@/components/ui/separator"
 import type { AlignAnchor, Engine, EngineCommand, ShapeStyle } from "@/engine"
 import { cn } from "@/lib/utils"
 
-import { ALIGN_ANCHORS } from "../lib/studio-commands"
+import { ALIGN_ANCHORS, type RunCommand } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 import { SliderSetting } from "./slider-setting"
 
@@ -74,8 +74,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   joinable?: { merge: boolean; segment: boolean }
   /** Curves are among the selected objects, so joining applies. */
   curves?: boolean
-  /** Runs a studio command by id, as its keybind or the palette would. */
-  runCommand(id: string): void
+  runCommand: RunCommand
 }) {
   // A selected object without an outline has no width, cap or join to set,
   // nor a colour for a paint it lacks: those wait until the paint is on.
