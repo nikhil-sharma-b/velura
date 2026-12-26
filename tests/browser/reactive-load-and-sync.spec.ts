@@ -10,7 +10,7 @@ declare global {
 /**
  * 18: reactive load and sync status, through the same engine seams the
  * artist drives — `window.engine` and the `RemoteIndex` a host would wire to
- * Convex, faked in `tests/harness/main.ts` for these.
+ * Convex, faked in `tests/harness/fake-cloud.ts` for these.
  */
 
 const WIDTH = 200

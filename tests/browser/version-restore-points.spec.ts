@@ -9,7 +9,7 @@ declare global {
 /**
  * 20: version restore points, driven through the same seams the panel uses —
  * `engine.restorePoints()` and `engine.restoreVersion()` over the faked
- * `RemoteIndex` in `tests/harness/main.ts`.
+ * `RemoteIndex` in `tests/harness/fake-cloud.ts`.
  *
  * These are browser tests because a restore is a GPU write before it is
  * anything else: what it puts back has to be visible in `readPixels`, not
