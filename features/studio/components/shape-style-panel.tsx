@@ -62,7 +62,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   curves = false,
   runCommand,
 }: {
-  engine: Engine | null
+  engine: Pick<Engine, "dispatch">
   /** The selection's style while there is one, else the tool's. */
   style: ShapeStyle
   selected: boolean
@@ -81,7 +81,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   // nor a colour for a paint it lacks: those wait until the paint is on.
   const outlined = !selected || style.stroke
   const dispatch = (command: EngineCommand) =>
-    void engine?.dispatch(command).catch(() => {
+    void engine.dispatch(command).catch(() => {
       // A style the engine will not take is simply not applied.
     })
   const setStyle = (
