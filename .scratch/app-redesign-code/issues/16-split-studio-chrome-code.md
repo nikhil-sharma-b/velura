@@ -4,9 +4,9 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done: branch `app-redesign-code/split-studio-chrome`
 
-- [ ] The canvas host renders the canvas and mounts the chrome; no toolbar, rail or panel markup is left in it
-- [ ] Top bar, tool rail, tool options, quick settings, view controls and panel placement are separate components, each taking only the engine state and commands it uses
-- [ ] Which panels are open lives in one place, so a later ticket can tie a panel to an edge
-- [ ] Nothing looks or behaves differently: the unit and browser tests pass without edits to their assertions, and no snapshot is updated
+- [x] The canvas host renders the canvas and mounts the chrome; no toolbar, rail or panel markup is left in it
+- [x] Top bar, tool rail, tool options, quick settings, view controls and panel placement are separate components, each taking only the engine state and commands it uses
+- [x] Which panels are open lives in one place, so a later ticket can tie a panel to an edge
+- [x] Nothing looks or behaves differently: the unit and browser tests pass without edits to their assertions, and no snapshot is updated
