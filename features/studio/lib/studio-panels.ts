@@ -9,7 +9,7 @@ import { useCallback, useState } from "react"
  * they are answered, so none of them ever belongs to an edge of it.
  */
 const OPEN_AT_FIRST = {
-  layers: true,
+  layers: false,
   brushEditor: false,
   color: false,
   history: false,

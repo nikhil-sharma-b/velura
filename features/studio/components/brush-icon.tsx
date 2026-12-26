@@ -12,7 +12,7 @@ import {
   WaveformIcon,
 } from "@phosphor-icons/react"
 
-/** Material silhouettes stay consistent in the tool rail, picker and active control. */
+/** What each built-in brush is, as a silhouette beside its name in the library. */
 export function BrushIcon({
   id,
   className,

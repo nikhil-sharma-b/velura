@@ -6,8 +6,8 @@
 
 **Status:** ready-for-agent
 
-- [ ] Collapsed, the right edge shows round thumbnails and the stack icon, "Show layers" (6a); the sheet replaces them in place, 320 wide, inset 28 (6b)
-- [ ] The sheet follows the right edge's pin: pinned it stays, unpinned it closes when the pen returns to the canvas; the caret closes it
+- [ ] Collapsed, the right edge shows round thumbnails and the stack icon, "Show layers" (6a, there since 19); the sheet replaces them, and the layer panel 19 opens there, in place, 320 wide, inset 28 (6b)
+- [ ] The sheet follows the right edge's pin: pinned it stays, unpinned it closes when the pen returns to the canvas (19's panel only hides with the edge, and is open again when that comes back); the caret closes it
 - [ ] A row has a thumbnail, name, meta line (blend and opacity), lock and eye; the lock shows on hover or when locked, and its space is always kept
 - [ ] Groups open and close with a caret and indent their layers by 16; clipped layers show the elbow arrow; a mask shows its own thumbnail
 - [ ] Dragging lifts the row, keeps its slot at 35% and draws a vermilion line where it lands (6c)

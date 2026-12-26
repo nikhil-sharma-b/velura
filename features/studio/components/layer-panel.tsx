@@ -20,7 +20,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
-import { type Ref, useEffect, useRef, useState } from "react"
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -48,6 +48,7 @@ import {
 
 import { placeImageFile } from "../lib/image-import"
 import { IconButton } from "./icon-button"
+import { ThumbnailCanvas } from "./thumbnail-canvas"
 import { findSummary, leafCount } from "../lib/layer-tree"
 import type { RunCommand } from "../lib/studio-commands"
 
@@ -61,6 +62,8 @@ type LayerPanelProps = {
    */
   onCollapse?(): void
   collapseRef?: Ref<HTMLButtonElement>
+  /** The right edge's pin, in the header while the panel stands in for it. */
+  pin?: ReactNode
   runCommand: RunCommand
 }
 
@@ -71,45 +74,6 @@ const LONG_PRESS_MS = 400
 const THUMBNAIL_EDGE = 32
 /** The preview shown beside a thumbnail pointed at: big enough to read. */
 const PREVIEW_EDGE = 176
-
-/**
- * A canvas the engine draws one layer, group or mask into. The engine decides
- * when it is redrawn — never while a stroke is in flight — so React
- * re-rendering around it costs no pixels.
- */
-function ThumbnailCanvas({
-  engine,
-  id,
-  edge,
-  className,
-  onEmpty,
-}: {
-  engine: Engine
-  id: string
-  edge: number
-  className?: string
-  /** Must be stable, such as a state setter: a new one reattaches the canvas. */
-  onEmpty?(empty: boolean): void
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const element = canvas.current
-    if (!element) return
-    const density = Math.min(2, window.devicePixelRatio || 1)
-    element.width = element.height = Math.round(edge * density)
-    return engine.attachThumbnail(id, element, (drawn) =>
-      onEmpty?.(drawn.empty)
-    )
-  }, [engine, id, edge, onEmpty])
-  return (
-    <canvas
-      ref={canvas}
-      aria-hidden
-      style={{ width: edge, height: edge }}
-      className={className}
-    />
-  )
-}
 
 /**
  * A live picture of one layer, group or mask, framed on its own work, with a
@@ -668,6 +632,7 @@ export function LayerPanel({
   snapshot,
   onCollapse,
   collapseRef,
+  pin,
   runCommand,
 }: LayerPanelProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -757,6 +722,7 @@ export function LayerPanel({
           >
             <PlusIcon />
           </IconButton>
+          {pin}
           {onCollapse && (
             <IconButton
               ref={collapseRef}

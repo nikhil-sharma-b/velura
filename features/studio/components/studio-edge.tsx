@@ -1,0 +1,135 @@
+"use client"
+
+import { PushPinIcon } from "@phosphor-icons/react"
+import type { CSSProperties, ReactNode } from "react"
+
+import { cn } from "@/lib/utils"
+
+import { type Edge, VEIL_REACH } from "../lib/studio-edges"
+import type { StudioEdges } from "../lib/use-studio-edges"
+import { IconButton } from "./icon-button"
+
+/** Which side of a control its tooltip opens on: in from the edge. */
+const INWARD = {
+  left: "right",
+  top: "bottom",
+  right: "left",
+  bottom: "top",
+} as const satisfies Record<Edge, Edge>
+
+const PLACE: Record<Edge, string> = {
+  left: "inset-y-0 left-0",
+  top: "inset-x-0 top-0",
+  right: "inset-y-0 right-0",
+  bottom: "inset-x-0 bottom-0",
+}
+
+const VEIL: Record<Edge, string> = {
+  left: "bg-linear-to-r",
+  top: "bg-linear-to-b",
+  right: "bg-linear-to-l",
+  bottom: "bg-linear-to-t",
+}
+
+/** Where the tools slide in from: 4px further out. */
+const SLIDE: Record<Edge, string> = {
+  left: "-4px 0",
+  top: "0 -4px",
+  right: "4px 0",
+  bottom: "0 4px",
+}
+
+const NAME: Record<Edge, string> = {
+  left: "Tools",
+  top: "Document",
+  right: "Layer thumbnails",
+  bottom: "Brush, colour and zoom",
+}
+
+/**
+ * The paper an edge's tools are read against, fading out toward the painting.
+ * Drawn apart from the tools, so that no edge's veil lies over another's.
+ */
+export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
+  const deep = edge === "left" || edge === "right" ? "width" : "height"
+  return (
+    <div
+      data-shown={edges.shown[edge] || undefined}
+      data-cut={edges.cut || undefined}
+      style={{ [deep]: VEIL_REACH[edge] }}
+      className={cn(
+        "pointer-events-none absolute edge-fade from-paper/96 via-paper/85 via-40% to-paper/0",
+        PLACE[edge],
+        VEIL[edge]
+      )}
+    />
+  )
+}
+
+/**
+ * One edge of the studio. Only its controls take the pointer, and only while
+ * it shows, so a stroke started between them paints on the canvas. Hidden, it
+ * is still laid out: Tab reaches its controls, and reaching one shows it.
+ *
+ * A panel that opens inside an edge takes the pointer whole by carrying
+ * `data-takes-pointer`.
+ */
+export function StudioEdge({
+  edge,
+  edges,
+  children,
+}: {
+  edge: Edge
+  edges: StudioEdges
+  children: ReactNode
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={NAME[edge]}
+      data-testid={`edge-${edge}`}
+      data-edge={edge}
+      data-shown={edges.shown[edge] || undefined}
+      data-cut={edges.cut || undefined}
+      style={{ "--edge-slide": SLIDE[edge] } as CSSProperties}
+      className={cn("edge-controls absolute edge-fade", PLACE[edge])}
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Keeps an edge open, on this device, or lets it hide again. */
+export function EdgePin({
+  edge,
+  edges,
+  className,
+}: {
+  edge: Edge
+  edges: StudioEdges
+  className?: string
+}) {
+  const pinned = edges.pinned[edge]
+  const label = pinned ? "Unpin tools" : "Pin tools"
+  return (
+    <IconButton
+      label={label}
+      // Each edge has one, and only the eye can tell which is which.
+      aria-label={`${label} on the ${edge} edge`}
+      side={INWARD[edge]}
+      size="icon-xs"
+      data-pinned={pinned}
+      onClick={() => edges.togglePin(edge)}
+      className={cn(
+        "rounded-full",
+        !pinned && "opacity-60 hover:opacity-100 focus-visible:opacity-100",
+        className
+      )}
+    >
+      <PushPinIcon
+        weight={pinned ? "fill" : "light"}
+        className={pinned ? "fill-vermilion" : undefined}
+      />
+    </IconButton>
+  )
+}

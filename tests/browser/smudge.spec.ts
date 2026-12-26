@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 
 /**
  * Smudge (smudge 01), through the engine's command seam and the pixels it
@@ -565,7 +567,7 @@ test("a smudge setting the tool cannot hold is refused", async ({ page }) => {
 })
 
 /**
- * The tool on the real studio: where it sits in the rail, the key that picks
+ * The tool on the real studio: where it sits on the left edge, the key that picks
  * it, and what it says on a layer it cannot work on.
  */
 async function openStudio(page: Page) {
@@ -574,6 +576,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   return page.getByRole("img", { name: "Drawing canvas" })
 }
 
@@ -581,12 +584,10 @@ test("the smudge tool sits after the eraser and says what it works on", async ({
   page,
 }) => {
   await openStudio(page)
-  const tools = page
-    .getByRole("group", { name: "Paint tools" })
-    .getByRole("button")
-  await expect(tools).toHaveCount(3)
-  await expect(tools.nth(1)).toHaveAccessibleName("Eraser tool")
-  await expect(tools.nth(2)).toHaveAccessibleName("Smudge tool")
+  // After the pin and the brush.
+  const tools = page.getByTestId("edge-left").getByRole("button")
+  await expect(tools.nth(2)).toHaveAccessibleName("Eraser tool")
+  await expect(tools.nth(3)).toHaveAccessibleName("Smudge tool")
 
   const smudge = page.getByRole("button", { name: "Smudge tool" })
   await expect(smudge).toHaveAttribute("aria-pressed", "false")
@@ -619,7 +620,7 @@ test("on a vector layer the smudge tool stays in the hand and says the layer hol
 const quick = (page: Page, label: string) =>
   page.getByRole("button", { name: new RegExp(`^${label}:`) })
 
-/** Types a value into the setting whose popover is opened from the rail. */
+/** Types a value into the setting whose popover is opened from an edge. */
 async function setQuick(page: Page, label: string, value: string) {
   await quick(page, label).click()
   const field = page.getByRole("textbox", { name: label, exact: true })

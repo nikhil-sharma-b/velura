@@ -1,17 +1,22 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 
 /**
- * Guides and the straight-edge draw with the canvas (07): beneath the tool
- * rails, the layers panel and every other control, over the canvas and the
- * matting around it, and still there in zen with the controls gone.
+ * Guides and the straight-edge draw with the canvas (07): beneath the
+ * edges' tools, the layers panel and every other control, over the canvas and
+ * the matting around it, and still there in zen with the controls gone.
  */
 
 async function openStudio(page: Page) {
+  // The rulers move the tools over at once, so they can be measured.
+  await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/")
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page.keyboard.press("Shift+R")
   await expect(page.getByTestId("ruler-top")).toBeVisible()
 }
@@ -39,7 +44,7 @@ const pressedAt = (page: Page, x: number, y: number) =>
     ([x, y]) => {
       const hit = document.elementFromPoint(x, y)
       if (!hit) return "nothing"
-      if (hit.closest("[data-testid=tool-rails]")) return "rail"
+      if (hit.closest("[data-testid=edge-left]")) return "tool"
       if (hit.closest("[aria-label=Layers]")) return "layers"
       if (hit.closest("[data-guide]")) return "guide"
       return hit.tagName.toLowerCase()
@@ -47,29 +52,33 @@ const pressedAt = (page: Page, x: number, y: number) =>
     [x, y] as const
   )
 
-test("a guide passes under the rail and the layers panel, and is held over the canvas", async ({
+test("a guide passes under the tools and the layers panel, and is held over the canvas", async ({
   page,
 }) => {
   await openStudio(page)
-  const rail = (await page.getByTestId("tool-rails").boundingBox())!
+  const tool = (await page
+    .getByRole("button", { name: "Smudge tool" })
+    .boundingBox())!
   const layers = (await page
     .getByRole("region", { name: "Layers" })
     .boundingBox())!
 
-  // Across the rail: a horizontal guide at its middle.
-  const across = rail.y + 120
+  // Across the tools: a horizontal guide through the middle of one.
+  const across = tool.y + tool.height / 2
   await dragGuide(page, "top", { x: 500, y: across })
   // Down through the layers panel: a vertical guide inside it.
   const down = layers.x + layers.width / 2
   await dragGuide(page, "left", { x: down, y: 400 })
   await expect(page.getByTestId("guide")).toHaveCount(2)
 
-  expect(await pressedAt(page, rail.x + rail.width / 2, across)).toBe("rail")
+  expect(await pressedAt(page, tool.x + tool.width / 2, across)).toBe("tool")
   expect(await pressedAt(page, down, layers.y + layers.height / 2)).toBe(
     "layers"
   )
-  // Over the canvas each is still there to be taken hold of.
+  // Over the canvas each is still there to be taken hold of, and so is the
+  // first beside the tool, as only the icon takes the pointer.
   expect(await pressedAt(page, 500, across)).toBe("guide")
+  expect(await pressedAt(page, tool.x + tool.width + 20, across)).toBe("guide")
   expect(await pressedAt(page, down, 500)).toBe("guide")
 })
 

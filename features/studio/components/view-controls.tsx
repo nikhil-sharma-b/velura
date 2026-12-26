@@ -1,32 +1,17 @@
 "use client"
 
-import {
-  ArrowClockwiseIcon,
-  ArrowCounterClockwiseIcon,
-  ArrowsClockwiseIcon,
-  CornersOutIcon,
-  FlipHorizontalIcon,
-  MagnifyingGlassMinusIcon,
-  MagnifyingGlassPlusIcon,
-} from "@phosphor-icons/react"
+import { CornersOutIcon } from "@phosphor-icons/react"
 
 import { type Engine, type EngineSnapshot, MAX_ZOOM, MIN_ZOOM } from "@/engine"
 
-import { type RunCommand, studioCommands } from "../lib/studio-commands"
+import type { RunCommand } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 import { NumberField } from "./slider-setting"
 
-const VIEW_ACTIONS = [
-  ["view.zoomOut", <MagnifyingGlassMinusIcon key="zoom-out" />],
-  ["view.zoomIn", <MagnifyingGlassPlusIcon key="zoom-in" />],
-  ["view.rotateLeft", <ArrowCounterClockwiseIcon key="rotate-left" />],
-  ["view.rotateRight", <ArrowClockwiseIcon key="rotate-right" />],
-  ["view.flip", <FlipHorizontalIcon key="flip" />],
-  ["view.fit", <CornersOutIcon key="fit" />],
-  ["view.reset", <ArrowsClockwiseIcon key="reset" />],
-] as const
-
-/** How the canvas is looked at: its zoom, and its turn and flip. */
+/**
+ * How large the painting is seen, and the way back to the whole of it. Turning
+ * and flipping it, and zooming by steps, are on the keys and in the palette.
+ */
 export function ViewControls({
   engine,
   view,
@@ -38,8 +23,9 @@ export function ViewControls({
 }) {
   return (
     <div
+      role="group"
       aria-label="View controls"
-      className="pointer-events-auto mt-auto flex shrink-0 flex-col items-center gap-0.5 rounded-xl border border-studio-edge bg-studio-surface/88 p-1.5 shadow-lg backdrop-blur-xl"
+      className="flex items-center gap-3"
     >
       {/* Typed as a percentage, dispatched as a factor: the view only knows
           how to scale by a ratio, and the ratio that lands on the asked-for
@@ -52,7 +38,7 @@ export function ViewControls({
         step={1}
         decimals={0}
         unit="%"
-        className="w-10"
+        className="w-10 border-transparent bg-transparent text-ink-2 hover:border-hairline"
         onCommit={(percent) =>
           void engine.dispatch({
             type: "zoomView",
@@ -60,18 +46,14 @@ export function ViewControls({
           })
         }
       />
-      {VIEW_ACTIONS.map(([id, icon]) => (
-        <IconButton
-          key={id}
-          label={studioCommands.get(id)?.label ?? id}
-          command={id}
-          side="left"
-          aria-pressed={id === "view.flip" ? view.flipped : undefined}
-          onClick={() => runCommand(id)}
-        >
-          {icon}
-        </IconButton>
-      ))}
+      <IconButton
+        label="Fit canvas to window"
+        command="view.fit"
+        side="top"
+        onClick={() => runCommand("view.fit")}
+      >
+        <CornersOutIcon />
+      </IconButton>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 test("anonymous work offers preservation before account navigation", async ({
@@ -39,6 +39,7 @@ test("canvas fills the viewport and follows window and density changes", async (
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await expect(canvas).toHaveAttribute("width", "900")
   expect(await canvas.boundingBox()).toEqual({
     x: 0,
@@ -74,6 +75,7 @@ test("the layer panel manages the stack and explains locked painting", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
 
   const layers = page.getByRole("region", { name: "Layers" })
   await expect(layers.getByText("Layer 1")).toBeVisible()
@@ -133,10 +135,10 @@ test("the layer panel manages the stack and explains locked painting", async ({
   await expect(layers.getByText("Highlights copy")).toHaveCount(0)
 
   // The collapse control lives in the panel's header, and focus follows the
-  // swap between it and the folded tab so the keyboard is never dropped.
+  // swap between it and the button that opens the panel so the keyboard is never dropped.
   await layers.getByRole("button", { name: "Collapse layers" }).click()
   await expect(layers).toBeHidden()
-  const expand = page.getByRole("button", { name: "Expand layers" })
+  const expand = page.getByRole("button", { name: "Show layers" })
   await expect(expand).toBeFocused()
   await page.keyboard.press("Enter")
   await expect(layers).toBeVisible()
@@ -145,12 +147,13 @@ test("the layer panel manages the stack and explains locked painting", async ({
   ).toBeFocused()
 })
 
-test("the tool rail switches between brush and eraser", async ({ page }) => {
+test("the left edge switches between brush and eraser", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const brush = page.getByRole("button", { name: "Brush tool", exact: true })
   const eraser = page.getByRole("button", { name: "Eraser tool" })
   await expect(brush).toHaveAttribute("aria-pressed", "true")
@@ -169,6 +172,7 @@ test("the layer panel groups layers and manages a reversible mask", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await layers.getByRole("button", { name: "Group active layer" }).click()
@@ -223,6 +227,7 @@ test("device request failure is explained separately and can be retried", async 
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
 })
 
 test("no compatible adapter shows the WebGPU guidance", async ({ page }) => {
@@ -272,14 +277,15 @@ test("device loss rebuilds automatically and restores the in-progress session", 
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await expect(layers.getByText("Layer 2")).toBeVisible()
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   const box = (await canvas.boundingBox())!
-  await page.mouse.move(box.x + 40, box.y + 40)
+  await page.mouse.move(box.x + 440, box.y + 300)
   await page.mouse.down()
-  await page.mouse.move(box.x + 100, box.y + 40, { steps: 12 })
+  await page.mouse.move(box.x + 500, box.y + 300, { steps: 12 })
   await page.mouse.up()
   await page.waitForTimeout(100)
   const before = PNG.sync.read(await canvas.screenshot())
@@ -290,14 +296,12 @@ test("device loss rebuilds automatically and restores the in-progress session", 
     { timeout: 10_000 }
   )
   await expect(layers.getByText("Layer 2")).toBeVisible()
-  const restored = PNG.sync.read(await canvas.screenshot())
-  const offset = (40 * restored.width + 70) * 4
-  expect(Array.from(before.data.subarray(offset, offset + 3))).not.toEqual([
-    244, 240, 232,
-  ])
-  expect(Array.from(restored.data.subarray(offset, offset + 3))).not.toEqual([
-    244, 240, 232,
-  ])
+  // The ink where the stroke ran, on white paper.
+  const offset = (300 * before.width + 470) * 4
+  expect(before.data[offset]).toBeLessThan(240)
+  await expect
+    .poll(async () => PNG.sync.read(await canvas.screenshot()).data[offset])
+    .toBe(before.data[offset])
 })
 
 test("undo and redo are reachable by button and by keystroke", async ({
@@ -308,6 +312,7 @@ test("undo and redo are reachable by button and by keystroke", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const undo = page.getByRole("button", { name: "Undo" })
   const redo = page.getByRole("button", { name: "Redo" })
   await expect(undo).toBeDisabled()
@@ -336,22 +341,24 @@ test("undo and redo are reachable by button and by keystroke", async ({
   await expect(layers.getByText("Layer 1")).toBeHidden()
 })
 
-test("the canvas is navigated by button and by keystroke", async ({ page }) => {
+test("the canvas is navigated by keystroke and by the zoom field", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 900, height: 600 })
   await page.goto("/")
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const zoom = page.getByLabel("Zoom level")
   await expect(zoom).toHaveValue("96")
 
-  await page.getByRole("button", { name: "Zoom in" }).click()
-  await expect(zoom).toHaveValue("120")
-  await page.getByRole("button", { name: "Zoom out" }).click()
-  await expect(zoom).toHaveValue("96")
-
   // Unmodified, because the hand reaching for these is not holding the pen.
+  await page.keyboard.press("=")
+  await expect(zoom).toHaveValue("120")
+  await page.keyboard.press("-")
+  await expect(zoom).toHaveValue("96")
   await page.keyboard.press("=")
   await expect(zoom).toHaveValue("120")
   // Fitting is the overview; the document is the window's own size, so it
@@ -384,29 +391,23 @@ test("the canvas is navigated by button and by keystroke", async ({ page }) => {
   await zoom.press("Enter")
   await expect(zoom).toHaveValue("64")
 
-  const flip = page.getByRole("button", { name: "Flip canvas horizontally" })
-  await expect(flip).toHaveAttribute("aria-pressed", "false")
-  await flip.click()
-  await expect(flip).toHaveAttribute("aria-pressed", "true")
-  await page.keyboard.press("h")
-  await expect(flip).toHaveAttribute("aria-pressed", "false")
-
   // The arrows nudge the canvas: the document exactly fills the window, so
   // panning has to reveal the backdrop behind it.
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   const square = await canvas.screenshot()
+  const looks = (same: boolean) =>
+    expect.poll(async () => square.equals(await canvas.screenshot())).toBe(same)
   await page.keyboard.press("ArrowLeft")
-  await expect(async () =>
-    expect(Buffer.compare(square, await canvas.screenshot())).not.toBe(0)
-  ).toPass()
-  await page.getByRole("button", { name: "Reset view" }).click()
+  await looks(false)
+  await page.keyboard.press("Shift+0")
+  await expect(zoom).toHaveValue("100")
 
   // Rotating and then resetting leaves nothing behind: the view is state, and
   // one action returns all of it.
   await page.keyboard.press("]")
   await page.getByRole("button", { name: "Fit canvas to window" }).click()
   await expect(zoom).not.toHaveValue("100")
-  await page.getByRole("button", { name: "Reset view" }).click()
+  await page.keyboard.press("Shift+0")
   await expect(zoom).toHaveValue("100")
 })
 
@@ -418,6 +419,7 @@ test("layer dragging previews insertion and moves children out of and into group
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Group active layer" }).click()
   const child = layers.getByTestId("layer-row-Layer 1")
@@ -466,6 +468,7 @@ test("painting on a placed image says why nothing lands", async ({ page }) => {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const pixel = new PNG({ width: 2, height: 2 })
   pixel.data.fill(255)
   await page
@@ -494,6 +497,7 @@ test("a right-click on an image layer is not a refused stroke", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const pixel = new PNG({ width: 2, height: 2 })
   pixel.data.fill(255)
   await page

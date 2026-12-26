@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -270,7 +272,7 @@ test("Shift adds, Alt subtracts, both intersect, and Alt does not sample", async
   expect(at(mask, 80, 50)).toBe(0)
 })
 
-test("each selection family has one rail slot that swaps on a second press", async ({
+test("Select takes up the last selection tool, and brings the others with it", async ({
   page,
 }) => {
   await page.goto("/")
@@ -278,32 +280,37 @@ test("each selection family has one rail slot that swaps on a second press", asy
     "data-engine-status",
     "ready"
   )
-  const pressed = (name: string) =>
-    expect(page.getByRole("button", { name, exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    )
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true })
+  const others = page.getByRole("group", { name: "Selection tools" })
+  await expect(others).toHaveCount(0)
 
-  await page
-    .getByRole("button", { name: "Lasso selection tool", exact: true })
-    .click()
-  await pressed("Lasso selection tool")
-  await page
-    .getByRole("button", { name: "Lasso selection tool", exact: true })
-    .click()
-  await pressed("Polygonal lasso selection tool")
+  await button("Select").click()
+  await expect(button("Select")).toHaveAttribute("aria-pressed", "true")
+  await expect(button("Lasso selection tool")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await expect(others.getByRole("button")).toHaveCount(5)
+  await button("Polygonal lasso selection tool").click()
+  await expect(button("Lasso selection tool")).toHaveAttribute(
+    "aria-pressed",
+    "false"
+  )
 
-  // The slot remembers, and follows the keys as well as the pointer.
+  // It remembers, and follows the keys as well as the pointer.
+  await button("Brush tool").click()
+  await expect(others).toHaveCount(0)
+  await button("Select").click()
+  await expect(button("Polygonal lasso selection tool")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
   await page.keyboard.press("Shift+M")
-  await pressed("Ellipse selection tool")
-  await expect(
-    page.getByRole("button", {
-      name: "Polygonal lasso selection tool",
-      exact: true,
-    })
-  ).toHaveAttribute("aria-pressed", "false")
-  await page.keyboard.press("l")
-  await pressed("Lasso selection tool")
-  await page.getByRole("button", { name: "Ellipse selection tool" }).click()
-  await pressed("Ellipse selection tool")
+  await page.keyboard.press("b")
+  await button("Select").click()
+  await expect(button("Ellipse selection tool")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
 })

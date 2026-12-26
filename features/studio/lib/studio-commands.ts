@@ -62,6 +62,8 @@ export interface StudioContext {
   openPreferences: () => void
   /** Hides every control so only the canvas is left, or brings them back. */
   toggleZen: () => void
+  /** Shows the tools on every edge, or hides them all when all are showing. */
+  toggleEdges: () => void
   /**
    * Opens the feather dialog (04), which asks how far to feather the
    * selection and feathers it once the artist says; cancelling asks nothing
@@ -418,6 +420,16 @@ export const studioCommands = createRegistry<StudioContext>(
       keybinds: ["f"],
       repeat: false,
       run: ({ toggleZen }) => toggleZen(),
+    },
+    {
+      // Tab stays the keyboard's way between the controls, so the tools take
+      // the key above it.
+      id: "view.toggleEdges",
+      label: "Show or hide tools",
+      category: "View",
+      keybinds: ["`"],
+      repeat: false,
+      run: ({ toggleEdges }) => toggleEdges(),
     },
     {
       id: "edit.undo",
@@ -1327,9 +1339,21 @@ export const studioCommands = createRegistry<StudioContext>(
  */
 export type RunCommand = (id: string, layerId?: string) => void
 
+/** Whether a studio command would do anything, for the button that runs it. */
+export function canRunStudioCommand(id: string, context: StudioContext) {
+  const command = studioCommands.get(id)
+  return !!command && (!command.available || command.available(context))
+}
+
 /** Runs a studio command by id, as a button does, if it is available. */
 export function runStudioCommand(id: string, context: StudioContext) {
-  const command = studioCommands.get(id)
-  if (!command || (command.available && !command.available(context))) return
-  command.run(context)
+  if (canRunStudioCommand(id, context)) studioCommands.get(id)!.run(context)
+}
+
+/** The command that moves, scales and turns what is on the layer in hand. */
+export function transformCommand(layer: LayerSummary | undefined): string {
+  if (layer?.kind === "vector") return "object.transform"
+  return layer?.kind === "raster" && layer.image
+    ? "layer.transformImage"
+    : "layer.transform"
 }

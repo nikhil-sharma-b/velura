@@ -76,7 +76,7 @@ Each row is a decision that was contested and settled. Rationale is preserved be
 | D28 | Navigation | Pan, zoom, rotate, flip | Pan+zoom only | Rotation is an ergonomic necessity and flip is a constant working habit. All are view-matrix state, never baked into layer textures. The screen is composited through the view at its own resolution (§6.3). |
 | D29 | Eraser and smudge | Eraser: `destination-out` brush. Smudge: a standalone tool with its own stroke path, which keeps each tile of the layer as its dabs first reach it and reads and writes the layer itself as it moves (§6.2) | Smudge as a property of every brush; smudge waiting for the live-brush wave | Smudge was first left out because it reads the layer while writing it, and a normal stroke never does. That turned out not to need live brushes or wet mixing: the filter preview already works copy-then-write, and smudge follows it. Tiles keep one writer, since the smear lands as one stroke's readback like any other. Wet mixing later joined the same path (D41); fluid brushes took a third stroke path of their own (D42). |
 | D30 | Perf target | 120 fps at 8192², under 10 ms pointer-to-pixel | 60 fps at 4096²; unspecified | The number is a design forcing function: no full-stack composite per frame, no CPU readback, no allocation in the stroke path. |
-| D31 | UI layout | Full-bleed canvas, floating tool rail, collapsible right panel stack | Fresco gesture-first; Photoshop docked panels | Canvas dominance without inventing a gesture vocabulary desktop users will not discover. Reuses existing shadcn primitives. |
+| D31 | UI layout | Full-bleed canvas, tools in its four edges that show on purpose, hide for a stroke and can be pinned (app redesign 02) | Fresco gesture-first; Photoshop docked panels | Canvas dominance without inventing a gesture vocabulary desktop users will not discover. Reuses existing shadcn primitives. |
 | D32 | Brush editor | Full tabbed dialog (Shape / Grain / Dynamics / Rendering) | Slider popover; presets only | D23 exists to be exposed, and `components/ui/pressure-curve.tsx` already provides the curve widget. |
 | D33 | Export | PNG, JPEG, and `.velura` (zip of manifest + zstd tiles) | PSD | `.velura` is nearly free — it is the on-disk format zipped. |
 | D34 | Shaders | WGSL in `.wgsl` files, small include/define preprocessor | Template literals; node graph | Composable snippets for blend modes and brush variants, with editor tooling and readable diffs. A node graph is a compiler project. |
@@ -592,7 +592,7 @@ engine/            # NO React, NO Next, NO DOM framework imports
   index.ts         # the public command/snapshot surface
 
 features/studio/   # the editor UI
-  components/      # canvas host, tool rail, layer panel, brush editor, color
+  components/      # canvas host, the four edges, layer panel, brush editor, color
   lib/             # schemas, constants, engine bindings
 
 features/library/  # sign-in and the document library: the account-facing UI,
@@ -619,7 +619,7 @@ reverse — the engine must not know it exists.
 
 ### 10.3 UI layout (D31)
 
-Full-bleed canvas; floating left tool rail; collapsible right panel stack (Layers / Brush / Color); minimal top bar. Built on the existing shadcn `radix-lyra` primitives and Phosphor icons already in the repo — `sidebar`, `sheet`, `drawer`, `responsive-dialog`, `slider`, `tabs`, and notably `components/ui/pressure-curve.tsx`, which is the curve editor the dynamics graph needs.
+Full-bleed canvas; tools in its four edges, out of sight until the pen rests by one, gone when a stroke starts, pinned open by choice (DESIGN.md, "Edge reveal and pin behaviour"). They never move or resize the canvas. Built on the existing shadcn `radix-lyra` primitives and Phosphor icons already in the repo — `sidebar`, `sheet`, `drawer`, `responsive-dialog`, `slider`, `tabs`, and notably `components/ui/pressure-curve.tsx`, which is the curve editor the dynamics graph needs.
 
 ### 10.4 Shaders (D34)
 

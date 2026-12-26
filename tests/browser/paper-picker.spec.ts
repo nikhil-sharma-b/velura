@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./studio-test"
 
 /**
  * The document's paper (fluid brushes 15) as the artist chooses it: a

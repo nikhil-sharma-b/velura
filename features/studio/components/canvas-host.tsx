@@ -17,6 +17,7 @@ import {
   isSelectionTool,
   isVectorTool,
   type RemoteIndex,
+  type Tool,
   toolShapeStyle,
 } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
@@ -48,10 +49,12 @@ import { useRasterMagnification } from "../lib/magnification-preference"
 import { useRulersVisible } from "../lib/ruler-preference"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
 import {
+  canRunStudioCommand,
   PALETTE_COMMAND,
   runStudioCommand,
   studioCommands,
   type StudioContext,
+  transformCommand,
 } from "../lib/studio-commands"
 import { useStudioPanels } from "../lib/studio-panels"
 import {
@@ -60,7 +63,9 @@ import {
   TOOL_CURSOR,
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
+import { useStudioEdges } from "../lib/use-studio-edges"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
+import { BottomEdge } from "./bottom-edge"
 import { BrushEditorPanel } from "./brush-editor-panel"
 import {
   ConfirmLayerDialog,
@@ -77,17 +82,16 @@ import {
   VectorSelection,
   VectorTransform,
 } from "./image-transform"
-import { PanelPlacement } from "./panel-placement"
-import { QuickSettings } from "./quick-settings"
-import { RulersAndGuides } from "./rulers-and-guides"
+import { LeftEdge } from "./left-edge"
+import { RightEdge } from "./right-edge"
+import { RULER_SIZE, RulersAndGuides } from "./rulers-and-guides"
 import { SizeCursor } from "./size-cursor"
 import { StraightEdgeOverlay } from "./straight-edge"
-import { StudioChrome, ZenMark } from "./studio-chrome"
-import { ToolOptions } from "./tool-options"
-import { ToolRail } from "./tool-rail"
-import { TopBar } from "./top-bar"
+import { StudioChrome, StudioVeils, ZenMark } from "./studio-chrome"
+import { StudioNotices } from "./studio-notices"
+import { ToolBar } from "./tool-bar"
+import { TopEdge } from "./top-edge"
 import type { VersionPreviewState } from "./version-panel"
-import { ViewControls } from "./view-controls"
 
 const getInitialSnapshot = () => INITIAL_SNAPSHOT
 const subscribeToNothing = () => () => {}
@@ -252,24 +256,20 @@ export function CanvasHost({
   }
   function toggleHistory() {
     if (openPanels.history) void closeHistory()
-    else {
-      setPanelOpen("color", false)
-      setPanelOpen("history", true)
-    }
+    else setPanelOpen("history", true)
   }
-  function toggleColor() {
-    // The two panels open into the same corner, so one gives way to the other
-    // rather than drawing over it.
-    if (!openPanels.color && openPanels.history) {
-      // Not while a version is being opened; see `closeHistory` for why
-      // closing then would lose track of it.
-      if (historyBusy) return
-      // Opened once the history has gone, not beside it while a trial is still
-      // being taken back.
-      void closeHistory().then(() => setPanelOpen("color", true))
-      return
-    }
-    setPanelOpen("color", (was) => !was)
+  /**
+   * The brush editor and the open layers stand in the same place, so one
+   * gives way to the other: the layers go back to their thumbnails, which are
+   * still there beside the editor.
+   */
+  function toggleBrushEditor() {
+    if (!openPanels.brushEditor) setPanelOpen("layers", false)
+    setPanelOpen("brushEditor", (was) => !was)
+  }
+  function openLayers(open: boolean) {
+    if (open) setPanelOpen("brushEditor", false)
+    setPanelOpen("layers", open)
   }
   const brushButton = useRef<HTMLButtonElement>(null)
   /** The docked editor's panel, whose strip fitting the view has to avoid. */
@@ -299,6 +299,11 @@ export function CanvasHost({
   const [imageOverCanvas, setImageOverCanvas] = useState(false)
   /** Alt is down, so the next click on the canvas samples rather than paints. */
   const [sampling, setSampling] = useState(false)
+  /**
+   * The tool the eyedropper was taken up over, for one press on the canvas:
+   * taking up another tool puts it down again.
+   */
+  const [pickingOver, setPickingOver] = useState<Tool | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   // Zen hides the controls rather than unmounting them, so the panels the
@@ -311,6 +316,7 @@ export function CanvasHost({
   const [canvasElement, setCanvasElement] = useState<HTMLCanvasElement | null>(
     null
   )
+  const [studio, setStudio] = useState<HTMLElement | null>(null)
   const documentWidth = documentSize?.width
   const documentHeight = documentSize?.height
   // Created once per host: the store owns the subscription the picker reads
@@ -561,6 +567,74 @@ export function CanvasHost({
     return Math.max(0, window.innerWidth - panel.getBoundingClientRect().left)
   }, [])
 
+  if (pickingOver !== null && pickingOver !== snapshot.tool)
+    setPickingOver(null)
+  const picking = pickingOver === snapshot.tool
+  /**
+   * Whether a press on the canvas would mark it: the navigation buttons and
+   * the eyedropper never do. This is the sampler's own rule, in
+   * engine/input/pointer-sampler.ts.
+   */
+  const paints = (
+    event: Pick<
+      PointerEvent,
+      "altKey" | "button" | "isPrimary" | "pointerType"
+    > &
+      Parameters<typeof isViewPanButton>[0]
+  ) =>
+    event.isPrimary &&
+    !(event.pointerType === "mouse" && event.button !== 0) &&
+    !isViewPanButton(event) &&
+    !sampling &&
+    !picking &&
+    !event.altKey
+  const edges = useStudioEdges({
+    studio,
+    canvas: canvasElement,
+    inset: snapshot.rulersVisible ? RULER_SIZE : 0,
+    off: zen,
+    // A version on trial is taken back by its panel, so the panel stays.
+    held: openPanels.history ? "top" : null,
+    paints,
+  })
+
+  // The eyedropper taken up from the left edge: the next press picks up the
+  // colour under it, before the engine hears of a stroke. What pans or zooms
+  // still does.
+  useEffect(() => {
+    if (!picking || !engine || !canvasElement) return
+    const pick = (event: PointerEvent) => {
+      if (
+        event.target !== canvasElement ||
+        !event.isPrimary ||
+        (event.pointerType === "mouse" && event.button !== 0) ||
+        isViewPanButton(event)
+      )
+        return
+      event.stopPropagation()
+      event.preventDefault()
+      setPickingOver(null)
+      const bounds = canvasElement.getBoundingClientRect()
+      // The engine reads the canvas in its backing pixels, as the pen does.
+      const x =
+        ((event.clientX - bounds.left) * canvasElement.width) / bounds.width
+      const y =
+        ((event.clientY - bounds.top) * canvasElement.height) / bounds.height
+      engine
+        .sampleColor(x, y)
+        .catch(() => toast.error("That colour could not be read. Try again."))
+    }
+    const putDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPickingOver(null)
+    }
+    window.addEventListener("pointerdown", pick, true)
+    window.addEventListener("keydown", putDown)
+    return () => {
+      window.removeEventListener("pointerdown", pick, true)
+      window.removeEventListener("keydown", putDown)
+    }
+  }, [picking, engine, canvasElement])
+
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
   // command registry, so they agree about what a key does.
@@ -572,6 +646,7 @@ export function CanvasHost({
     togglePalette: () => setPaletteOpen((open) => !open),
     openPreferences: () => setPreferencesOpen(true),
     toggleZen: () => setZen((on) => !on),
+    toggleEdges: () => edges.toggleAll(),
     openFeather: () => setFeatherOpen(true),
     confirmClear: (layer) => setConfirming({ layer, action: "clear" }),
     confirmDelete: (layer) => setConfirming({ layer, action: "delete" }),
@@ -749,6 +824,7 @@ export function CanvasHost({
   const failed = snapshot.status === "failed"
   return (
     <main
+      ref={setStudio}
       className="fixed inset-0 overflow-hidden bg-canvas-matting"
       data-engine-status={snapshot.status}
       onDragOver={(event) => {
@@ -784,17 +860,8 @@ export function CanvasHost({
         role="img"
         aria-label="Drawing canvas"
         onPointerDown={(event) => {
-          // Only input that would have painted is worth a refusal: the
-          // navigation buttons and the eyedropper were never a stroke. This
-          // is the sampler's own rule, in engine/input/pointer-sampler.ts.
-          if (
-            !event.isPrimary ||
-            (event.pointerType === "mouse" && event.button !== 0) ||
-            isViewPanButton(event) ||
-            sampling ||
-            event.altKey
-          )
-            return
+          // Only input that would have painted is worth a refusal.
+          if (!paints(event)) return
           const selected = findSummary(snapshot.layers, snapshot.activeLayerId)
           // The engine refuses these strokes without a word, so the refusal
           // is said here. Fixed ids keep repeated taps to one toast each.
@@ -870,21 +937,29 @@ export function CanvasHost({
         className="block h-full w-full touch-none"
         // A dot under the hand, so the mark has a visible starting point.
         style={{
-          cursor: sampling
-            ? SAMPLING_CURSOR
-            : snapshot.tool === "moveSelection"
-              ? "move"
-              : isVectorTool(snapshot.tool)
-                ? VECTOR_CURSORS[snapshot.tool]
-                : isSelectionTool(snapshot.tool)
-                  ? "crosshair"
-                  : nothingWet
-                    ? NOTHING_WET_CURSOR
-                    : TOOL_CURSOR,
+          cursor:
+            sampling || picking
+              ? SAMPLING_CURSOR
+              : snapshot.tool === "moveSelection"
+                ? "move"
+                : isVectorTool(snapshot.tool)
+                  ? VECTOR_CURSORS[snapshot.tool]
+                  : isSelectionTool(snapshot.tool)
+                    ? "crosshair"
+                    : nothingWet
+                      ? NOTHING_WET_CURSOR
+                      : TOOL_CURSOR,
         }}
       />
+      {snapshot.status === "ready" && (
+        <StudioVeils
+          hidden={zen}
+          rulersVisible={snapshot.rulersVisible}
+          edges={edges}
+        />
+      )}
       {/* Guides and the straight-edge (16, 17) are drawn with the canvas, so
-          before the controls: every panel and rail sits over them (07), and
+          before the controls: every panel and edge sits over them (07), and
           they stay when zen puts the controls away. The rulers are controls,
           drawn into a layer after them, and go with zen. */}
       {/* What is on the canvas itself, selection and transform boxes, comes
@@ -958,104 +1033,110 @@ export function CanvasHost({
         </>
       )}
       {snapshot.status === "ready" && engine && (
-        <StudioChrome
-          hidden={zen}
-          rulersVisible={snapshot.rulersVisible}
-          topBar={
-            <TopBar
-              engine={engine}
-              snapshot={snapshot}
-              documentName={documentName}
-              storedIn={remote ? "cloud" : documentId ? "device" : null}
-              openElsewhere={openElsewhere}
-              libraryHref={libraryHref}
-              historyOpen={openPanels.history}
-              historyBusy={historyBusy}
-              onToggleHistory={toggleHistory}
-              onCloseHistory={() => void closeHistory()}
-              onVersionPreviewChange={setVersionPreview}
-              runCommand={runCommand}
-            />
-          }
-          quickSettings={
-            <QuickSettings
-              engine={engine}
-              snapshot={snapshot}
-              intoMask={intoMask}
-              shapeOptions={shapeOptions}
-              open={openPanels}
-              setOpen={setPanelOpen}
-              library={library}
-              brushStore={brushStore}
-              savedBrush={saved}
-              onSavedBrush={setSavedBrush}
-              vectorBrushLibrary={vectorBrushLibrary}
-              vectorBrushStore={vectorBrushStore}
-              penStore={penStore}
-              runCommand={runCommand}
-            />
-          }
-          toolRail={
-            <ToolRail
-              engine={engine}
-              snapshot={snapshot}
-              layer={handLayer}
-              intoMask={intoMask}
-              open={openPanels}
-              setOpen={setPanelOpen}
-              onToggleColor={toggleColor}
-              brushEditorButtonRef={brushButton}
-              runCommand={runCommand}
-            />
-          }
-          toolOptions={
-            <ToolOptions
-              engine={engine}
-              snapshot={snapshot}
-              shapeOptions={shapeOptions}
-              featherRadius={featherRadius}
-              runCommand={runCommand}
-            />
-          }
-          panels={
-            <PanelPlacement
-              engine={engine}
-              snapshot={snapshot}
-              runCommand={runCommand}
-              open={openPanels}
-              setOpen={setPanelOpen}
-              color={
-                <ColorPanel
-                  engine={engine}
-                  snapshot={snapshot}
-                  store={paletteStore}
-                  onClose={() => setPanelOpen("color", false)}
-                />
-              }
-              brushEditor={
-                <BrushEditorPanel
-                  engine={engine}
-                  snapshot={snapshot}
-                  library={library}
-                  brushStore={brushStore}
-                  savedBrush={saved}
-                  onSavedBrush={setSavedBrush}
-                  problem={brushProblem}
-                  onProblem={setBrushProblem}
-                  onClose={closeBrushEditor}
-                />
-              }
-              brushEditorRef={brushPanel}
-              viewControls={
-                <ViewControls
-                  engine={engine}
-                  view={snapshot.view}
-                  runCommand={runCommand}
-                />
-              }
-            />
-          }
-        >
+        <StudioChrome hidden={zen} rulersVisible={snapshot.rulersVisible}>
+          <LeftEdge
+            engine={engine}
+            snapshot={snapshot}
+            layer={handLayer}
+            intoMask={intoMask}
+            edges={edges}
+            picking={picking}
+            onPicking={(on) => setPickingOver(on ? snapshot.tool : null)}
+            canTransform={canRunStudioCommand(
+              transformCommand(handLayer),
+              commandContext
+            )}
+            runCommand={runCommand}
+          />
+          <RightEdge
+            engine={engine}
+            snapshot={snapshot}
+            layersOpen={openPanels.layers}
+            onLayersOpen={openLayers}
+            edges={edges}
+            runCommand={runCommand}
+          />
+          <BottomEdge
+            engine={engine}
+            snapshot={snapshot}
+            intoMask={intoMask}
+            shapeOptions={shapeOptions}
+            palettes={paletteStore}
+            open={openPanels}
+            setOpen={setPanelOpen}
+            colourPanel={
+              <ColorPanel
+                engine={engine}
+                snapshot={snapshot}
+                store={paletteStore}
+                onClose={() => setPanelOpen("color", false)}
+              />
+            }
+            onToggleColour={() => setPanelOpen("color", (was) => !was)}
+            library={library}
+            brushStore={brushStore}
+            savedBrush={saved}
+            onSavedBrush={setSavedBrush}
+            vectorBrushLibrary={vectorBrushLibrary}
+            vectorBrushStore={vectorBrushStore}
+            penStore={penStore}
+            onToggleBrushEditor={toggleBrushEditor}
+            brushEditorButtonRef={brushButton}
+            edges={edges}
+            runCommand={runCommand}
+          />
+          <TopEdge
+            engine={engine}
+            snapshot={snapshot}
+            documentName={documentName}
+            storedIn={remote ? "cloud" : documentId ? "device" : null}
+            libraryHref={libraryHref}
+            historyOpen={openPanels.history}
+            historyBusy={historyBusy}
+            onToggleHistory={toggleHistory}
+            onCloseHistory={() => void closeHistory()}
+            onVersionPreviewChange={setVersionPreview}
+            edges={edges}
+            runCommand={runCommand}
+          />
+          <StudioNotices
+            snapshot={snapshot}
+            openElsewhere={openElsewhere}
+            imageProblem={imageProblem}
+            bar={
+              <ToolBar
+                engine={engine}
+                snapshot={snapshot}
+                onVectorLayer={handLayer?.kind === "vector" && !intoMask}
+                locked={handLayer?.kind === "vector" && !!handLayer.locked}
+                shapeOptions={shapeOptions}
+                featherRadius={featherRadius}
+                runCommand={runCommand}
+              />
+            }
+          />
+          {/* No edge's, and so there while they hide: a brush is shaped by
+              painting beside it. The eraser has no editor, so it steps aside
+              while that is in the hand: the next stroke would not use the
+              brush it shows. */}
+          {openPanels.brushEditor && snapshot.tool !== "eraser" && (
+            <aside
+              ref={brushPanel}
+              className="scroll-rounded pointer-events-auto absolute top-19 right-21 flex max-h-[calc(100%-10.5rem)] w-80 max-w-[max(16rem,calc(50vw-5.5rem))] flex-col overflow-y-auto rounded-xl raised"
+            >
+              <BrushEditorPanel
+                engine={engine}
+                snapshot={snapshot}
+                library={library}
+                brushStore={brushStore}
+                savedBrush={saved}
+                onSavedBrush={setSavedBrush}
+                problem={brushProblem}
+                onProblem={setBrushProblem}
+                onClose={closeBrushEditor}
+              />
+            </aside>
+          )}
           {imageOverCanvas && (
             <div
               role="status"
@@ -1064,15 +1145,6 @@ export function CanvasHost({
               <span className="rounded-lg bg-studio-surface/95 px-4 py-2 text-sm shadow-lg">
                 Drop to place the image on its own layer
               </span>
-            </div>
-          )}
-
-          {imageProblem && (
-            <div
-              role="alert"
-              className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-lg border border-destructive/40 bg-studio-surface/95 px-4 py-2 text-sm shadow-lg"
-            >
-              {imageProblem}
             </div>
           )}
         </StudioChrome>

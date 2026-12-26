@@ -1,8 +1,10 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 
 /**
  * Keys pressed on the real studio reach commands through the registry: the
- * tool rail, the undo buttons and the canvas cursor are what the artist sees
+ * tools on the left edge, the undo buttons and the canvas cursor are what the artist sees
  * change, so they are what is observed.
  */
 async function openStudio(page: Page) {
@@ -11,6 +13,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   return page.getByRole("img", { name: "Drawing canvas" })
 }
 
@@ -81,6 +84,6 @@ test("holding the eyedropper key shows the dropper until it is let go", async ({
 
 test("tooltips show the keybind the registry holds", async ({ page }) => {
   await openStudio(page)
-  await page.getByRole("button", { name: "Zoom in" }).hover()
-  await expect(page.getByRole("tooltip")).toContainText("=")
+  await page.getByRole("button", { name: "Smudge tool" }).hover()
+  await expect(page.getByRole("tooltip")).toContainText("S")
 })

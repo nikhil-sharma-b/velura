@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./studio-test"
 
 import { refreshTokenKey } from "../../features/library/lib/saved-session"
 

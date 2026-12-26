@@ -2,94 +2,42 @@
 
 import {
   ChartLineUpIcon,
-  CircleIcon,
   DropHalfIcon,
+  SlidersIcon,
   WaveSineIcon,
 } from "@phosphor-icons/react"
+import type { Ref } from "react"
 
 import { Popover } from "@/components/ui/popover"
 import { PressureCurve } from "@/components/ui/pressure-curve"
-import {
-  type Engine,
-  type EngineSnapshot,
-  isVectorTool,
-  type ShapeStyle,
-} from "@/engine"
-import type { Brush } from "@/engine/brush/brush"
-import { cn } from "@/lib/utils"
+import type { Engine, EngineSnapshot } from "@/engine"
 
-import { brushCommand, isBrushEdited } from "../lib/brush-draft"
-import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import type { PenSettingsStore } from "../lib/local-pen-settings"
-import { KRITA_TEXTURES } from "../lib/shipped-textures"
 import type { RunCommand } from "../lib/studio-commands"
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
-import { studioImport } from "../lib/texture-import"
-import type {
-  VectorBrushLibrary as VectorBrushLibraryState,
-  VectorBrushStore,
-} from "../lib/vector-brush-store"
-import {
-  BrushIcon,
-  EraserToolIcon,
-  SmudgeToolIcon,
-  VectorBrushToolIcon,
-} from "./brush-icon"
-import { BrushLibrary } from "./brush-library"
+import { SmudgeToolIcon } from "./brush-icon"
 import { IconButton } from "./icon-button"
-import { MenuNotch } from "./menu-notch"
 import { QuickSetting } from "./quick-setting"
 import { SliderSetting } from "./slider-setting"
 import { TiltToggle } from "./tilt-toggle"
-import { VectorBrushLibrary } from "./vector-brush-library"
 
 /**
- * How far a rail card's top edge sits above its first button: the card's 1px
- * border and 6px padding. A panel opened from that button lifts by it, so its
- * top meets the card's rather than the button's.
- */
-const RAIL_CARD_INSET = -7
-/**
- * What the pixel and vector brush panels share, so one is as tall as the
- * other: the height they may grow to before they scroll, and their look.
- */
-const BRUSH_PANEL =
-  "scroll-rounded max-h-[min(36rem,var(--radix-popover-content-available-height))] overflow-y-auto"
-
-type QuickSettingsPanel =
-  | "brushLibrary"
-  | "erasers"
-  | "penSettings"
-  | "vectorBrushes"
-
-/**
- * What the tool in the hand paints with, and the settings a hand reaches for
- * between one stroke and the next.
- *
- * The brush, the eraser and the vector brush are chosen from one button in one
- * place, whichever tool is held, so a key that changes the tool leaves the
- * focus where it was.
+ * The settings of the tool in the hand that are not its size, as buttons at
+ * the foot of the bottom edge. The brush card takes them (app redesign code
+ * 20), and Settings the pen's (32).
  */
 export function QuickSettings({
   engine,
   snapshot,
   intoMask,
-  shapeOptions,
   open,
   setOpen,
-  library,
-  brushStore,
-  savedBrush,
-  onSavedBrush,
-  vectorBrushLibrary,
-  vectorBrushStore,
+  onToggleBrushEditor,
+  brushEditorButtonRef,
   penStore,
   runCommand,
 }: {
-  engine: Pick<
-    Engine,
-    "dispatch" | "patternBrushFromSelection" | "scatterBrushFromSelection"
-  >
+  engine: Pick<Engine, "dispatch">
   snapshot: Pick<
     EngineSnapshot,
     | "brush"
@@ -102,225 +50,28 @@ export function QuickSettings({
     | "stabilization"
     | "tiltEnabled"
     | "tool"
-    | "vectorBrush"
-    | "vectorBrushPressure"
-    | "vectorSelection"
   >
   /** Paint goes into the active layer's mask, which samples no other layer. */
   intoMask: boolean
-  /** The selected objects' style, or with none selected what the tool gives. */
-  shapeOptions: ShapeStyle
-  open: Pick<OpenPanels, QuickSettingsPanel>
-  setOpen: SetPanelOpen<QuickSettingsPanel>
-  library: BrushLibraryState
-  brushStore: BrushStore
-  /** The brush as it was last saved, which the one in the hand may be ahead of. */
-  savedBrush: Brush
-  onSavedBrush(brush: Brush): void
-  vectorBrushLibrary: VectorBrushLibraryState
-  vectorBrushStore: VectorBrushStore
+  open: Pick<OpenPanels, "brushEditor" | "penSettings">
+  setOpen: SetPanelOpen<"penSettings">
+  /** The editor and the open layers share a place, so the host opens it. */
+  onToggleBrushEditor(): void
+  /** The brush editor's button, which takes focus back when the editor closes. */
+  brushEditorButtonRef: Ref<HTMLButtonElement>
   penStore: Pick<PenSettingsStore, "setPressureCurve" | "setTiltEnabled">
   runCommand: RunCommand
 }) {
   const activeTip =
     snapshot.tool === "eraser" ? snapshot.eraser : snapshot.brush
-  // Smudge keeps a size of its own, apart from the brush whose tip it wears.
   const smudging = snapshot.tool === "smudge"
-  // With a vector tool in the hand, the size setting is the outline width.
-  const vectorWidth = isVectorTool(snapshot.tool)
-  const tipRadius = smudging ? snapshot.smudge.radius : activeTip.shape.radius
-  /** Half the size setting, as a tip's radius or half an outline's width. */
-  const sizeRadius = vectorWidth ? shapeOptions.strokeWidth / 2 : tipRadius
-  /** Sets the size of whichever paint tool is in the hand. */
-  const setTipRadius = (radius: number) =>
-    void engine.dispatch({
-      type: smudging
-        ? "setSmudge"
-        : snapshot.tool === "eraser"
-          ? "setEraser"
-          : "setBrush",
-      radius,
-    })
 
   return (
     <div
+      role="group"
       aria-label="Brush adjustments"
-      className="flex flex-col items-center gap-1 rounded-xl border border-studio-edge bg-studio-surface/88 p-1.5 shadow-lg backdrop-blur-xl"
+      className="flex items-center gap-1"
     >
-      {snapshot.tool === "pressure" ||
-      ((snapshot.tool === "node" || snapshot.tool === "objectSelect") &&
-        snapshot.vectorSelection.length > 0) ? (
-        <Popover.Root
-          modal
-          open={open.vectorBrushes}
-          onOpenChange={(next) => setOpen("vectorBrushes", next)}
-        >
-          <Popover.Trigger asChild>
-            <IconButton
-              variant="ghost"
-              size="icon"
-              label={`Choose vector brush: ${snapshot.vectorBrush.name}`}
-              side="right"
-            >
-              <VectorBrushToolIcon
-                kind={snapshot.vectorBrushPressure ? "pressure" : "solid"}
-              />
-              <MenuNotch />
-            </IconButton>
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content
-              side="right"
-              align="start"
-              alignOffset={RAIL_CARD_INSET}
-              aria-label="Choose a vector brush"
-              className={cn(BRUSH_PANEL, "w-72")}
-            >
-              <VectorBrushLibrary
-                library={vectorBrushLibrary}
-                store={vectorBrushStore}
-                current={snapshot.vectorBrush}
-                select={(brush) => {
-                  void engine.dispatch({
-                    type: "setVectorBrush",
-                    brush,
-                  })
-                }}
-                apply={(brush) => {
-                  void engine.dispatch({
-                    type: "applyVectorBrush",
-                    brush,
-                  })
-                }}
-                canApply={snapshot.vectorSelection.length > 0}
-                makeArt={(kind) =>
-                  kind === "scatter"
-                    ? engine.scatterBrushFromSelection()
-                    : engine.patternBrushFromSelection()
-                }
-                close={() => setOpen("vectorBrushes", false)}
-              />
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      ) : snapshot.tool === "eraser" ? (
-        <Popover.Root
-          modal
-          open={open.erasers}
-          onOpenChange={(next) => setOpen("erasers", next)}
-        >
-          <Popover.Trigger asChild>
-            <IconButton
-              variant="ghost"
-              size="icon"
-              label={`Choose eraser: ${snapshot.eraser.name}`}
-              side="right"
-            >
-              <span className="flex items-center gap-2">
-                <EraserToolIcon
-                  kind={
-                    snapshot.eraser.id === "eraser:pressure"
-                      ? "pressure"
-                      : "solid"
-                  }
-                />
-              </span>
-            </IconButton>
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content
-              side="right"
-              align="end"
-              aria-label="Choose an eraser"
-              className="scroll-rounded max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto"
-            >
-              <h2 className="mb-2 text-sm font-medium">Erasers</h2>
-              {(["solid", "pressure"] as const).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-pressed={snapshot.eraser.id === `eraser:${kind}`}
-                  className="mb-1 flex w-full items-center gap-3 rounded-md border border-transparent p-3 text-left hover:bg-ink/6 active:bg-ink/10 aria-pressed:border-ink aria-pressed:bg-ink/6"
-                  onClick={() => {
-                    void engine.dispatch({
-                      type: "setEraser",
-                      kind,
-                    })
-                    setOpen("erasers", false)
-                  }}
-                >
-                  <EraserToolIcon kind={kind} className="size-5" />
-                  <span>
-                    <span className="block text-xs font-medium">
-                      {kind === "solid" ? "Solid eraser" : "Pressure eraser"}
-                    </span>
-                    <span className="block text-[10px] text-muted-foreground">
-                      {kind === "solid"
-                        ? "Hard edge · constant size at any pressure"
-                        : "Hard edge · press harder for a wider erase"}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      ) : (
-        <Popover.Root
-          modal
-          open={open.brushLibrary}
-          onOpenChange={(next) => setOpen("brushLibrary", next)}
-        >
-          <Popover.Trigger asChild>
-            <IconButton
-              variant="ghost"
-              size="icon"
-              label={`Choose brush: ${snapshot.brush.name}`}
-              side="right"
-            >
-              {/* The corner mark says this opens a choice of brushes; without
-                  it the button reads as the brush tool itself. */}
-              <BrushIcon id={snapshot.brush.id} className="shrink-0" />
-              <MenuNotch />
-            </IconButton>
-          </Popover.Trigger>
-          <Popover.Portal>
-            <Popover.Content
-              side="right"
-              align="start"
-              alignOffset={RAIL_CARD_INSET}
-              aria-label="Choose a brush"
-              className={cn(BRUSH_PANEL, "w-80 max-w-[calc(100vw-24px)] p-0")}
-            >
-              <BrushLibrary
-                library={library}
-                store={brushStore}
-                brush={snapshot.brush}
-                edited={isBrushEdited(savedBrush, snapshot.brush)}
-                onSelect={(next, keepOpen) => {
-                  void engine.dispatch(brushCommand(next))
-                  onSavedBrush(next)
-                  if (!keepOpen) setOpen("brushLibrary", false)
-                }}
-                onClose={() => setOpen("brushLibrary", false)}
-                onImport={(files, options) =>
-                  studioImport(files, {
-                    ...options,
-                    store: brushStore,
-                    shipped: KRITA_TEXTURES,
-                    register: (id, texture) =>
-                      engine.dispatch({
-                        type: "registerTexture",
-                        id,
-                        texture,
-                      }),
-                  })
-                }
-              />
-            </Popover.Content>
-          </Popover.Portal>
-        </Popover.Root>
-      )}
       {snapshot.tool === "brush" && snapshot.brush.rendering.wet && (
         <QuickSetting
           label="Brush load"
@@ -380,59 +131,6 @@ export function QuickSettings({
             </label>
           </QuickSetting>
         )}
-      {/* Size and opacity are the two a hand reaches for mid-piece, so they
-          stay on the canvas: the editor is for shaping a brush, not for the
-          adjustment made between one stroke and the next. */}
-      {/* One size for whatever is in the hand: a brush's tip, or the width a
-          vector tool outlines with — the same width the shape options set, so
-          the two are one control, not two. */}
-      <QuickSetting
-        label={vectorWidth ? "Width" : "Size"}
-        value={
-          vectorWidth
-            ? `${shapeOptions.strokeWidth} px`
-            : `${(tipRadius * 2).toFixed(1)} px`
-        }
-        readout={`${Math.round(sizeRadius * 2)}`}
-        icon={
-          // The dot grows with the brush, up to the icon's own size.
-          <CircleIcon
-            weight="fill"
-            style={{
-              transform: `scale(${Math.min(1, 0.45 + sizeRadius / 40)})`,
-            }}
-          />
-        }
-      >
-        {vectorWidth ? (
-          <SliderSetting
-            label="Outline width"
-            value={shapeOptions.strokeWidth}
-            min={1}
-            max={64}
-            step={1}
-            unit="px"
-            disabled={!shapeOptions.stroke}
-            onChange={(strokeWidth) =>
-              void engine
-                .dispatch({ type: "setShapeStyle", strokeWidth })
-                .catch(() => {})
-            }
-          />
-        ) : (
-          <SliderSetting
-            label="Size"
-            value={tipRadius}
-            min={0.5}
-            max={200}
-            step={0.5}
-            scale={2}
-            decimals={1}
-            unit="px"
-            onChange={setTipRadius}
-          />
-        )}
-      </QuickSetting>
       {/* Smudge lays nothing down, so it has no opacity to set: in its place is
           how hard it drags what is already there. */}
       {smudging ? (
@@ -512,18 +210,13 @@ export function QuickSettings({
         onOpenChange={(next) => setOpen("penSettings", next)}
       >
         <Popover.Trigger asChild>
-          <IconButton
-            variant="ghost"
-            size="icon"
-            label="Pen settings"
-            side="right"
-          >
+          <IconButton label="Pen settings">
             <ChartLineUpIcon />
           </IconButton>
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content
-            side="right"
+            side="top"
             align="start"
             aria-label="Pen settings"
             className="flex flex-col gap-3"
@@ -559,6 +252,17 @@ export function QuickSettings({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <IconButton
+        label="Brush editor"
+        ref={brushEditorButtonRef}
+        // The eraser has no editor.
+        disabled={snapshot.tool === "eraser"}
+        aria-pressed={open.brushEditor}
+        onClick={onToggleBrushEditor}
+        className="aria-pressed:bg-ink/8!"
+      >
+        <SlidersIcon />
+      </IconButton>
     </div>
   )
 }

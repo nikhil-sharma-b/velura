@@ -1,0 +1,69 @@
+"use client"
+
+import type { Engine } from "@/engine"
+import type { PaletteStore } from "@/features/color/lib/palette-store"
+
+import { IconButton } from "./icon-button"
+
+/** The studio's own ink, vermilion, sage, stone and mist, for a new artist. */
+const FIRST_COLOURS = ["#1e1c19", "#d9542b", "#9aa38e", "#b8ae9c", "#5e6b73"]
+/** How many there are beside the current one. */
+const OTHERS = 4
+
+/**
+ * The colour in the hand, which opens the colour panel, among the ones last
+ * painted with. It keeps its place whatever is around it.
+ */
+export function ColourSwatches({
+  engine,
+  hex,
+  store,
+  open,
+  onToggle,
+}: {
+  engine: Pick<Engine, "dispatch">
+  /** The colour in the hand. */
+  hex: string
+  store: PaletteStore
+  /** Whether the colour panel is open. */
+  open: boolean
+  onToggle(): void
+}) {
+  const { recent } = store.usePaletteState()
+  const others = [...new Set([...recent, ...FIRST_COLOURS])]
+    .filter((other) => other !== hex)
+    .slice(0, OTHERS)
+    .map((other) => (
+      <IconButton
+        key={other}
+        label={`Paint with ${other}`}
+        onClick={() => void engine.dispatch({ type: "setColor", hex: other })}
+        className="size-5 rounded-full border-ink/15"
+        style={{ backgroundColor: other }}
+      >
+        <span />
+      </IconButton>
+    ))
+  return (
+    <div
+      role="group"
+      aria-label="Colours"
+      className="flex items-center gap-2.5"
+    >
+      {others[0]}
+      <IconButton
+        label="Colour"
+        aria-pressed={open}
+        aria-expanded={open}
+        // As a popover's trigger is marked, so the edge stays while it is open.
+        data-state={open ? "open" : "closed"}
+        onClick={onToggle}
+        className="size-7 rounded-full border-3 border-paper shadow-swatch"
+        style={{ backgroundColor: hex }}
+      >
+        <span />
+      </IconButton>
+      {others.slice(1)}
+    </div>
+  )
+}

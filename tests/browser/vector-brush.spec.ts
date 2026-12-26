@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises"
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 import { BUILTIN_VECTOR_BRUSHES } from "../../engine/brush/vector-brush"
 
@@ -11,6 +13,7 @@ test("the solid vector brush sets its tapers from the tool options", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
@@ -18,8 +21,8 @@ test("the solid vector brush sets its tapers from the tool options", async ({
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   // Pressure is the default, with no taper to set.
   await expect(page.getByRole("button", { name: /^Taper:/ })).toHaveCount(0)
-  const rails = page.getByTestId("tool-rails")
-  const railHeight = (await rails.boundingBox())!.height
+  const tool = page.getByRole("button", { name: "Brush tool", exact: true })
+  const place = await tool.boundingBox()
   await page.getByRole("button", { name: /^Choose vector brush/ }).click()
   await page
     .getByRole("dialog", { name: "Choose a vector brush" })
@@ -27,11 +30,11 @@ test("the solid vector brush sets its tapers from the tool options", async ({
     .click()
   const taper = page.getByRole("button", { name: /^Taper:/ })
   await expect(taper).toHaveAccessibleName("Taper: None")
-  // It joins the tool's own options, not the rail, which keeps its height.
+  // It joins the tool's own options, and nothing on the edges moves.
   await expect(
     page.getByTestId("tool-options").getByRole("button", { name: /^Taper:/ })
   ).toBeVisible()
-  expect((await rails.boundingBox())!.height).toBe(railHeight)
+  expect(await tool.boundingBox()).toEqual(place)
   await taper.click()
   for (const [name, value] of [
     ["Start taper", "30"],
@@ -53,6 +56,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
@@ -100,6 +104,8 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
+  await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   const picker = page.getByRole("button", { name: /^Choose vector brush/ })
   await picker.click()
@@ -121,6 +127,7 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await picker.click()
   // One group is open at a time, on the brush in hand, which a reload may not
@@ -563,6 +570,7 @@ test("make a pattern brush from a selection and draw with it", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
@@ -635,6 +643,7 @@ test("a pattern brush's caps are picked from the selection", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
@@ -728,6 +737,7 @@ test("make a scatter brush from a selection and draw with it", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })

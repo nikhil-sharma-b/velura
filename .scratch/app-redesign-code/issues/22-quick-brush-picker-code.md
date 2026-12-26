@@ -12,4 +12,4 @@
 - [ ] "All brushes…" opens the full library (today's until 23)
 - [ ] On a vector layer the picker lists vector brushes
 - [ ] With the eraser in hand the edge shows its tip, and the picker offers Solid and Pressure (38k)
-- [ ] The brush popover on the old rail is gone
+- [ ] The brush popovers 19 moved to the bottom edge (`brush-chooser.tsx`) are gone

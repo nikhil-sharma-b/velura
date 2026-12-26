@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -26,6 +28,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   return page.getByRole("region", { name: "Layers" })
 }
 
@@ -252,16 +255,17 @@ test("a locked layer dims every tool but the selection tools", async ({
   await palette("Lock or unlock layer")
   await dim("Brush tool", "0.55")
   await dim("Eraser tool", "0.55")
-  await expect(page.getByRole("group", { name: "Vector tools" })).toHaveCSS(
-    "opacity",
-    "0.55"
-  )
-  await expect(page.getByRole("group", { name: "Selection tools" })).toHaveCSS(
-    "opacity",
-    "1"
-  )
+  await dim("Smudge tool", "0.55")
+  await dim("Select", "1")
 
   await palette("Lock or unlock layer")
   await dim("Brush tool", "1")
   await dim("Eraser tool", "1")
+
+  // The vector tools are there for a vector layer, and dim with it.
+  await page.getByRole("button", { name: "Add vector layer" }).click()
+  const vector = page.getByRole("group", { name: "Vector tools" })
+  await expect(vector).toHaveCSS("opacity", "1")
+  await palette("Lock or unlock layer")
+  await expect(vector).toHaveCSS("opacity", "0.55")
 })

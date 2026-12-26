@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, showLayers } from "./studio-test"
 
 /**
  * Zen hides every control and leaves the canvas; the keys and the pen keep
@@ -13,6 +13,7 @@ test("f hides the controls, painting still lands, and f restores them", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   const undo = page.getByRole("button", { name: "Undo" })
   const layers = page.getByRole("region", { name: "Layers" })
@@ -59,6 +60,7 @@ test("zen leaves a dot that brings the controls back", async ({ page }) => {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await expect(layers).toBeVisible()
   const dot = page.getByRole("button", { name: "Leave zen mode" })

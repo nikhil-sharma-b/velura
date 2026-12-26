@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import type { Modulator } from "../../engine/brush/dynamics"
 import type { TipSelectionMode } from "../../engine/brush/tip-sets"
 
@@ -668,6 +670,7 @@ test("on a vector layer a wet brush says the layer holds shapes", async ({
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page.getByRole("button", { name: "Brush editor" }).click()
   const editor = page.getByRole("region", { name: "Brush editor" })
   await editor.getByRole("tab", { name: "Rendering" }).click()
@@ -676,6 +679,9 @@ test("on a vector layer a wet brush says the layer holds shapes", async ({
     "aria-checked",
     "true"
   )
+  // The layers take the editor's place.
+  await showLayers(page)
+  await expect(editor).toHaveCount(0)
   await page.getByRole("button", { name: "Add vector layer" }).click()
 
   const canvas = page.getByRole("img", { name: "Drawing canvas" })

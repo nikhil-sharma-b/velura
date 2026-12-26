@@ -1,0 +1,26 @@
+import { expect, type Page, test as base } from "@playwright/test"
+
+/**
+ * For the specs that use the studio's tools without being about how its edges
+ * show them (studio-edges.spec.ts is): every edge is pinned open, as an artist
+ * who wants the tools in view has it.
+ */
+export const test = base.extend({
+  page: async ({ page }, provide) => {
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "velura.edges",
+        JSON.stringify(["left", "top", "right", "bottom"])
+      )
+    })
+    await provide(page)
+  },
+})
+
+export { expect }
+
+/** Opens the layer panel, in place of the layers' thumbnails. */
+export async function showLayers(page: Page) {
+  await page.getByRole("button", { name: "Show layers" }).click()
+  await expect(page.getByRole("region", { name: "Layers" })).toBeVisible()
+}

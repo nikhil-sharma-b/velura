@@ -30,7 +30,12 @@ export function NewArtworkButton({
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <IconButton label="New artwork" side="bottom" disabled={disabled}>
+        <IconButton
+          label="New artwork"
+          side="bottom"
+          size="icon-lg"
+          disabled={disabled}
+        >
           <FilePlusIcon />
         </IconButton>
       </AlertDialogTrigger>

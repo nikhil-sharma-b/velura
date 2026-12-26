@@ -570,7 +570,7 @@ function TransformBox({
         />
       </svg>
 
-      <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-studio-edge bg-studio-surface/95 px-3 py-1.5 text-xs shadow-lg">
+      <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-studio-edge bg-studio-surface/95 px-3 py-1.5 text-xs shadow-lg max-[940px]:bottom-32">
         {status && (
           <span data-testid="transform-resolution" className="tabular-nums">
             {status}
@@ -979,7 +979,7 @@ export function PolygonHint({ snapshot }: { snapshot: EngineSnapshot }) {
   )
 }
 
-/** The bar under the canvas that says how the tool in the hand is used. */
+/** The bar above the bottom edge that says how the tool in the hand is used. */
 function ToolHint({
   children,
   inert = false,
@@ -991,7 +991,7 @@ function ToolHint({
   return (
     <div
       className={cn(
-        "absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background/95 p-2 text-xs shadow-lg",
+        "absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background/95 p-2 text-xs shadow-lg max-[940px]:bottom-32",
         inert && "pointer-events-none"
       )}
     >

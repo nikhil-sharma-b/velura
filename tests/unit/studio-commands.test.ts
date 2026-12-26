@@ -7,10 +7,12 @@ import type {
 } from "../../engine"
 import { createKeybindResolver } from "../../features/commands/lib/resolver"
 import {
+  canRunStudioCommand,
   runStudioCommand,
   steppedRadius,
   studioCommands,
   type StudioContext,
+  transformCommand,
 } from "../../features/studio/lib/studio-commands"
 
 const raster = (id: string, extra: Partial<LayerSummary> = {}) =>
@@ -58,6 +60,7 @@ function context(engine: Engine, layerId?: string): StudioContext {
     togglePalette: () => {},
     openPreferences: () => {},
     toggleZen: () => {},
+    toggleEdges: () => {},
     openFeather: () => {},
     confirmClear: (layer) =>
       void engine.dispatch({ type: "clearLayer", id: layer.id }),
@@ -283,6 +286,57 @@ describe("zen mode", () => {
     expect(press(false)).toHaveBeenCalled()
     press(true)
     expect(toggleZen).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the studio's edges", () => {
+  test("backtick shows or hides them, once per press", () => {
+    const { engine } = fakeEngine([raster("a")])
+    const toggleEdges = mock(() => {})
+    const resolver = createKeybindResolver(studioCommands, () => ({
+      ...context(engine),
+      toggleEdges,
+    }))
+    const press = (repeat: boolean) =>
+      resolver.keydown({
+        key: "`",
+        shiftKey: false,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        repeat,
+        defaultPrevented: false,
+        target: null,
+        preventDefault: () => {},
+      })
+    press(false)
+    press(true)
+    expect(toggleEdges).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the command that transforms the layer in hand", () => {
+  const vector = { ...raster("v"), kind: "vector" } as LayerSummary
+  const photo = raster("p", {
+    image: {},
+    placed: {},
+  } as unknown as Partial<LayerSummary>)
+
+  test("follows what the layer holds", () => {
+    expect(transformCommand(raster("a"))).toBe("layer.transform")
+    expect(transformCommand(photo)).toBe("layer.transformImage")
+    expect(transformCommand(vector)).toBe("object.transform")
+  })
+
+  test("says whether it can run", () => {
+    const paint = fakeEngine([raster("a")]).engine
+    expect(canRunStudioCommand("layer.transform", context(paint))).toBe(true)
+    const nothingSelected = fakeEngine([vector], "v", {
+      vectorSelection: [],
+    }).engine
+    expect(
+      canRunStudioCommand("object.transform", context(nothingSelected))
+    ).toBe(false)
   })
 })
 

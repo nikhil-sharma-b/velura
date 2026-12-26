@@ -155,6 +155,7 @@ function createLayer(
   }
 }
 
+/** A document with the test scene on its one layer (scene.ts). */
 export function createDocument(size: {
   width: number
   height: number

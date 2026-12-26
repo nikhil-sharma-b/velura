@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, showLayers } from "./studio-test"
 
 test("the eraser leaves a trail while it is down, and the trail fades once it lifts", async ({
   page,
@@ -8,6 +8,7 @@ test("the eraser leaves a trail while it is down, and the trail fades once it li
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const path = page.getByTestId("eraser-trail").locator("path")
   const drawn = async () => !!(await path.getAttribute("d"))
   const canvas = (await page
@@ -41,6 +42,7 @@ test("erasing on a vector layer is not turned away", async ({ page }) => {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.keyboard.press("e")
   await expect(
@@ -65,6 +67,7 @@ test("on a vector layer a second press of the eraser swaps pixels for shapes", a
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
   const pixel = page.getByRole("button", { name: "Pixel eraser tool" })
   const shape = page.getByRole("button", { name: "Shape eraser tool" })

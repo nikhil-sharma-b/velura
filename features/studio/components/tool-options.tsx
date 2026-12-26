@@ -96,9 +96,8 @@ function TaperIcon() {
 }
 
 /**
- * What only the tool in the hand offers, or the selection while there is one.
- * It comes and goes with them, so it sits in a card of its own beside the
- * rails, and there is no card when neither has anything to set.
+ * What only the tool in the hand offers to set, or the selection while there
+ * is one. It comes and goes with them, in the bar they bring up.
  */
 export function ToolOptions({
   engine,
@@ -128,22 +127,13 @@ export function ToolOptions({
   /** One function for good: the shape options are memoised on it. */
   runCommand: RunCommand
 }) {
-  if (
-    !isVectorTool(snapshot.tool) &&
-    snapshot.tool !== "magicWand" &&
-    !snapshot.selection
-  )
-    return null
   return (
-    <div
-      data-testid="tool-options"
-      aria-label="Tool options"
-      className="pointer-events-auto flex flex-col items-center gap-1 rounded-xl border border-studio-edge bg-studio-surface/88 p-1.5 shadow-lg backdrop-blur-xl"
-    >
+    <>
       {/* What a new shape is given (19), shown while a shape tool is in the
           hand: filled, outlined, or both, in the current colour. */}
       {isVectorTool(snapshot.tool) && (
         <QuickSetting
+          side="bottom"
           label="Shape"
           value={shapeSummary(shapeOptions)}
           readout={shapeReadout(shapeOptions)}
@@ -178,10 +168,10 @@ export function ToolOptions({
         </QuickSetting>
       )}
       {/* How far a solid vector stroke narrows to each tip. It comes and goes
-          with the brush, so it is here with the shape options, never on the
-          rail, whose height stays put. */}
+          with the brush, so it is here with the shape options. */}
       {snapshot.tool === "pressure" && !snapshot.vectorBrushPressure && (
         <QuickSetting
+          side="bottom"
           label="Taper"
           value={taperSummary(snapshot.vectorBrushTaper)}
           readout={taperReadout(snapshot.vectorBrushTaper)}
@@ -216,6 +206,7 @@ export function ToolOptions({
           whole. */}
       {snapshot.tool === "magicWand" && (
         <QuickSetting
+          side="bottom"
           label="Tolerance"
           value={`${snapshot.wand.tolerance}, ${snapshot.wand.sample === "layer" ? "active layer" : "all layers"}`}
           readout={`${snapshot.wand.tolerance}`}
@@ -252,6 +243,7 @@ export function ToolOptions({
           softened, and what it covers lifted to a layer. */}
       {snapshot.selection && (
         <QuickSetting
+          side="bottom"
           label="Feather"
           value={`${featherRadius} px`}
           readout={`${featherRadius}`}
@@ -275,6 +267,6 @@ export function ToolOptions({
           </div>
         </QuickSetting>
       )}
-    </div>
+    </>
   )
 }

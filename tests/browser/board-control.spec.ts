@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./studio-test"
 
 /**
  * The document's board (fluid brushes 38) as the artist tilts it: a control

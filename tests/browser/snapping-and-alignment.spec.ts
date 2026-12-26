@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -264,6 +266,7 @@ test("dragging near a centre line snaps and shows a guide; Ctrl suspends it", as
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.locator('input[type="file"]').setInputFiles({
     name: "Reference.png",

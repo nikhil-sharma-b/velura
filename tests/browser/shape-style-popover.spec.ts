@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -13,6 +15,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   return (await canvas.boundingBox())!
 }
@@ -34,9 +37,9 @@ test("a selected object's fill colour and outline width change from the shape op
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add vector layer" }).click()
 
-  // A filled rectangle in the middle of the view.
+  // A filled rectangle, left of where the shape options open.
   await page.getByRole("button", { name: "Rectangle tool" }).click()
-  const cx = box.x + box.width / 2
+  const cx = box.x + box.width / 4
   const cy = box.y + box.height / 2
   await page.mouse.move(cx - 80, cy - 50)
   await page.mouse.down()
@@ -98,7 +101,7 @@ test("a selected object's fill colour and outline width change from the shape op
   // A fill-only object has no outline to colour until it has one.
   await expect(options.getByLabel("Outline colour")).toBeDisabled()
 
-  // An outline, widened from the rail's width, reaches past the edge the fill
+  // An outline, widened from the width on the bottom edge, reaches past the edge the fill
   // stopped at.
   await options.getByRole("switch", { name: "Outline", exact: true }).click()
   await page.keyboard.press("Escape")
@@ -187,6 +190,7 @@ test("with a vector tool in hand the size setting is the outline width", async (
   page,
 }) => {
   await openStudio(page)
+  await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
 
   // The size setting now reads the width a vector stroke is drawn at.
@@ -201,14 +205,14 @@ test("with a vector tool in hand the size setting is the outline width", async (
   await page.keyboard.press("Escape")
   await expect(size).toHaveAccessibleName("Width: 9 px")
 
-  // The shape options read the same width, and send the artist to the rail.
+  // The shape options read the same width, and send the artist to the edge.
   await expect(
     page.getByRole("button", { name: /^Shape:/ })
   ).toHaveAccessibleName("Shape: 9px outline")
   await page.getByRole("button", { name: /^Shape:/ }).click()
   const options = page.getByRole("dialog", { name: "Shape adjustment" })
   await expect(
-    options.getByText("Outline width is set with Width in the rail.")
+    options.getByText("Outline width is set with Width on the bottom edge.")
   ).toBeVisible()
   await expect(
     options.getByRole("textbox", { name: "Outline width" })

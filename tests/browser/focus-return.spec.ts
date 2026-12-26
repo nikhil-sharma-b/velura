@@ -1,4 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 
 /**
  * What closing a dialog or panel does with focus. Closed by a key, focus goes

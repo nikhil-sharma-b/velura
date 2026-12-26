@@ -13,25 +13,26 @@ export function QuickSetting({
   value,
   readout,
   icon,
+  side = "top",
   children,
 }: {
   label: string
   value: string
   readout: string
   icon: ReactNode
+  /** Which side its tooltip and its card open on: in from where it sits. */
+  side?: "top" | "bottom"
   children: ReactNode
 }) {
-  // The value sits under the icon rather than beside it, so the panel keeps
-  // the tool bar's width: a readout is what tells a setting from a tool.
+  // The value sits under the icon rather than beside it: a readout is what
+  // tells a setting from a tool.
   return (
     <Popover.Root modal>
       <Popover.Trigger asChild>
         <IconButton
           label={`${label}: ${value}`}
-          side="right"
-          variant="ghost"
-          size="icon"
-          className="h-auto flex-col gap-0.5 py-1 [&_svg:not([class*='size-'])]:size-5"
+          side={side}
+          className="h-auto flex-col gap-0.5 py-1"
         >
           {icon}
           <span className="text-[10px] leading-none font-medium text-foreground/75 tabular-nums">
@@ -42,8 +43,8 @@ export function QuickSetting({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          side="right"
-          align="start"
+          side={side}
+          align="center"
           aria-label={`${label} adjustment`}
           className="w-56"
         >

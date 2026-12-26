@@ -134,7 +134,7 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 - **Pin:** 16px. Outline ink at 60% = off; filled vermilion = on. Tooltip "Pin tools" / "Unpin tools".
 - **Active tool:** 36px ink disc at 8% behind the icon.
 - **Focus ring:** 2px vermilion ring with a 2px gap in the colour of the surface under it (over the painting, the painting's paper), keyboard only, never clipped. A row that runs edge to edge in its sheet takes the ring 2px inside the row (radius 8) instead.
-- **Paper fade (veil):** paper 96% → 85% at 40% → 0, 220px from the edge, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
+- **Paper fade (veil):** paper 96% → 85% at 40% → 0, reaching 220px in from the left edge, 200 from the right, 120 from the top and 140 from the bottom, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
 - **Top-bar icon control:** 36×36 chip, radius 8; hover ink 6%, pressed ink 10%, focus ring; disabled icon ink-3.
 - **Primary button:** ink fill, paper-raised label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label (a button too narrow for the label shows the spinner alone); disabled: hairline fill, label ink-3, and a tooltip says why. Inverts in dark.
 - **Outline button:** hairline, radius 6, 32 high (40 on phone); hover ink 6%, pressed 10%, focus ring; disabled: label ink-3, no hover fill, and a tooltip says why.
@@ -172,10 +172,10 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 From "Note · Edge reveal behaviour" on Studio — empty paper (frames 1–5, 2a–2e, 4a).
 
 1. Never mid-stroke. While the pen or mouse button is down, edge tools stay hidden, even if the stroke reaches the edge.
-2. Reveal on purpose. Tools fade in only when the pen hovers or the mouse rests in a ~24px edge strip for ~400ms with nothing pressed. Each edge reveals on its own (frames 2, 2a, 2c, 2d).
-3. Draw through it. Only the icons are hit targets; the paper veil ignores the pointer. Starting a stroke anywhere else paints on the canvas and hides the tools at once.
+2. Reveal on purpose. Tools fade in only when the pen hovers or the mouse rests in a ~24px edge strip for ~400ms with nothing pressed. Each edge reveals on its own (frames 2, 2a, 2c, 2d). A finger does it by resting in the strip for as long, which leaves no mark. A stroke that ends in the strip has to leave it first.
+3. Draw through it. Only the icons are hit targets; the paper veil ignores the pointer. Starting a stroke anywhere else paints on the canvas and hides the tools at once, all but a pinned edge.
 4. No layout shift. Tools float over the canvas and never move or resize it.
-5. Manual control. ` (backtick) shows or hides every edge; panning the canvas away from an edge works as usual. Tab is left alone: it moves keyboard focus, and focusing a control reveals its edge.
+5. Manual control. ` (backtick) shows or hides every edge, pinned ones too, which stay away until it is pressed again; panning the canvas away from an edge works as usual. Tab is left alone: it moves keyboard focus, and focusing a control reveals its edge.
 6. Pin per edge. Every revealed edge shows its pin. Outline ink pin = off (edge auto-hides); filled vermilion pin = on (edge stays visible). Clicking toggles; tooltip reads “Pin tools” / “Unpin tools”. Also in Settings as “Keep tools visible”, for keyboard, touch and motor needs.
 7. Active tool. A soft ink disc (8%) sits behind the active tool icon.
 8. Zoom. Bottom edge, right: zoom % (click to type a value) and fit-to-screen. Pinch, Ctrl/⌘+scroll and the existing zoom keys work everywhere.

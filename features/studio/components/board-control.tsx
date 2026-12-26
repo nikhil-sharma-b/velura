@@ -162,11 +162,10 @@ export function BoardControl({
       <Popover.Trigger asChild>
         <IconButton
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           label="Board"
           side="bottom"
           disabled={disabled}
-          className="rounded-lg"
         >
           <AngleIcon />
         </IconButton>

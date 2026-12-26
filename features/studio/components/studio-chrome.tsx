@@ -1,74 +1,63 @@
 "use client"
 
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
+import { EDGES } from "../lib/studio-edges"
+import type { StudioEdges } from "../lib/use-studio-edges"
 import { IconButton } from "./icon-button"
 import { RULER_SIZE } from "./rulers-and-guides"
+import { EdgeVeil } from "./studio-edge"
 
 /**
- * The controls' layout over the canvas, one slot to an edge or a card.
- *
- * They float in a box that steps in past the rulers while they show, so
- * nothing sits under them; only the controls move, never the canvas. The box
- * itself lets the pointer through to the canvas.
+ * A box over the canvas that steps in past the rulers while they show, so
+ * nothing in it sits under them; only what it holds moves, never the canvas.
+ * It lets the pointer through, and what is in it takes the pointer for itself.
  */
-export function StudioChrome({
-  hidden,
+function ChromeBox({
   rulersVisible,
-  topBar,
-  quickSettings,
-  toolRail,
-  toolOptions,
-  panels,
-  children,
-}: {
-  /** Out of sight but still mounted, so what was open is open on return. */
-  hidden: boolean
-  rulersVisible: boolean
-  topBar: ReactNode
-  quickSettings: ReactNode
-  toolRail: ReactNode
-  toolOptions: ReactNode
-  panels: ReactNode
-  /** Whatever else is said over the canvas, above the controls. */
-  children?: ReactNode
-}) {
+  ...props
+}: ComponentProps<"div"> & { rulersVisible: boolean }) {
   return (
     <div
-      className="pointer-events-none absolute right-0 bottom-0 motion-safe:transition-[top,left] motion-safe:duration-150 motion-safe:ease-out [&>*:not(.pointer-events-none)]:pointer-events-auto"
+      className="pointer-events-none absolute right-0 bottom-0 motion-safe:transition-[top,left] motion-safe:duration-150 motion-safe:ease-out"
       style={{
         top: rulersVisible ? RULER_SIZE : 0,
         left: rulersVisible ? RULER_SIZE : 0,
       }}
-      hidden={hidden}
-      data-testid="studio-chrome"
-    >
-      {topBar}
-      {/* The rails and, beside them, what only the tool in the hand offers:
-          those come and go with the tool, so they sit in a card of their own
-          rather than stretching the rails, which keep one height whichever
-          tool is held. */}
-      <div className="pointer-events-none absolute top-[4.375rem] bottom-0 left-0 flex items-start">
-        {/* One column holds both rails, so the gap between them stays the
-            same however tall the adjustments grow. On a window too short for
-            both (05) the column scrolls, never the studio under it, and ends
-            12px short of the bottom edge. Its side and bottom padding is the
-            margin the rails had, so their shadows are not cut off; it starts
-            where the rails do, so the canvas above them still takes strokes.
-            It takes the pointer, padding and all, so its scrollbar can be
-            dragged. Its top and its height share one offset. */}
-        <div
-          data-testid="tool-rails"
-          className="pointer-events-auto flex max-h-full flex-col gap-3 overflow-y-auto overscroll-contain px-3 pb-3 [scrollbar-width:thin] *:shrink-0"
-        >
-          {quickSettings}
-          {toolRail}
-        </div>
-        {toolOptions}
-      </div>
-      {panels}
+      {...props}
+    />
+  )
+}
+
+type Shown = {
+  /** Out of sight but still mounted, so what was open is open on return. */
+  hidden: boolean
+  rulersVisible: boolean
+}
+
+/**
+ * The paper under the edges' tools. It lies on the painting itself, so the
+ * boxes, guides and bars that are drawn over the painting are over it too.
+ */
+export function StudioVeils({ edges, ...box }: Shown & { edges: StudioEdges }) {
+  return (
+    <ChromeBox {...box} aria-hidden>
+      {EDGES.map((edge) => (
+        <EdgeVeil key={edge} edge={edge} edges={edges} />
+      ))}
+    </ChromeBox>
+  )
+}
+
+/** The four edges' tools, and what stands in the painting whatever they do. */
+export function StudioChrome({
+  children,
+  ...box
+}: Shown & { children: ReactNode }) {
+  return (
+    <ChromeBox {...box} data-testid="studio-chrome">
       {children}
-    </div>
+    </ChromeBox>
   )
 }
 
