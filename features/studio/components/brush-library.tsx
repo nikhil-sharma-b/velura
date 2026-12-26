@@ -247,7 +247,7 @@ export function BrushLibrary({
                 onClick={() => toggle(key)}
               >
                 <CaretRightIcon
-                  className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+                  className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
                 />
                 {set.name}
                 <span

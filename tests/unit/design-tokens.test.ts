@@ -136,6 +136,17 @@ describe("contrast in light", () => {
     expect([...new Set(weak)]).toEqual([])
   })
 
+  test("a tool dimmed for the layer in hand is still at least 3:1", () => {
+    const rail = sources.find(({ path }) => path.endsWith("/tool-rail.tsx"))!
+    const [, dimmed] = /DIMMED_TOOL =\s*"opacity-(\d+) /.exec(rail.text)!
+    const ink = rgb(resolve("ink").hex)
+    for (const surface of SURFACES) {
+      const under = rgb(resolve(surface).hex)
+      const seen = over(ink, under, Number(dimmed) / 100)
+      expect(contrast(seen, under)).toBeGreaterThan(3)
+    }
+  })
+
   test("a label on a fill is at least 4.5:1", () => {
     for (const [label, fill] of [
       ["primary-foreground", "primary"],
@@ -157,6 +168,13 @@ describe("type, radii and motion", () => {
       ].map(([match]) => `${path}: ${match}`)
     )
     expect(heavy).toEqual([])
+  })
+
+  test("no label is set in capitals", () => {
+    const capitals = sources
+      .filter(({ text }) => /\buppercase\b/.test(text))
+      .map(({ path }) => path)
+    expect(capitals).toEqual([])
   })
 
   test("the five type roles are tokens", () => {
@@ -196,8 +214,16 @@ describe("type, radii and motion", () => {
     expect(cn("text-label", "text-ink-2")).toBe("text-label text-ink-2")
     expect(cn("text-xs", "text-label")).toBe("text-label")
     expect(cn("shadow-lg", "shadow-dialog")).toBe("shadow-dialog")
-    expect(cn("duration-100 ease-out", "duration-tooltip ease-appear")).toBe(
-      "duration-tooltip ease-appear"
-    )
+    expect(cn("ease-out", "ease-appear")).toBe("ease-appear")
+    for (const token of shared.keys()) {
+      const role = /^text-((?:(?!--).)+)$/.exec(token)
+      if (role)
+        expect(cn("text-xs", token, "text-ink")).toBe(`${token} text-ink`)
+      const timing = /^transition-(duration|delay)-(.+)$/.exec(token)
+      if (timing)
+        expect(cn(`${timing[1]}-100`, `${timing[1]}-${timing[2]}`)).toBe(
+          `${timing[1]}-${timing[2]}`
+        )
+    }
   })
 })

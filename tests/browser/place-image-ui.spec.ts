@@ -222,8 +222,8 @@ test("a placed photo dims the brush and eraser until it is painted on", async ({
     layers.getByRole("button", { name: "Selected Reference" })
   ).toBeVisible()
   // Neither can mark the photo, so both say so before a stroke is tried.
-  await expect(brush).toHaveCSS("opacity", "0.4")
-  await expect(eraser).toHaveCSS("opacity", "0.4")
+  await expect(brush).toHaveCSS("opacity", "0.55")
+  await expect(eraser).toHaveCSS("opacity", "0.55")
 
   await page.keyboard.press("ControlOrMeta+k")
   await page
@@ -250,11 +250,11 @@ test("a locked layer dims every tool but the selection tools", async ({
   }
 
   await palette("Lock or unlock layer")
-  await dim("Brush tool", "0.4")
-  await dim("Eraser tool", "0.4")
+  await dim("Brush tool", "0.55")
+  await dim("Eraser tool", "0.55")
   await expect(page.getByRole("group", { name: "Vector tools" })).toHaveCSS(
     "opacity",
-    "0.4"
+    "0.55"
   )
   await expect(page.getByRole("group", { name: "Selection tools" })).toHaveCSS(
     "opacity",

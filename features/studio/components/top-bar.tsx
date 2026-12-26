@@ -129,7 +129,7 @@ export function TopBar({
         <div
           role="alert"
           data-testid="open-elsewhere-warning"
-          className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-full border border-amber-500/50 bg-amber-950/90 px-4 py-1.5 text-xs text-amber-200 shadow-sm backdrop-blur"
+          className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 rounded-full border border-border bg-popover px-4 py-1.5 text-xs text-popover-foreground shadow-sm backdrop-blur dark:border-amber-500/50 dark:bg-amber-950/90 dark:text-amber-200"
         >
           Also open on another device — work here may conflict with it.
         </div>

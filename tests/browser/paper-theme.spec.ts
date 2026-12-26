@@ -66,12 +66,10 @@ test("the app is set in Inter, and sizes and zoom in tabular figures", async ({
   page,
 }) => {
   await openStudio(page)
-  const type = (selector: string) =>
-    page.locator(selector).evaluate((element) => {
-      const style = getComputedStyle(element)
-      return { family: style.fontFamily, numbers: style.fontVariantNumeric }
-    })
-  expect((await type("body")).family).toMatch(/^"?Inter/)
+  const family = await page
+    .locator("body")
+    .evaluate((body) => getComputedStyle(body).fontFamily)
+  expect(family).toMatch(/^"?Inter/)
   for (const label of ["Zoom level", "Size"]) {
     const field = page
       .getByLabel(label)
@@ -115,4 +113,40 @@ test("with reduced motion a menu fades in and does not travel", async ({
   expect(await entrance()).toEqual({ opacity: "0", still: false })
   await page.emulateMedia({ reducedMotion: "reduce" })
   expect(await entrance()).toEqual({ opacity: "0", still: true })
+})
+
+test("with reduced motion the phone drawer fades and does not travel", async ({
+  page,
+}) => {
+  // Only a signed-in library opens the drawer, so this gives the page vaul's
+  // own stylesheet and an element marked up as vaul marks its drawer.
+  await page.goto("/signin")
+  await page.addStyleTag({ path: "node_modules/vaul/style.css" })
+  const motion = () =>
+    page.evaluate(() =>
+      ["open", "closed"].map((state) => {
+        const drawer = document.createElement("div")
+        for (const [name, value] of [
+          ["data-vaul-drawer", ""],
+          ["data-vaul-snap-points", "false"],
+          ["data-vaul-drawer-direction", "bottom"],
+          ["data-state", state],
+        ])
+          drawer.setAttribute(name, value)
+        document.body.append(drawer)
+        const { animationName, transitionProperty } = getComputedStyle(drawer)
+        drawer.remove()
+        return [animationName, transitionProperty]
+      })
+    )
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  expect(await motion()).toEqual([
+    ["slideFromBottom", "transform"],
+    ["slideToBottom", "transform"],
+  ])
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  expect(await motion()).toEqual([
+    ["fadeIn", "none"],
+    ["fadeOut", "none"],
+  ])
 })

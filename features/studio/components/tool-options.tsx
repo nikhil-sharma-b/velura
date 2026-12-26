@@ -236,7 +236,7 @@ export function ToolOptions({
                 key={sample}
                 type="button"
                 aria-pressed={snapshot.wand.sample === sample}
-                className="rounded-md border border-transparent px-2 py-1 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10"
+                className="rounded-md border border-transparent px-2 py-1 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent dark:aria-pressed:bg-primary/10"
                 onClick={() =>
                   void engine.dispatch({
                     type: "setWandOptions",

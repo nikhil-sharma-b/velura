@@ -166,7 +166,7 @@ function Swatch({
           onDrop()
         }}
         onClick={onClick}
-        className="size-7 rounded-md border border-border/70 shadow-sm transition hover:scale-105"
+        className="size-7 rounded-md border border-border/70 shadow-sm transition hover:scale-105 motion-reduce:transition-none"
         style={{ backgroundColor: hex }}
       />
       {onRemove && (

@@ -1,11 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { extendTailwindMerge } from "tailwind-merge"
 
-/**
- * The token names in app/globals.css that tailwind-merge cannot tell apart by
- * itself: it takes an unknown `text-…` for a colour, so a type role would be
- * dropped for the text colour beside it.
- */
 const DURATIONS = [
   "edge-in",
   "edge-out",
@@ -14,6 +9,12 @@ const DURATIONS = [
   "popover-out",
   "toast",
 ]
+
+/**
+ * tailwind-merge taught the token names in app/globals.css that it cannot tell
+ * apart by itself: it takes an unknown `text-…` for a colour, so a type role
+ * would be dropped for the text colour beside it.
+ */
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
