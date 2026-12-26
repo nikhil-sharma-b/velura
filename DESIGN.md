@@ -53,7 +53,7 @@ Not handoff: "Page 1", "Story", "Mood board - redesign" and "Studio — variants
 
 - Overlays are a token at an opacity: hover ink 6%, pressed ink 10%, active row ink 6%, active tool disc ink 8%, drop-inside target vermilion 10%, text selection vermilion 20%, modal scrim paper 70%, blocking veil paper 85%.
 - Dark mode swaps each token for its twin and **keeps the opacity**.
-- Menu shortcuts and contextual bar hints use `ink-2` in both themes. On the dark tooltip pill in light mode, use `ink-3` (#A39C90) for shortcuts. In dark mode, placeholders, empty-state lines, the hex "#" and tooltip hints use `ink-2`.
+- Menu shortcuts and contextual bar hints use `ink-2` in both themes. Tooltip hints use the `ink-3` that suits the pill: #A39C90 on the dark pill, #5E5950 on the light pill (dark mode, over chrome). In dark mode, placeholders, empty-state lines and the hex "#" use `ink-2`.
 - Shadows: dialog shadow in light; in dark, black at 2.5× the light opacity, at most 60%.
 
 ### Type
@@ -127,7 +127,7 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 
 - **Tabs and segmented controls** use an opaque track, selected fill with on-selected text, and idle labels for the remaining choices. A mixed value leaves all choices idle.
 - **Warning icons** use a 0.45 px reinforcing stroke matching the icon fill. Centre the 16 px icon on the first line of a multiline heading.
-- **Tooltip:** render above edge veils and blur. Use ink at 90%, pill, 12px label plus shortcut in ink-3 (ink-2 in dark); 8px from the control; never covers the canvas point under the pen. Dark: inverts (ink 90%, paper label).
+- **Tooltip:** render above edge veils and blur. Use ink at 90%, pill, 12px label plus shortcut in ink-3; 8px from the control; never covers the canvas point under the pen. Dark: inverts over cards, sheets, bars, menus and dialogs (ink 90%, paper label, ink-3 #5E5950 hint); mostly over the painting, it follows the painting's paper.
 - **Pin:** 16px. Outline ink at 60% = off; filled vermilion = on. Tooltip "Pin tools" / "Unpin tools".
 - **Active tool:** 36px ink disc at 8% behind the icon.
 - **Focus ring:** 2px vermilion ring with a 2px gap, keyboard only, never clipped. A row that runs edge to edge in its sheet takes the ring 2px inside the row (radius 8) instead.
@@ -154,10 +154,10 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 
 ## Global rules
 
-- **No layout shift.** Opening, closing or changing state never moves the canvas or neighbouring controls. Busy labels change inside fixed widths; reserved slots stay reserved.
+- **No layout shift.** Opening, closing or changing state never moves the canvas or neighbouring controls. Busy labels change inside fixed widths; reserved slots stay reserved. One exception: the filter card grows upward from its fixed bottom edge for "Preview stopped" (25d), since it is rare and nothing outside the card moves.
 - **Every state drawn:** default, hover, focus, active, disabled, empty, loading, error where they apply. Disabled is shown, never hidden.
 - **Dark mode:** follows `prefers-color-scheme`; D toggles it. Art is never recoloured (paintings, thumbnails, paint swatches, lightness ramp, loupe, paper samples, canvas strokes and paths). In the picker, recent and palette colours under 1.6:1 against dark paper-raised get a 1 px inner ring in `picker/keyline`. Keep the actual paint colour unchanged.
-- **On the canvas, follow the painting's paper, not the theme:** the veil, edge icons and title, canvas tooltips and pills, selection marks, rulers and the GPU-lost veil use whichever rules (light or dark) give more contrast against the paper. Cards, sheets, bars, menus and dialogs float above and follow the theme. A dark fade over a light painting never happens.
+- **On the canvas, follow the painting's paper, not the theme:** the veil, edge icons and title, canvas tooltips and pills (a card's or menu's tooltip too, when it sits mostly over the painting), selection marks, rulers and the GPU-lost veil use whichever rules (light or dark) give more contrast against the paper. Cards, sheets, bars, menus and dialogs float above and follow the theme. A dark fade over a light painting never happens.
 - **Contrast:** text ≥ 4.5:1, icons ≥ 3:1; only disabled, busy and hidden-layer text may use ink-3.
 
 ## Edge reveal and pin behaviour
@@ -230,7 +230,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 1. Collapsed, the right edge shows round thumbnails; the stack icon (tooltip Show layers) opens the sheet. The sheet replaces the thumbnails in the same place: 320 wide, inset 28, over the painting. The canvas never moves.
 2. The sheet follows the right edge's pin: pinned, it stays open; unpinned, it closes when the pen goes back to the canvas. The caret closes it.
 3. A row: thumbnail, name, blend and opacity, then lock and visibility. The lock shows on hover or when the layer is locked; its space is always kept so the eye never moves.
-4. Active row has an ink 6% fill. Hidden rows fade to ink-3 with the eye crossed out. Rows hidden by their group say so in their tooltip (as the code does).
+4. Active row has an ink 6% fill. The row whose menu is open has a 1 px ink-2 outline, radius 8, 2 px inside the row (9f, 22j, 25a–c); it takes no fill unless it is also the active row. Hidden rows fade to ink-3 with the eye crossed out. Rows hidden by their group say so in their tooltip (as the code does).
 5. Groups have a caret and a folder tile; children indent 16. A clipped layer shows the elbow arrow in the lead column. A mask shows its own thumbnail beside the layer's.
 6. Drag: the row lifts with a shadow, its slot stays at 35%, and a vermilion line marks where it lands. Over the middle of a group row, the group itself highlights instead: drop inside.
 7. Double-click a name to rename in place; Enter keeps it, Escape cancels.
@@ -240,7 +240,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 11. Keyboard focus (22a–22e): the foundations ring; a row's ring sits 2 px inside the row. The list is one Tab stop (↑ ↓ rows, → ← open and close a group, Enter makes active, F2 renames), then the row's lock and eye, whose tooltips show on focus; the lock shows while focused (new: the code tabs through every control).
 12. Drop inside (22f): over the middle of a group row, a vermilion 10% fill, a 1 px vermilion line and "Drop to move inside"; no drop line. A closed group opens after 600 ms (new: the code draws a 2 px ring, a 15% fill and a "Move into group" tag).
 13. Thumbnails (22g, 22h): a hairline tile until each is drawn, names at once; a layer with nothing on it is a dashed ink-2 outline.
-14. Kinds (22i–22k): a 16 px badge on the thumbnail, PenNib for vector, Image for a placed photo (new: the code badges vector with BezierCurve and photos not at all); the meta line starts with Vector or Photo. A photo's Move, scale or rotate and Paint on it live in the row menu (new: the code puts buttons in the row). A stroke on the photo brings a toast with Add mask (new) and Paint on it; it stays 12 s.
+14. Kinds (22i–22k): a 16 px badge on the thumbnail, PenNib for vector, Image for a placed photo (new: the code badges vector with BezierCurve and photos not at all); the meta line starts with Vector or Photo. A photo's Move, scale or rotate and Paint on it live in the row menu (new: the code puts buttons in the row), where Filters is disabled with "Image" (22j). A stroke on the photo brings a toast with Add mask (new) and Paint on it; it stays 12 s.
 15. Painting the mask (22l): a 2 px vermilion ring on the mask thumbnail, "Painting the mask" in the meta line, the footer's mask button on (new: the code names the state nowhere). Foundations → "Controls · Layers (ticket 22)" has every state.
 
 ### Selection & transform (07)
@@ -279,18 +279,18 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 ### Filters (09)
 
 0. Opening. Filters: right-click a layer row (or its …) → Filters → one of three (9f); it runs on that layer. Feather: click the Feather field in the selection bar (9g). All four are also in the command palette (ticket 10). Today the code opens filters only from the palette.
-1. One card for all four: Hue/saturation, Brightness/contrast, Gaussian blur and Feather selection. 320 wide, centred, 22 above the bottom edge, so the painting stays in view and the edge never moves.
+1. One card for all four: Hue/saturation, Brightness/contrast, Gaussian blur and Feather selection. 320 wide, centred, 12 above the bottom bar (78 above the edge), so the painting stays in view and the edge never moves.
 2. Sliders use the code's ranges: hue −180–180°, saturation, lightness, brightness and contrast −100–100, blur radius 0–100 px, feather 1–200 px.
 3. Live preview. Every change redraws the layer at once (filters do this today). The Preview switch shows the untouched pixels while off; settings are kept. Feather today previews nothing: new here, a soft band shows where the edge will fade (9d).
 4. Selection. With a selection the filter works only inside it, feather included, and a “Within selection” chip says so (9b). Feather is always about the selection, so it has no chip.
 5. Apply makes the change one undo step; Cancel, Esc or a click on the canvas puts every pixel back. The pen can't paint the layer while the card is open.
 6. A slow preview (big blur on a large layer) shows “Previewing…” in place of the chip and dims Apply until the redraw lands (9e).
-7. Keyboard: Tab moves through sliders, the switch, Cancel and Apply, wrapping while the card is open; arrows nudge a slider, ⇧ by 10; Space toggles the switch. Enter applies (on Cancel it cancels), Esc cancels.
-8. Can't run (25a–c): Filters stays in the layer menu, disabled, with the reason at the row's end (Group, Locked, Hidden, Vector, Image, Empty); hover or focus gives what is wrong · what to do ("Sky is a group · pick a layer in it", "Branches is locked · unlock to filter", "Wash is hidden · show it to filter", "Shapes is a vector layer · rasterise to filter", "Photo is a placed image · filter a painted layer", "Nothing on Glow yet · paint first"). The palette lists the filters in ink-3 with the same reason (10c). New: the code dims them at 50% with no reason, opens nothing on an empty layer, and filters hidden layers.
+7. Keyboard: Tab moves through the "Empty selection" chip when it shows, sliders, the switch, Cancel and Apply, wrapping while the card is open; arrows nudge a slider, ⇧ by 10; Space toggles the switch. Enter applies (on Cancel it cancels), Esc cancels.
+8. Can't run (25a–c): Filters stays in the layer menu, disabled, with the reason at the row's end (Group, Locked, Hidden, Vector, Image, Empty); hover or focus gives what is wrong · what to do ("Sky is a group · pick a layer in it", "Branches is locked · unlock to filter", "Wash is hidden · show it to filter", "Shapes is a vector layer · rasterise to filter", "Photo is a placed image · filter a painted layer", "Nothing on Glow yet · paint first"). The palette lists the filters in ink-3 with the reason as a phrase, worded as in 10c: "Sky is a group", "Branches is locked", "Wash is hidden", "Shapes is a vector layer", "Photo is a placed image", "Nothing on Glow yet". A group's menu says Duplicate group and Delete group (25a). New: the code dims them at 50% with no reason, opens nothing on an empty layer, and filters hidden layers.
 9. Preview failed (25d): a graphics card reset mid-preview brings the canvas back from what was saved, so the layer is as it was. The card stays with its settings: "Preview stopped" (vermilion-ink) and the reason under the title, growing upward; Apply dims; Cancel and Esc close. The preview redraws itself once the canvas is back; a failed restart hands over to 15k and the card closes. New: the code leaves the dialog over a dead preview.
-10. Empty selection (25e): a selection holding none of the layer reads "Empty selection" in the chip (tooltip "None of Sun is in the selection · nothing will change"); nothing changes and Apply dims. New: the code says nothing; Apply closes the card and records nothing.
+10. Empty selection (25e): a selection holding none of the layer reads "Empty selection" in the chip, in vermilion-ink so it is not read as "Within selection" (tooltip "None of Sun is in the selection · nothing will change", on hover or keyboard focus); nothing changes and Apply dims. New: the code says nothing; Apply closes the card and records nothing.
 11. 1280 (25f): same card, same place; a pinned layer sheet clears it by 132.
-12. Focus (25g–i): the foundations ring on the Preview switch, Cancel and Apply, keys as rule 7 (new: the ring and Enter-to-apply; the dialog already traps focus). Foundations → "Controls · Filters (ticket 25)" has every state.
+12. Focus (25g–i): the foundations ring on the Preview switch, Cancel, Apply and the "Empty selection" chip, keys as rule 7 (new: the ring and Enter-to-apply; the dialog already traps focus). Foundations → "Controls · Filters (ticket 25)" has every state.
 
 ### Commands & settings (10)
 

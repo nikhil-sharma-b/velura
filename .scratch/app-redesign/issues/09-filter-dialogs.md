@@ -18,7 +18,7 @@
 ## Design decisions
 
 - Page "Studio — filters": 9a hue/saturation, 9b brightness/contrast within a selection (slider focused), 9c blur with preview off and Apply hovered, 9d feather selection, 9e a slow blur still previewing. Behaviour note at x 3080.
-- One filter card (foundations, Controls): 320 wide, centred 22 above the bottom edge, title, sliders, then Preview switch, Cancel, Apply. Same card for feather.
+- One filter card (foundations, Controls): 320 wide, centred 12 above the bottom bar (78 above the edge), title, sliders, then Preview switch, Cancel, Apply. Same card for feather.
 - Ranges are the code's (`engine/filters/filter.ts`, `feather-dialog.tsx`).
 - New against the code: a Preview switch (filters always preview today), a feather preview band (feather previews nothing today), a "Previewing…" state, and Enter to apply.
 - "Within selection" chip when a selection limits the filter; feather has none, since it is always about the selection.
