@@ -125,7 +125,7 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 | `picker/keyline`       | #6B655C | #A8A094 |
 | `focus/ring`           | #D9542B | #D9542B |
 
-- **Tabs and segmented controls** use an opaque track, selected fill with on-selected text, and idle labels for the remaining choices. A mixed value leaves all choices idle.
+- **Tabs and segmented controls** use an opaque track, selected fill with on-selected text, and idle labels for the remaining choices, which take ink 4% on hover and 8% pressed. A mixed value leaves all choices idle.
 - **Warning icons** use a 0.45 px reinforcing stroke matching the icon fill. Centre the 16 px icon on the first line of a multiline heading.
 - **Tooltip:** render above edge veils and blur. Use ink at 90%, pill, 12px label plus shortcut in ink-3; 8px from the control; never covers the canvas point under the pen. Dark: inverts over cards, sheets, bars, menus and dialogs (ink 90%, paper label, ink-3 #5E5950 hint); mostly over the painting, it follows the painting's paper.
 - **Key hint:** a keycap (ink 6%, hairline, radius 4, the key in ink-2) with its word beside it in ink-2 12; the word is the action (Save, Cancel, Add), never run together with the key. Two sizes:
@@ -136,20 +136,21 @@ The **Velura controls** collection in FigCraft supplies the following overrides 
 - **Focus ring:** 2px vermilion ring with a 2px gap in the colour of the surface under it (over the painting, the painting's paper), keyboard only, never clipped. A row that runs edge to edge in its sheet takes the ring 2px inside the row (radius 8) instead.
 - **Paper fade (veil):** paper 96% → 85% at 40% → 0, 220px from the edge, ignores the pointer. Dark fade (on dark paper only): 96% at the edge, 92% halfway, 0 inside.
 - **Top-bar icon control:** 36×36 chip, radius 8; hover ink 6%, pressed ink 10%, focus ring; disabled icon ink-3.
-- **Primary button:** ink fill, paper label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label (a button too narrow for the label shows the spinner alone); disabled: hairline fill, label ink-3, and a tooltip says why. Inverts in dark.
+- **Primary button:** ink fill, paper-raised label; hover `primary-hover`, pressed `primary-pressed`; busy keeps its width with spinner and "…ing…" label (a button too narrow for the label shows the spinner alone); disabled: hairline fill, label ink-3, and a tooltip says why. Inverts in dark.
 - **Outline button:** hairline, radius 6, 32 high (40 on phone); hover ink 6%, pressed 10%, focus ring; disabled: label ink-3, no hover fill, and a tooltip says why.
 - **Text button:** ink-2 label turning ink on hover; hover ink 6%, pressed 10%.
-- **Field:** paper-raised, hairline, radius 6 (40 high on sign-in); error swaps the hairline for vermilion-ink; the help line and error share one fixed slot.
+- **Destructive button:** vermilion-ink fill, paper-raised label; hover lays ink 6% over the fill, pressed 10%, as on every other control. No frame draws its hover.
+- **Field:** paper-raised (paper when it sits on a paper-raised card or dialog), hairline, radius 6 (40 high on sign-in); error swaps the hairline for vermilion-ink; the help line and error share one fixed slot.
 - **Slider:** knob travels inside the rail ends; a vermilion dot beside a setting marks a change from saved/default.
 - **Settings row:** label 13 ink and hint 12 ink-2 on the left, the control on the right (a switch, or a segmented control for two or three choices), hairline under; it applies at once. Before its value has loaded a switch is an ink 6% pill with no knob.
 - **Brush dot and brush card:** see behaviour rule 12; card holds Size, Opacity (Strength for smudge), Smoothing, then what the tool in hand needs and "Edit brush…" (see "Document card, brush card and eraser").
 - **Document card (studio):** 320 wide, paper-raised, radius 12, dialog shadow, 8 under the document name; name, paper, board, drying, new artwork, backups. Not the library's card below.
 - **Board dial:** 64px round, paper fill, hairline; an ink hand points which way is down, a short line at the foot is the paper's bottom edge. Flat: hand ink-3, takes no input.
 - **Pressure curve:** a hairline grid of four, ink line 1.5px, points 10px paper-raised with an ink line; the focused point has the focus ring.
-- **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations; modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true. A disabled item keeps its place: label ink-3, the reason in ink-2 at the row's end (in place of › or a key); hover or focus shows a tooltip, what is wrong · what to do.
+- **Menu and confirm dialog:** as the layer menu and "Delete Sky?" on Foundations (a confirm's title is Inter Medium 15, not the 20 of other dialogs); modal dialogs sit on a paper veil (paper 70%). Destructive confirms say "You can undo it afterwards." where true. A disabled item keeps its place: label ink-3, the reason in ink-2 at the row's end (in place of › or a key); hover or focus shows a tooltip, what is wrong · what to do.
 - **Document card (library):** 4:3 thumbnail, radius 10, hairline inside edge; DotsThree on hover.
 - **Storage meter:** 120px; turns vermilion at 90%, vermilion-ink when full.
-- **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A toast with actions puts its outline buttons under the message and stays 12s.
+- **Toast:** paper-raised, radius 12, dialog shadow, 28 above the bottom edge, centred. A click on an error dismisses it, and so does Esc when nothing else has a use for the key. A toast with actions puts its outline buttons under the message and stays 12s.
 - **Brush cursor:** inner ring ink 1px, outer ring white 70% 1px, 6px minimum, centre dot over 60px; same in both themes.
 - **Selection cursor:** ink crosshair 16px with a paper 70% halo; a held mode adds a 13px ink badge beside it (cursor art, not a type role): + add (⇧), − subtract (⌥), × intersect (⇧⌥). Same in both themes.
 - **Outline being drawn:** the selection outline; the line that would close it is a 2/4 ink dash at 60%. Polygon points (and vector polygon corners) are 6px paper squares; the first point grows to a 12px vermilion ring (2px) when the pointer is on it.
