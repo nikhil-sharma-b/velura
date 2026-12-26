@@ -1,13 +1,17 @@
 import { createRoot } from "react-dom/client"
 
 import "@/app/globals.css"
+import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
 
 import { createFakeCloud, type FakeCloud } from "./fake-cloud"
 
 /**
  * The studio as a signed-in artist has it, on a document that syncs to the
- * fake cloud: no account, no Convex, and none of the app's routes.
+ * fake cloud: no account, no Convex, and none of the app's routes. It is
+ * wrapped as app/layout.tsx wraps every page, since the studio relies on that.
  */
 
 declare global {
@@ -21,11 +25,16 @@ const documentSize = { width: 1280, height: 720 }
 window.fakeCloud = createFakeCloud(documentSize)
 
 createRoot(document.getElementById("studio")!).render(
-  <CanvasHost
-    documentId="studio-harness"
-    documentName="Harness"
-    documentSize={documentSize}
-    libraryHref="/library"
-    remote={window.fakeCloud.remote}
-  />
+  <ThemeProvider>
+    <TooltipProvider>
+      <CanvasHost
+        documentId="studio-harness"
+        documentName="Harness"
+        documentSize={documentSize}
+        libraryHref="/library"
+        remote={window.fakeCloud.remote}
+      />
+    </TooltipProvider>
+    <Toaster />
+  </ThemeProvider>
 )
