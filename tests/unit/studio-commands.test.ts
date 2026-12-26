@@ -28,7 +28,8 @@ const raster = (id: string, extra: Partial<LayerSummary> = {}) =>
 function fakeEngine(
   layers: LayerSummary[],
   activeLayerId = "a",
-  extra: Record<string, unknown> = {}
+  extra: Record<string, unknown> = {},
+  drawing = false
 ) {
   const sent: EngineCommand[] = []
   const engine = {
@@ -41,6 +42,7 @@ function fakeEngine(
       smudge: { radius: 16, strength: 0.9 },
       ...extra,
     }),
+    canAbandonGesture: () => drawing,
     dispatch: mock(async (command: EngineCommand) => void sent.push(command)),
   } as unknown as Engine
   return { engine, sent }
@@ -287,9 +289,10 @@ describe("zen mode", () => {
 describe("selection commands", () => {
   const press = (
     key: string,
-    modifiers: { shift?: boolean; mod?: boolean }
+    modifiers: { shift?: boolean; mod?: boolean },
+    drawing = false
   ) => {
-    const { engine, sent } = fakeEngine([raster("a")])
+    const { engine, sent } = fakeEngine([raster("a")], "a", {}, drawing)
     createKeybindResolver(studioCommands, () => context(engine)).keydown({
       key,
       shiftKey: !!modifiers.shift,
@@ -342,8 +345,11 @@ describe("selection commands", () => {
     ])
   })
 
-  test("escape abandons an outline being drawn", () => {
-    expect(press("Escape", {})).toEqual([{ type: "abandonSelectionGesture" }])
+  test("escape abandons an outline being drawn, and is free without one", () => {
+    expect(press("Escape", {}, true)).toEqual([
+      { type: "abandonSelectionGesture" },
+    ])
+    expect(press("Escape", {})).toEqual([])
   })
 
   test("select all, deselect and invert have their usual keys", () => {

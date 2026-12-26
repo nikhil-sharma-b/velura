@@ -18,7 +18,9 @@ import {
 import { memo, useEffect, useId, useRef, type ReactNode } from "react"
 
 import { Label } from "@/components/ui/label"
+import { Segmented } from "@/components/ui/segmented"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import type { AlignAnchor, Engine, EngineCommand, ShapeStyle } from "@/engine"
 import { cn } from "@/lib/utils"
 
@@ -200,6 +202,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
                   label="Join curves"
                   command="node.join"
                   disabled={!joinable.merge}
+                  reason="Select two path ends"
                   onClick={() => runCommand("node.join")}
                 >
                   <LinkIcon />
@@ -208,6 +211,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
                   label="Join curves with a segment"
                   command="node.joinWithSegment"
                   disabled={!joinable.segment}
+                  reason="Select two path ends"
                   onClick={() => runCommand("node.joinWithSegment")}
                 >
                   <LineSegmentIcon />
@@ -264,12 +268,14 @@ function ActionButton({
   label,
   command,
   disabled,
+  reason,
   onClick,
   children,
 }: {
   label: string
   command?: string
   disabled?: boolean
+  reason?: string
   onClick(): void
   children: ReactNode
 }) {
@@ -279,8 +285,8 @@ function ActionButton({
       command={command}
       variant="ghost"
       size="icon-sm"
-      className="rounded-md"
       disabled={disabled}
+      reason={reason}
       onClick={onClick}
     >
       {children}
@@ -353,26 +359,15 @@ function PaintRow({
       {/* A switch, not a button with the paint's name on it: the name is a
           label, and whether the paint is on is a state to flip. */}
       <span className="flex-1 text-xs">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
+      <Switch
         aria-label={label}
+        checked={on}
         disabled={locked}
-        className="relative h-4 w-7 shrink-0 rounded-full bg-muted-foreground/30 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50 aria-checked:bg-primary"
-        onClick={onToggle}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            "absolute top-0.5 left-0.5 size-3 rounded-full bg-background shadow-sm motion-safe:transition-transform",
-            on && "translate-x-3"
-          )}
-        />
-      </button>
+        onCheckedChange={onToggle}
+      />
       <label
         className={cn(
-          "relative flex h-7 w-14 items-center justify-center rounded-md border border-foreground/15 focus-within:ring-2 focus-within:ring-ring/50",
+          "relative flex h-7 w-14 items-center justify-center rounded-sm border border-hairline focus-ring-within",
           editable ? "cursor-pointer" : "opacity-50",
           !on && "bg-background"
         )}
@@ -383,7 +378,7 @@ function PaintRow({
           // A slash through an empty swatch: the common mark for no paint.
           <span
             aria-hidden
-            className="absolute inset-0 rounded-md bg-[linear-gradient(to_top_right,transparent_calc(50%-1px),var(--destructive)_calc(50%-1px),var(--destructive)_calc(50%+1px),transparent_calc(50%+1px))]"
+            className="absolute inset-0 rounded-sm bg-[linear-gradient(to_top_right,transparent_calc(50%-1px),var(--destructive)_calc(50%-1px),var(--destructive)_calc(50%+1px),transparent_calc(50%+1px))]"
           />
         )}
         <input
@@ -419,29 +414,13 @@ function Choice<T extends string>({
       <Label id={id} className="text-xs text-muted-foreground">
         {label}
       </Label>
-      {/* One control in a sunken track, the choice raised out of it, so the
-          options read as alternatives and not as more labels. */}
-      <div
-        role="group"
+      <Segmented
         aria-labelledby={id}
-        className={cn(
-          "grid grid-cols-3 gap-0.5 rounded-md bg-muted p-0.5",
-          disabled && "opacity-50"
-        )}
-      >
-        {options.map(([option, name]) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={value === option}
-            disabled={disabled}
-            className="rounded-[5px] py-1 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-sm"
-            onClick={() => onChange(option)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+        options={options}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+      />
     </div>
   )
 }

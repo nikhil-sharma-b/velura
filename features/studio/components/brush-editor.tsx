@@ -180,7 +180,7 @@ function MediumSwitch({
       role="switch"
       aria-checked={checked}
       onClick={onToggle}
-      className="flex w-full flex-col rounded-lg border border-studio-edge px-2.5 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-checked:border-primary/50 aria-checked:bg-primary/5"
+      className="flex w-full flex-col rounded-md border border-hairline px-2.5 py-2 text-left transition-colors hover:bg-ink/6 active:bg-ink/10 aria-checked:border-ink aria-checked:bg-ink/6"
     >
       <span className="text-xs text-foreground">{label}</span>
       <span className="text-[11px] leading-tight text-muted-foreground">
@@ -593,7 +593,7 @@ export function BrushEditor({
       <Tabs defaultValue="shape">
         {/* Six tabs do not fit the panel's width in one row: two rows of
             three keep every name whole rather than scrolling the panel. */}
-        <TabsList className="grid w-full grid-cols-3 gap-px *:h-7 group-data-horizontal/tabs:h-auto">
+        <TabsList className="grid w-full grid-cols-3 gap-px">
           <TabsTrigger value="shape">Shape</TabsTrigger>
           <TabsTrigger value="scatter">Scatter</TabsTrigger>
           <TabsTrigger value="colour">Colour</TabsTrigger>

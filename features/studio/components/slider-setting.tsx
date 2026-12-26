@@ -4,7 +4,9 @@ import { useId, useRef, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { ChangedDot } from "@/components/ui/changed-dot"
 import { Slider } from "@/components/ui/slider"
+import { cn } from "@/lib/utils"
 
 /**
  * A number the artist can both drag to and type. It reads in the units they
@@ -117,10 +119,10 @@ export function NumberField({
           // meant to zoom or pick a tool.
           event.stopPropagation()
         }}
-        // Tinted rather than transparent: over the studio's own translucent
-        // panels a bare border all but disappears, and a field that does not
-        // look like one does not get typed into.
-        className={`h-6 border-foreground/15 bg-foreground/8 px-1.5 text-right text-foreground tabular-nums hover:border-foreground/30 ${className ?? "w-12"}`}
+        className={cn(
+          "h-6 px-1.5 text-right tabular-nums",
+          className ?? "w-12"
+        )}
       />
       {unit && <span>{unit}</span>}
     </span>
@@ -145,6 +147,7 @@ export function SliderSetting({
   decimals = 0,
   unit,
   disabled,
+  changed = false,
   onChange,
 }: {
   label: string
@@ -162,6 +165,8 @@ export function SliderSetting({
   /** How the artist reads the number: px, %, °. */
   unit?: string
   disabled?: boolean
+  /** Not what was saved, which a dot beside the label says. */
+  changed?: boolean
   onChange(value: number): void
 }) {
   // Generated, because the same setting can appear twice on one page: the
@@ -170,9 +175,12 @@ export function SliderSetting({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <Label id={id} className="text-xs">
-          {label}
-        </Label>
+        <span className="flex items-center gap-1.5">
+          <Label id={id} className="text-xs">
+            {label}
+          </Label>
+          {changed && <ChangedDot />}
+        </span>
         <NumberField
           value={value * scale}
           min={min * scale}

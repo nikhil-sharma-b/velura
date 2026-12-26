@@ -34,7 +34,16 @@ import {
   type ViewMatrix,
 } from "@/engine"
 import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { KeybindHint } from "@/features/commands/components/keybind-hint"
+import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { cn } from "@/lib/utils"
+
+import { studioCommands } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 
 /**
@@ -463,7 +472,10 @@ function TransformBox({
         else if (event.key === "ArrowUp") nudge(0, -1)
         else if (event.key === "ArrowDown") nudge(0, 1)
         else if (event.key === "Enter") commit()
-        else if (event.key === "Escape") cancel()
+        else if (event.key === "Escape") {
+          event.preventDefault()
+          cancel()
+        }
       }}
       onPointerMove={onPointerMove}
       onPointerUp={end}
@@ -888,6 +900,7 @@ function JoinButtons({
   engine: Engine
   snapshot: EngineSnapshot
 }) {
+  const commands = useBoundRegistry(studioCommands)
   const able = (mode: "merge" | "segment") =>
     canJoin(
       snapshot.vectorPaths,
@@ -900,26 +913,46 @@ function JoinButtons({
   if (!merge && !segment) return null
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!merge}
-        title="Shift+J"
-        onClick={() => void engine.dispatch({ type: "joinVectorNodes" })}
-      >
-        Join
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!segment}
-        title="Alt+J"
-        onClick={() =>
-          void engine.dispatch({ type: "joinVectorNodes", segment: true })
-        }
-      >
-        Join with segment
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-disabled={!merge}
+            onClick={() => void engine.dispatch({ type: "joinVectorNodes" })}
+          >
+            Join
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          {merge ? (
+            <KeybindHint registry={commands} id="node.join" />
+          ) : (
+            "Select two path ends"
+          )}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-disabled={!segment}
+            onClick={() =>
+              void engine.dispatch({ type: "joinVectorNodes", segment: true })
+            }
+          >
+            Join with segment
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          {segment ? (
+            <KeybindHint registry={commands} id="node.joinWithSegment" />
+          ) : (
+            "Select two path ends"
+          )}
+        </TooltipContent>
+      </Tooltip>
     </>
   )
 }

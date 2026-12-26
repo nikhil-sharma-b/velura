@@ -32,7 +32,7 @@ export function TiltToggle({
       role="switch"
       aria-checked={enabled}
       onClick={() => onChange(!enabled)}
-      className="flex w-full items-center gap-3 rounded-lg border border-studio-edge px-2.5 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-checked:border-primary/50 aria-checked:bg-primary/5"
+      className="flex w-full items-center gap-3 rounded-md border border-hairline px-2.5 py-2 text-left transition-colors hover:bg-ink/6 active:bg-ink/10 aria-checked:border-ink aria-checked:bg-ink/6"
     >
       <Stylus enabled={enabled} />
       <span className="min-w-0">

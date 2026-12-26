@@ -21,7 +21,6 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
-import { toast } from "sonner"
 
 import {
   AlertDialog,
@@ -35,6 +34,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +61,6 @@ import { PreferencesSync } from "@/features/commands/components/preferences-sync
 import { forgetAccountKeybinds } from "@/features/commands/hooks/use-keybind-overrides"
 import { forgetAccountRulers } from "@/features/studio/lib/ruler-preference"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
-import { IconButton } from "@/features/studio/components/icon-button"
 import {
   cachedSignedUrl,
   forgetSignedUrl,
@@ -72,6 +71,7 @@ import {
   subscribeDeviceState,
 } from "@/features/library/lib/preview-cache"
 import { APP_NAME } from "@/lib/constants"
+import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
 const LibraryPreferences = dynamic(
@@ -148,7 +148,7 @@ function ProfileMenu() {
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`Account: ${shown}`}
-          className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          className="rounded-full"
         >
           <Avatar>
             {viewer.image && <AvatarImage src={viewer.image} alt="" />}
@@ -244,7 +244,7 @@ function DocumentRow({ document }: { document: Doc<"documents"> }) {
       <Link
         href={`/d/${document._id}`}
         aria-label={`Open ${document.name}`}
-        className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted"
+        className="focus-ring-inset flex aspect-[4/3] items-center justify-center overflow-hidden bg-muted"
       >
         {preview.url ? (
           // The URL is a short-lived, authenticated R2 signature. Sending it
@@ -286,7 +286,10 @@ function DocumentRow({ document }: { document: Doc<"documents"> }) {
               onKeyDown={(event) => {
                 if (event.key === "Enter")
                   void commitRename(event.currentTarget.value)
-                if (event.key === "Escape") setEditing(false)
+                if (event.key === "Escape") {
+                  event.preventDefault()
+                  setEditing(false)
+                }
               }}
             />
           ) : (
@@ -531,6 +534,7 @@ function DeleteDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Keep it</AlertDialogCancel>
           <AlertDialogAction
+            variant="destructive"
             onClick={async () => {
               await onConfirm()
               toast.success(`Deleted ${name}`)

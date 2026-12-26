@@ -12,6 +12,7 @@ import {
 } from "@/engine/brush/curve"
 
 import { Button } from "@/components/ui/button"
+import { IconButton } from "@/components/ui/icon-button"
 import { Slider } from "@/components/ui/slider"
 import { clamp, cn } from "@/lib/utils"
 
@@ -76,7 +77,7 @@ const pressureCurveVariants = cva("flex w-full flex-col", {
 })
 
 const sizeStyles = {
-  sm: { label: "text-xs", trash: "icon-xs", reset: "xs" },
+  sm: { label: "text-xs", trash: "icon-xs", reset: "sm" },
   md: { label: "text-xs", trash: "icon-xs", reset: "sm" },
   lg: { label: "text-sm", trash: "icon-sm", reset: "default" },
 } as const
@@ -88,14 +89,12 @@ type PressureTestAreaProps = {
   curve?: readonly PressureCurvePoint[]
   disabled?: boolean
   className?: string
-  labelClassName?: string
 }
 
 function PressureTestArea({
   curve,
   disabled,
   className,
-  labelClassName,
 }: PressureTestAreaProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
   const lastPoint = React.useRef<{ x: number; y: number } | null>(null)
@@ -185,8 +184,7 @@ function PressureTestArea({
         <Button
           type="button"
           variant="ghost"
-          size="xs"
-          className={cn("text-muted-foreground", labelClassName)}
+          size="sm"
           onClick={clear}
           disabled={disabled}
           aria-label="Clear test area"
@@ -198,7 +196,7 @@ function PressureTestArea({
       <canvas
         ref={canvasRef}
         className={cn(
-          "aspect-3/2 w-full touch-none border border-border bg-muted/30 text-foreground sm:aspect-auto sm:h-auto sm:min-h-32 sm:flex-1",
+          "aspect-3/2 w-full touch-none rounded-sm border border-hairline bg-field text-ink sm:aspect-auto sm:h-auto sm:min-h-32 sm:flex-1",
           disabled && "pointer-events-none opacity-50"
         )}
         aria-label="Pressure test area, draw to preview stroke width"
@@ -354,7 +352,7 @@ function PressureCurve({
             ref={svgRef}
             viewBox={`0 0 ${GRID_W} ${GRID_H}`}
             className={cn(
-              "aspect-3/2 w-full touch-none border border-border bg-card outline-none focus-visible:ring-1 focus-visible:ring-ring",
+              "aspect-3/2 w-full touch-none rounded-t-sm border border-hairline bg-field",
               disabled && "pointer-events-none opacity-50"
             )}
             tabIndex={disabled ? -1 : 0}
@@ -409,17 +407,16 @@ function PressureCurve({
               />
             ))}
           </svg>
-          <div className="flex justify-end border border-t-0 border-border bg-muted/50 px-2 py-1">
-            <Button
+          <div className="flex justify-end rounded-b-sm border border-t-0 border-hairline px-2 py-1">
+            <IconButton
               type="button"
-              variant="ghost"
               size={styles.trash}
               onClick={deleteSelected}
               disabled={disabled || selected === null || isEndpoint(selected)}
-              aria-label="Delete selected point"
+              label="Delete selected point"
             >
               <TrashIcon />
-            </Button>
+            </IconButton>
           </div>
         </div>
         <Button
@@ -437,7 +434,6 @@ function PressureCurve({
         <PressureTestArea
           curve={points}
           disabled={disabled}
-          labelClassName={styles.label}
           className="min-w-0 sm:flex-1 sm:basis-0"
         />
       )}

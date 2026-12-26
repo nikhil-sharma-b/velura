@@ -2,9 +2,9 @@
 
 import { useConvex, useQuery } from "convex/react"
 import { useEffect } from "react"
-import { toast } from "sonner"
 
 import { api } from "@/convex/_generated/api"
+import { toast } from "@/lib/toast"
 
 import {
   cacheAccountKeybinds,

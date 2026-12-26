@@ -1,11 +1,10 @@
 "use client"
 
 import { NoteBlankIcon } from "@phosphor-icons/react"
-import { Popover as PopoverPrimitive } from "./popover"
 import { useEffect, useRef, useState } from "react"
 
+import { Popover } from "@/components/ui/popover"
 import { PAPERS, paperSwatch, type Engine, type Paper } from "@/engine"
-import { returnFocusForKeysOnly } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import { IconButton } from "./icon-button"
@@ -63,8 +62,8 @@ export function PaperPicker({
 }) {
   const [open, setOpen] = useState(false)
   return (
-    <PopoverPrimitive.Root modal open={open} onOpenChange={setOpen}>
-      <PopoverPrimitive.Trigger asChild>
+    <Popover.Root modal open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
         <IconButton
           variant="ghost"
           size="icon"
@@ -76,17 +75,14 @@ export function PaperPicker({
         >
           <NoteBlankIcon />
         </IconButton>
-      </PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          onCloseAutoFocus={returnFocusForKeysOnly}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
           side="bottom"
           align="start"
-          sideOffset={10}
-          collisionPadding={12}
           role="menu"
           aria-label="Paper"
-          className="z-50 flex flex-col gap-0.5 rounded-xl border bg-background p-1 shadow-xl outline-none"
+          className="flex flex-col gap-0.5 rounded-lg p-1"
         >
           {PAPERS.map((choice) => (
             <button
@@ -100,16 +96,16 @@ export function PaperPicker({
                   void engine.dispatch({ type: "setPaper", paper: choice })
               }}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent",
-                choice === paper && "bg-accent text-accent-foreground"
+                "flex min-h-8 items-center gap-2 rounded-sm px-2.5 py-1 text-left text-label hover:bg-ink/6 active:bg-ink/10",
+                choice === paper && "bg-ink/6"
               )}
             >
               <Swatch paper={choice} />
               <span className="flex-1 pr-2">{PAPER_LABELS[choice]}</span>
             </button>
           ))}
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }

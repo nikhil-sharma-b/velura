@@ -5,6 +5,13 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * The knob's centre runs from one end of the rail to the other, so the knob
+ * itself never hangs over what is beside the slider.
+ *
+ * `mixed` is for several selected things that differ: there is no knob to see
+ * until the hand or a key sets them all.
+ */
 function Slider({
   className,
   defaultValue,
@@ -13,20 +20,25 @@ function Slider({
   max = 100,
   step = 1,
   ticks = false,
+  mixed = false,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & {
   ticks?: boolean
+  mixed?: boolean
 }) {
   const _values = React.useMemo(
     () =>
-      Array.isArray(value)
-        ? value
-        : Array.isArray(defaultValue)
-          ? defaultValue
-          : [min, max],
-    [value, defaultValue, min, max]
+      // Short of the least value, so that setting even that one is a change.
+      mixed
+        ? [min - step]
+        : Array.isArray(value)
+          ? value
+          : Array.isArray(defaultValue)
+            ? defaultValue
+            : [min, max],
+    [mixed, value, defaultValue, min, max, step]
   )
 
   const tickPositions = React.useMemo(() => {
@@ -40,24 +52,25 @@ function Slider({
   return (
     <SliderPrimitive.Root
       data-slot="slider"
+      data-mixed={mixed || undefined}
       defaultValue={defaultValue}
-      value={value}
+      value={mixed ? _values : value}
       min={min}
       max={max}
       step={step}
       className={cn(
-        "relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-auto data-vertical:flex-col",
+        "group/slider relative flex w-full touch-none items-center select-none data-horizontal:h-5 data-vertical:h-full data-vertical:min-h-40 data-vertical:w-5 data-vertical:flex-col",
         className
       )}
       {...props}
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative grow overflow-hidden rounded-none bg-muted data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1"
+        className="relative grow rounded-full bg-hairline data-horizontal:mx-[7px] data-horizontal:h-0.5 data-vertical:my-[7px] data-vertical:w-0.5"
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
-          className="absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full"
+          className="absolute rounded-full bg-ink select-none group-data-[mixed]/slider:hidden data-disabled:bg-ink-3 data-horizontal:h-full data-vertical:w-full"
         />
       </SliderPrimitive.Track>
       {tickPositions.map((position) => (
@@ -65,15 +78,15 @@ function Slider({
           key={position}
           data-slot="slider-tick"
           className={cn(
-            "pointer-events-none absolute bg-muted-foreground/40",
+            "pointer-events-none absolute bg-ink/24",
             props.orientation === "vertical"
               ? "h-px w-2.5 translate-y-1/2"
               : "h-2.5 w-px -translate-x-1/2"
           )}
           style={
             props.orientation === "vertical"
-              ? { bottom: `${position}%` }
-              : { left: `${position}%` }
+              ? { bottom: alongRail(position) }
+              : { left: alongRail(position) }
           }
         />
       ))}
@@ -85,11 +98,23 @@ function Slider({
           // here rather than on the wrapper Radix puts the props on.
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
-          className="relative block size-3 shrink-0 rounded-none border border-primary bg-white ring-ring/50 transition-[color,box-shadow] select-none after:absolute after:-inset-2 hover:ring-1 focus-visible:ring-1 focus-visible:outline-hidden active:ring-1 disabled:pointer-events-none disabled:opacity-50"
+          {...(mixed && {
+            "aria-valuenow": undefined,
+            "aria-valuetext": "Mixed",
+          })}
+          className={cn(
+            "relative block size-3.5 shrink-0 rounded-full transition-shadow duration-tooltip select-none after:absolute after:-inset-2",
+            !mixed &&
+              "border-[1.5px] border-ink bg-paper-raised not-data-[disabled]:hover:shadow-[0_0_0_7px_color-mix(in_srgb,var(--ink)_8%,transparent)] not-data-[disabled]:active:shadow-[0_0_0_7px_color-mix(in_srgb,var(--ink)_8%,transparent)] data-disabled:border-ink-3"
+          )}
         />
       ))}
     </SliderPrimitive.Root>
   )
 }
+
+/** Where a share of the range falls: the rail stops 7px short of each end. */
+const alongRail = (percent: number) =>
+  `calc(7px + (100% - 14px) * ${percent / 100})`
 
 export { Slider }

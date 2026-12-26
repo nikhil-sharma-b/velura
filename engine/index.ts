@@ -1569,6 +1569,8 @@ export interface Engine {
    * brush could take from (fluid brushes 17). Read a tile at a time.
    */
   wetUnder(x: number, y: number): boolean
+  /** Whether `abandonSelectionGesture` has anything to let go of. */
+  canAbandonGesture(): boolean
   /**
    * What the session's history is holding: how many steps it can take back, the
    * logical bytes of the tiles behind them, and how much of that is in memory
@@ -8751,6 +8753,11 @@ export function createEngine(
         false
       )
     },
+    canAbandonGesture: () =>
+      !!marquee ||
+      !!shapeDrag ||
+      snapshot.vectorSelection.length > 0 ||
+      (tool === "node" && snapshot.vectorNodes.length > 0),
     historyUsage: () => ({
       steps: history?.stepsBack() ?? 0,
       wetSteps: history?.wetSteps() ?? 0,

@@ -133,7 +133,7 @@ export function ColorWheel({
         onKeyUp={(event) => {
           if (event.key.startsWith("Arrow")) onCommit()
         }}
-        className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)]"
         style={{
           left: `${50 + 50 * saturation * Math.cos(radians)}%`,
           top: `${50 - 50 * saturation * Math.sin(radians)}%`,

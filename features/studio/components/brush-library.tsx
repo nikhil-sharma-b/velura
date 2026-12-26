@@ -188,12 +188,11 @@ export function BrushLibrary({
         </button>
         <IconButton
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           label="Close brush library"
           onClick={onClose}
-          className="size-7 rounded-md"
         >
-          <XIcon className="size-3.5" />
+          <XIcon />
         </IconButton>
       </div>
 
@@ -243,7 +242,7 @@ export function BrushLibrary({
                 type="button"
                 aria-expanded={open}
                 disabled={searching}
-                className="flex w-full items-center gap-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-primary"
+                className="flex w-full items-center gap-1 rounded-sm text-left"
                 onClick={() => toggle(key)}
               >
                 <CaretRightIcon
@@ -295,13 +294,16 @@ export function BrushLibrary({
                       }}
                       onKeyDown={(event) => {
                         if (event.key === "Enter") event.currentTarget.blur()
-                        if (event.key === "Escape") setRenaming(null)
+                        if (event.key === "Escape") {
+                          event.preventDefault()
+                          setRenaming(null)
+                        }
                       }}
                     />
                   ) : (
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left text-xs focus-visible:outline-2 focus-visible:outline-primary"
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left text-xs"
                       aria-pressed={entry.id === brush.id}
                       aria-label={`Paint with ${entry.name}`}
                       onClick={() => onSelect(entry.brush)}
@@ -327,9 +329,8 @@ export function BrushLibrary({
                   )}
                   <IconButton
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     label={`Duplicate ${entry.name}`}
-                    className="size-7 rounded-md"
                     onClick={() => {
                       const copy = duplicateOf(entry, library.brushes)
                       run(
@@ -344,28 +345,26 @@ export function BrushLibrary({
                       )
                     }}
                   >
-                    <CopyIcon className="size-3.5" />
+                    <CopyIcon />
                   </IconButton>
                   {!entry.builtin && (
                     <IconButton
                       variant="ghost"
-                      size="icon"
+                      size="icon-sm"
                       label={`Rename ${entry.name}`}
-                      className="size-7 rounded-md"
                       onClick={() => setRenaming(entry.id)}
                     >
-                      <PencilSimpleIcon className="size-3.5" />
+                      <PencilSimpleIcon />
                     </IconButton>
                   )}
                   {entry.deletable && (
                     <IconButton
                       variant="ghost"
-                      size="icon"
+                      size="icon-sm"
                       label={`Delete ${entry.name}`}
-                      className="size-7 rounded-md"
                       onClick={() => run(store.remove(entry.id))}
                     >
-                      <TrashIcon className="size-3.5" />
+                      <TrashIcon />
                     </IconButton>
                   )}
                 </div>
@@ -425,7 +424,7 @@ export function BrushLibrary({
           </p>
           {/* The browser's own picker is the only way to a file. Cancelling it
             leaves the option alone; only a nonempty selection starts a batch. */}
-          <label className="flex h-8 cursor-pointer items-center justify-center rounded-md border border-border/70 text-xs font-medium focus-within:outline-2 focus-within:outline-primary hover:bg-muted">
+          <label className="flex h-8 cursor-pointer items-center justify-center rounded-sm border border-hairline text-label focus-ring-within hover:bg-ink/6 active:bg-ink/10">
             {importing ? "Importing…" : "Import brush…"}
             <input
               type="file"
@@ -454,10 +453,10 @@ export function BrushLibrary({
         />
         <IconButton
           variant="outline"
-          size="icon"
+          size="icon-sm"
           label="Add set"
-          className="size-7 rounded-md"
           disabled={!newSet.trim() || BUILTIN_SET_NAMES.includes(newSet.trim())}
+          reason={newSet.trim() ? "That name is taken" : "Name it first"}
           onClick={() => {
             setPendingSets((existing) => [...existing, newSet.trim()])
             // Opened, so the place to drag a brush into is in view.
@@ -465,7 +464,7 @@ export function BrushLibrary({
             setNewSet("")
           }}
         >
-          <FolderPlusIcon className="size-3.5" />
+          <FolderPlusIcon />
         </IconButton>
       </div>
 
@@ -499,12 +498,11 @@ function ImportReport({
         </h3>
         <IconButton
           variant="ghost"
-          size="icon"
+          size="icon-xs"
           label="Dismiss import report"
-          className="size-6 rounded-md"
           onClick={onDismiss}
         >
-          <XIcon className="size-3" />
+          <XIcon />
         </IconButton>
       </div>
       {report.imported.map(({ brush, dropped, notes }) => (

@@ -6,6 +6,8 @@ import {
   MagicWandIcon,
 } from "@phosphor-icons/react"
 
+import { Button } from "@/components/ui/button"
+import { Segmented } from "@/components/ui/segmented"
 import {
   canJoin,
   drawsOutlineOnly,
@@ -60,6 +62,12 @@ function shapeSummary(style: ShapeStyle): string {
 
 const shapeReadout = (style: ShapeStyle) =>
   style.stroke ? `${style.strokeWidth}` : "fill"
+
+/** What the wand reads the colour from. */
+const WAND_SAMPLES = [
+  ["layer", "Active layer"],
+  ["composite", "All layers"],
+] as const
 
 const percent = (share: number) => Math.round(share * 100)
 
@@ -226,28 +234,18 @@ export function ToolOptions({
               })
             }
           />
-          <div
-            role="group"
+          <Segmented
             aria-label="Sample"
-            className="mt-3 grid grid-cols-2 gap-1 text-xs"
-          >
-            {(["layer", "composite"] as const).map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                aria-pressed={snapshot.wand.sample === sample}
-                className="rounded-md border border-transparent px-2 py-1 hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent dark:aria-pressed:bg-primary/10"
-                onClick={() =>
-                  void engine.dispatch({
-                    type: "setWandOptions",
-                    sample,
-                  })
-                }
-              >
-                {sample === "layer" ? "Active layer" : "All layers"}
-              </button>
-            ))}
-          </div>
+            className="mt-3"
+            options={WAND_SAMPLES}
+            value={snapshot.wand.sample}
+            onChange={(sample) =>
+              void engine.dispatch({
+                type: "setWandOptions",
+                sample,
+              })
+            }
+          />
         </QuickSetting>
       )}
       {/* What can be done with a selection once there is one (11): its edges
@@ -259,21 +257,21 @@ export function ToolOptions({
           readout={`${featherRadius}`}
           icon={<DropHalfIcon />}
         >
-          <div className="grid grid-cols-2 gap-1 text-xs">
-            <button
-              type="button"
-              className="rounded-md border border-studio-edge px-2 py-1 hover:bg-muted"
+          <div className="grid grid-cols-2 gap-1">
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => runCommand("select.feather")}
             >
               Feather…
-            </button>
-            <button
-              type="button"
-              className="flex items-center justify-center gap-1 rounded-md border border-studio-edge px-2 py-1 hover:bg-muted"
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => runCommand("select.copyToLayer")}
             >
               <CopySimpleIcon /> To layer
-            </button>
+            </Button>
           </div>
         </QuickSetting>
       )}

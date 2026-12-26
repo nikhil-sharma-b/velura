@@ -197,13 +197,12 @@ export function VersionPanel({
         <h2 className="text-sm font-medium">Version history</h2>
         <IconButton
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           label="Close version history"
           disabled={inert}
           onClick={onClose}
-          className="size-7 rounded-md"
         >
-          <XIcon className="size-3.5" />
+          <XIcon />
         </IconButton>
       </header>
 
@@ -222,7 +221,7 @@ export function VersionPanel({
               type="button"
               disabled={!canGoBack || inert}
               onClick={() => void backToNow()}
-              className="group relative flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:bg-foreground/5 disabled:cursor-default"
+              className="group relative flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left enabled:hover:bg-foreground/5 disabled:cursor-default"
             >
               <Node
                 state={previewing ? "left" : "current"}
@@ -275,7 +274,7 @@ export function VersionPanel({
                           aria-label={`Preview ${restorePointLabel(point.createdAt, now)}`}
                           onClick={() => void preview(point)}
                           className={cn(
-                            "relative flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-100",
+                            "relative flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left disabled:opacity-100",
                             active
                               ? "bg-ink/6 dark:bg-primary/15"
                               : "enabled:hover:bg-foreground/5"

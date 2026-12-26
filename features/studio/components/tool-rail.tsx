@@ -26,9 +26,9 @@ import type {
   Tool,
   VectorTool,
 } from "@/engine"
+import { Popover } from "@/components/ui/popover"
 import { KeybindHint } from "@/features/commands/components/keybind-hint"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
-import { returnFocusForKeysOnly } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
@@ -41,7 +41,6 @@ import {
 } from "./brush-icon"
 import { IconButton } from "./icon-button"
 import { MenuNotch } from "./menu-notch"
-import { Popover as PopoverPrimitive } from "./popover"
 
 function RailAction({
   side = "right",
@@ -220,8 +219,8 @@ function ShapeToolSlot({
   return (
     // Every popover over the canvas is modal: the click that closes it reaches
     // nothing else, so dismissing a panel never leaves a mark on the canvas.
-    <PopoverPrimitive.Root modal open={open} onOpenChange={setOpen}>
-      <PopoverPrimitive.Anchor asChild>
+    <Popover.Root modal open={open} onOpenChange={setOpen}>
+      <Popover.Anchor asChild>
         <RailAction
           label={VECTOR_TOOL_RAIL[shown].label}
           command={`tool.${shown}`}
@@ -241,17 +240,14 @@ function ShapeToolSlot({
           {VECTOR_TOOL_RAIL[shown].icon}
           <MenuNotch />
         </RailAction>
-      </PopoverPrimitive.Anchor>
-      <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content
-          onCloseAutoFocus={returnFocusForKeysOnly}
+      </Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content
           side="right"
           align="start"
-          sideOffset={10}
-          collisionPadding={12}
           role="menu"
           aria-label="Shape tools"
-          className="z-50 flex flex-col gap-0.5 rounded-xl border bg-background p-1 shadow-xl outline-none"
+          className="flex flex-col gap-0.5 rounded-lg p-1"
         >
           {SHAPE_TOOLS.map((shape) => (
             <button
@@ -264,8 +260,8 @@ function ShapeToolSlot({
                 onPick(shape)
               }}
               className={cn(
-                "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent [&_svg]:size-4",
-                shape === tool && "bg-accent text-accent-foreground"
+                "flex min-h-8 items-center gap-2 rounded-sm px-2.5 py-1 text-left text-label hover:bg-ink/6 active:bg-ink/10 [&_svg]:size-4",
+                shape === tool && "bg-ink/6"
               )}
             >
               {VECTOR_TOOL_RAIL[shape].icon}
@@ -275,9 +271,9 @@ function ShapeToolSlot({
               <KeybindHint registry={commands} id={`tool.${shape}`} />
             </button>
           ))}
-        </PopoverPrimitive.Content>
-      </PopoverPrimitive.Portal>
-    </PopoverPrimitive.Root>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 

@@ -7,6 +7,7 @@ import {
   WaveSineIcon,
 } from "@phosphor-icons/react"
 
+import { Popover } from "@/components/ui/popover"
 import { PressureCurve } from "@/components/ui/pressure-curve"
 import {
   type Engine,
@@ -15,7 +16,6 @@ import {
   type ShapeStyle,
 } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
-import { returnFocusForKeysOnly } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import { brushCommand, isBrushEdited } from "../lib/brush-draft"
@@ -38,7 +38,6 @@ import {
 import { BrushLibrary } from "./brush-library"
 import { IconButton } from "./icon-button"
 import { MenuNotch } from "./menu-notch"
-import { Popover as PopoverPrimitive } from "./popover"
 import { QuickSetting } from "./quick-setting"
 import { SliderSetting } from "./slider-setting"
 import { TiltToggle } from "./tilt-toggle"
@@ -55,7 +54,7 @@ const RAIL_CARD_INSET = -7
  * other: the height they may grow to before they scroll, and their look.
  */
 const BRUSH_PANEL =
-  "scroll-rounded z-50 max-h-[min(36rem,var(--radix-popover-content-available-height))] overflow-y-auto rounded-xl border bg-background shadow-xl"
+  "scroll-rounded max-h-[min(36rem,var(--radix-popover-content-available-height))] overflow-y-auto"
 
 type QuickSettingsPanel =
   | "brushLibrary"
@@ -151,35 +150,31 @@ export function QuickSettings({
       {snapshot.tool === "pressure" ||
       ((snapshot.tool === "node" || snapshot.tool === "objectSelect") &&
         snapshot.vectorSelection.length > 0) ? (
-        <PopoverPrimitive.Root
+        <Popover.Root
           modal
           open={open.vectorBrushes}
           onOpenChange={(next) => setOpen("vectorBrushes", next)}
         >
-          <PopoverPrimitive.Trigger asChild>
+          <Popover.Trigger asChild>
             <IconButton
               variant="ghost"
-              size="sm"
+              size="icon"
               label={`Choose vector brush: ${snapshot.vectorBrush.name}`}
               side="right"
-              className="relative size-8 rounded-lg p-0"
             >
               <VectorBrushToolIcon
                 kind={snapshot.vectorBrushPressure ? "pressure" : "solid"}
               />
               <MenuNotch />
             </IconButton>
-          </PopoverPrimitive.Trigger>
-          <PopoverPrimitive.Portal>
-            <PopoverPrimitive.Content
-              onCloseAutoFocus={returnFocusForKeysOnly}
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
               side="right"
               align="start"
               alignOffset={RAIL_CARD_INSET}
-              sideOffset={10}
-              collisionPadding={12}
               aria-label="Choose a vector brush"
-              className={cn(BRUSH_PANEL, "w-72 p-3")}
+              className={cn(BRUSH_PANEL, "w-72")}
             >
               <VectorBrushLibrary
                 library={vectorBrushLibrary}
@@ -205,22 +200,21 @@ export function QuickSettings({
                 }
                 close={() => setOpen("vectorBrushes", false)}
               />
-            </PopoverPrimitive.Content>
-          </PopoverPrimitive.Portal>
-        </PopoverPrimitive.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       ) : snapshot.tool === "eraser" ? (
-        <PopoverPrimitive.Root
+        <Popover.Root
           modal
           open={open.erasers}
           onOpenChange={(next) => setOpen("erasers", next)}
         >
-          <PopoverPrimitive.Trigger asChild>
+          <Popover.Trigger asChild>
             <IconButton
               variant="ghost"
-              size="sm"
+              size="icon"
               label={`Choose eraser: ${snapshot.eraser.name}`}
               side="right"
-              className="size-8 rounded-lg p-0"
             >
               <span className="flex items-center gap-2">
                 <EraserToolIcon
@@ -232,16 +226,13 @@ export function QuickSettings({
                 />
               </span>
             </IconButton>
-          </PopoverPrimitive.Trigger>
-          <PopoverPrimitive.Portal>
-            <PopoverPrimitive.Content
-              onCloseAutoFocus={returnFocusForKeysOnly}
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
               side="right"
               align="end"
-              sideOffset={10}
-              collisionPadding={12}
               aria-label="Choose an eraser"
-              className="scroll-rounded z-50 max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto rounded-xl border bg-background p-3 shadow-xl"
+              className="scroll-rounded max-h-[var(--radix-popover-content-available-height)] w-72 overflow-y-auto"
             >
               <h2 className="mb-2 text-sm font-medium">Erasers</h2>
               {(["solid", "pressure"] as const).map((kind) => (
@@ -249,7 +240,7 @@ export function QuickSettings({
                   key={kind}
                   type="button"
                   aria-pressed={snapshot.eraser.id === `eraser:${kind}`}
-                  className="mb-1 flex w-full items-center gap-3 rounded-lg border border-transparent p-3 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent dark:aria-pressed:bg-primary/10"
+                  className="mb-1 flex w-full items-center gap-3 rounded-md border border-transparent p-3 text-left hover:bg-ink/6 active:bg-ink/10 aria-pressed:border-ink aria-pressed:bg-ink/6"
                   onClick={() => {
                     void engine.dispatch({
                       type: "setEraser",
@@ -271,42 +262,35 @@ export function QuickSettings({
                   </span>
                 </button>
               ))}
-            </PopoverPrimitive.Content>
-          </PopoverPrimitive.Portal>
-        </PopoverPrimitive.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       ) : (
-        <PopoverPrimitive.Root
+        <Popover.Root
           modal
           open={open.brushLibrary}
           onOpenChange={(next) => setOpen("brushLibrary", next)}
         >
-          <PopoverPrimitive.Trigger asChild>
+          <Popover.Trigger asChild>
             <IconButton
               variant="ghost"
-              size="sm"
+              size="icon"
               label={`Choose brush: ${snapshot.brush.name}`}
               side="right"
-              className="relative size-8 rounded-lg p-0"
             >
               {/* The corner mark says this opens a choice of brushes; without
                   it the button reads as the brush tool itself. */}
               <BrushIcon id={snapshot.brush.id} className="shrink-0" />
               <MenuNotch />
             </IconButton>
-          </PopoverPrimitive.Trigger>
-          <PopoverPrimitive.Portal>
-            <PopoverPrimitive.Content
-              onCloseAutoFocus={returnFocusForKeysOnly}
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content
               side="right"
               align="start"
               alignOffset={RAIL_CARD_INSET}
-              sideOffset={10}
-              collisionPadding={12}
               aria-label="Choose a brush"
-              className={cn(
-                BRUSH_PANEL,
-                "w-80 max-w-[calc(100vw-24px)] outline-none"
-              )}
+              className={cn(BRUSH_PANEL, "w-80 max-w-[calc(100vw-24px)] p-0")}
             >
               <BrushLibrary
                 library={library}
@@ -333,9 +317,9 @@ export function QuickSettings({
                   })
                 }
               />
-            </PopoverPrimitive.Content>
-          </PopoverPrimitive.Portal>
-        </PopoverPrimitive.Root>
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       )}
       {snapshot.tool === "brush" && snapshot.brush.rendering.wet && (
         <QuickSetting
@@ -522,32 +506,27 @@ export function QuickSettings({
           once for their hand and then leaves it. It is here rather than only in
           app settings because the thing it has to be judged against is the
           canvas. */}
-      <PopoverPrimitive.Root
+      <Popover.Root
         modal
         open={open.penSettings}
         onOpenChange={(next) => setOpen("penSettings", next)}
       >
-        <PopoverPrimitive.Trigger asChild>
+        <Popover.Trigger asChild>
           <IconButton
             variant="ghost"
-            size="sm"
+            size="icon"
             label="Pen settings"
             side="right"
-            className="size-8 rounded-lg p-0"
           >
             <ChartLineUpIcon />
           </IconButton>
-        </PopoverPrimitive.Trigger>
-        <PopoverPrimitive.Portal>
-          <PopoverPrimitive.Content
-            onCloseAutoFocus={returnFocusForKeysOnly}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
             side="right"
             align="start"
-            sideOffset={10}
-            collisionPadding={12}
             aria-label="Pen settings"
-            title="Pen settings"
-            className="z-50 flex flex-col gap-3 rounded-xl border bg-background p-3 shadow-xl outline-none"
+            className="flex flex-col gap-3"
           >
             {/* Driven by what the engine holds rather than by state of its own:
                 the curve the artist drags and the curve every sample is shaped
@@ -577,9 +556,9 @@ export function QuickSettings({
                 })
               }}
             />
-          </PopoverPrimitive.Content>
-        </PopoverPrimitive.Portal>
-      </PopoverPrimitive.Root>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   )
 }

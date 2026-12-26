@@ -81,7 +81,7 @@ export function PanelPlacement({
         {!open.layers && (
           <Button
             ref={layersToggle}
-            variant="secondary"
+            variant="outline"
             size="sm"
             aria-expanded={false}
             aria-label="Expand layers"

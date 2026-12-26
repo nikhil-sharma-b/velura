@@ -2,7 +2,6 @@
 
 import { useConvex } from "convex/react"
 import { useEffect, useRef } from "react"
-import { toast } from "sonner"
 
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
@@ -14,6 +13,7 @@ import { migrateAnonymousDocuments } from "@/features/studio/lib/anonymous-migra
 import { createLocalBrushes } from "@/features/studio/lib/local-brush-store"
 import { migrateLocalBrushes } from "@/features/studio/lib/brush-migration"
 import { resetAnonymousDocumentId } from "@/features/studio/lib/anonymous-document"
+import { toast } from "@/lib/toast"
 
 /** Runs once after authentication; local manifests themselves are retry state. */
 export function AnonymousMigration() {
