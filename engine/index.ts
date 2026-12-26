@@ -1714,6 +1714,11 @@ export function createEngine(
     /** Fixed pixel extent of a newly-created document. Stored work overrides it. */
     documentSize?: { width: number; height: number }
     /**
+     * Starts a newly-created document with the test scene on its first layer
+     * (doc/scene.ts), for a harness that judges pixels. Empty by default.
+     */
+    testScene?: boolean
+    /**
      * What `setSurround` would set, known before the first frame so that
      * frame is already in the host's theme. Light paper by default.
      */
@@ -2386,7 +2391,7 @@ export function createEngine(
 
   function setDocumentSize(size: { width: number; height: number }) {
     validateDocumentSize(size)
-    doc = createDocument(size)
+    doc = options.testScene ? createDocument(size) : createBlankDocument(size)
     contentBounds.clear()
     renderer?.resize(size.width, size.height)
     // Nothing wet outlives the surfaces it was on.
@@ -8889,7 +8894,7 @@ export function createEngine(
       for (const id of structureSurfaceIds(captureStructure(previous)))
         releaseSurface(id)
       history.clear()
-      doc = createDocument({
+      doc = createBlankDocument({
         width: imported.manifest.width,
         height: imported.manifest.height,
       })

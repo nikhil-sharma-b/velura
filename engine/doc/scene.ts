@@ -34,9 +34,9 @@ export const SHAPES = [
 ] as const
 
 /**
- * The hardcoded content of a new document, painted into a layer's own surface.
- * Nothing here is drawable yet; it exists so the storage and colour
- * foundations render something an eye and a golden image can check.
+ * The hardcoded content of a test document, painted into a layer's own surface,
+ * so the storage and colour foundations render something an eye and a golden
+ * image can check. An artist's document starts empty.
  */
 export function seedScene(surface: TiledLayer): void {
   for (const shape of SHAPES) surface.fillRect(shape.rect, shape.color)

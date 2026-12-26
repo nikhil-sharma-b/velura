@@ -217,7 +217,7 @@ window.smearProbe = smearProbe
 window.encodePreview = encodePreview
 
 const canvas = document.querySelector("canvas")!
-window.engine = createEngine(canvas)
+window.engine = createEngine(canvas, { testScene: true })
 
 window.remountEngine = (options) => {
   window.engine.dispose()
@@ -226,6 +226,7 @@ window.remountEngine = (options) => {
   window.imageDecodes = 0
   const codec = createCanvasImageCodec()
   window.engine = createEngine(canvas, {
+    testScene: true,
     ...options,
     imageCodec: {
       ...codec,

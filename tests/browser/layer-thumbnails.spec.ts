@@ -1,4 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -14,6 +16,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   return page.getByRole("region", { name: "Layers" })
 }
 
@@ -47,8 +50,12 @@ test("a row shows its layer's own work, and says when it has none", async ({
 }) => {
   const layers = await openStudio(page)
   const first = layers.getByTestId("thumbnail-Layer 1")
+  await expect(first).toHaveAttribute("data-state", "empty")
+  await (
+    await stroke(page, 200, 600)
+  )()
   await expect(first).toHaveAttribute("data-state", "shown")
-  // The seeded scene is on Layer 1: more than the checker behind it.
+  // The stroke is on Layer 1: more than the checker behind it.
   await expect.poll(() => colours(first)).toBeGreaterThan(2)
 
   await layers.getByRole("button", { name: "Add layer" }).click()
