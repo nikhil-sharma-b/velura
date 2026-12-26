@@ -2,7 +2,7 @@
 
 **What to build:** The studio opens as an empty sheet. Tools fade in when the pen rests near an edge and go when a stroke starts, and each edge can be pinned open. The floating rail and top bar are gone.
 
-**Blocked by:** 16 (studio chrome split), 18 (shared controls), app redesign 02 (design)
+**Blocked by:** 16 (studio chrome split), 18 (shared controls), 40 (version history tests), app redesign 02 (design)
 
 **Status:** ready-for-agent
 
