@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 
 import type { Brush } from "../../engine/brush/brush"
 import { FLUID_BRUSHES } from "../../engine/brush/presets"

@@ -13,6 +13,22 @@ export function findSummary(
   }
 }
 
+/**
+ * Every layer that is not a group, topmost first, and whether it is hidden:
+ * by its own eye or by a group around it.
+ */
+export function leavesTopFirst(
+  nodes: readonly LayerSummary[],
+  groupHidden = false
+): { layer: Exclude<LayerSummary, { kind: "group" }>; hidden: boolean }[] {
+  return [...nodes].reverse().flatMap((node) => {
+    const hidden = groupHidden || !node.visible
+    return node.kind === "group"
+      ? leavesTopFirst(node.children, hidden)
+      : [{ layer: node, hidden }]
+  })
+}
+
 export function leafCount(nodes: readonly LayerSummary[]): number {
   return nodes.reduce(
     (count, node) =>

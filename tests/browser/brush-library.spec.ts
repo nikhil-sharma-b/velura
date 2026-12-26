@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 
 /** The docked brush editor, which names the brush in the hand. */
 function editor(page: Page) {

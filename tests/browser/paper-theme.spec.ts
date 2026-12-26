@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -39,8 +41,7 @@ test("the canvas surround is the theme's, in the page and the engine", async ({
 }) => {
   await page.emulateMedia({ colorScheme: "light" })
   await openStudio(page)
-  for (let i = 0; i < 4; i++)
-    await page.getByRole("button", { name: "Zoom out" }).click()
+  for (let i = 0; i < 4; i++) await page.keyboard.press("-")
   await expect.poll(() => surround(page)).toEqual(PAPER)
   expect(await pageSurround(page)).toBe(`rgb(${PAPER.join(", ")})`)
 
@@ -57,8 +58,7 @@ test("a studio opened in dark starts with the dark surround", async ({
 }) => {
   await page.emulateMedia({ colorScheme: "dark" })
   await openStudio(page)
-  for (let i = 0; i < 4; i++)
-    await page.getByRole("button", { name: "Zoom out" }).click()
+  for (let i = 0; i < 4; i++) await page.keyboard.press("-")
   await expect.poll(() => surround(page)).toEqual(DARK_MATTING)
 })
 
@@ -70,18 +70,11 @@ test("the app is set in Inter, and sizes and zoom in tabular figures", async ({
     .locator("body")
     .evaluate((body) => getComputedStyle(body).fontFamily)
   expect(family).toMatch(/^"?Inter/)
-  for (const label of ["Zoom level", "Size"]) {
-    const field = page
-      .getByLabel(label)
-      .or(page.getByRole("button", { name: new RegExp(`^${label}: `) }))
-      .first()
-    const numbers = await field.evaluate((element) =>
-      [element, ...element.querySelectorAll("*")].map(
-        (part) => getComputedStyle(part).fontVariantNumeric
-      )
-    )
-    expect(numbers).toContain("tabular-nums")
-  }
+  await page.getByRole("button", { name: /^Size:/ }).click()
+  for (const name of ["Zoom level", "Size"])
+    await expect(
+      page.getByRole("textbox", { name, exact: true, includeHidden: true })
+    ).toHaveCSS("font-variant-numeric", "tabular-nums")
 })
 
 test("with reduced motion a menu fades in and does not travel", async ({

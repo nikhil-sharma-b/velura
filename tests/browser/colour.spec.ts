@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 
 const WIDTH = 200
 const HEIGHT = 120
@@ -96,25 +98,28 @@ test.describe("the colour picker", () => {
   const currentColour = (page: Page) =>
     page.getByTestId("current-colour").getAttribute("data-colour")
 
-  test("does not cover the area being painted", async ({ page }) => {
+  test("opens above the swatches, and moves neither them nor its own wheel", async ({
+    page,
+  }) => {
+    const colour = page.getByRole("button", { name: "Colour", exact: true })
+    await page.goto("/")
+    const before = (await colour.boundingBox())!
     await openPicker(page)
-    const canvas = (await page
-      .getByRole("img", { name: "Drawing canvas" })
-      .boundingBox())!
+    expect(await colour.boundingBox()).toEqual(before)
     const panel = (await page.getByTestId("colour-panel").boundingBox())!
-    // The canvas is full-bleed, so the panel is necessarily over some of it.
-    // What matters is that the middle of the canvas — where the work is — is
-    // clear of it.
-    const centre = {
-      x: canvas.x + canvas.width / 2,
-      y: canvas.y + canvas.height / 2,
+    expect(panel.y + panel.height).toBeLessThan(before.y)
+
+    // The recent colours grow under the wheel, not up into it.
+    const wheel = page.getByTestId("colour-panel").locator("canvas")
+    const at = await wheel.boundingBox()
+    for (const hex of ["#c08a4d", "#3a7d44", "#335c98"]) {
+      await page.getByLabel("Hex colour").fill(hex)
+      await page.getByLabel("Hex colour").press("Enter")
     }
-    expect(
-      centre.x >= panel.x &&
-        centre.x <= panel.x + panel.width &&
-        centre.y >= panel.y &&
-        centre.y <= panel.y + panel.height
-    ).toBe(false)
+    await expect(
+      page.getByTestId("recent-colours").getByRole("button")
+    ).toHaveCount(3)
+    expect(await wheel.boundingBox()).toEqual(at)
   })
 
   test("hex typed in is hex shown back", async ({ page }) => {

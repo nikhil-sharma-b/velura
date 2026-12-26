@@ -117,8 +117,8 @@ function Trigger({
 }
 
 /**
- * An anchor that is also pressed to toggle the popover, as a rail button is
- * when its own handler decides what the press does. The guard is a capture
+ * An anchor that is also pressed to toggle the popover, as a button on an edge
+ * is when its own handler decides what the press does. The guard is a capture
  * handler that stops the swallowed click before the button's own handler sees
  * it.
  */

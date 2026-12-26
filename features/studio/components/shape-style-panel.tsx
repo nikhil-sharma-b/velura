@@ -127,12 +127,12 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
         disabled={selected && !style.fill && !style.stroke}
         onChange={(opacity) => setStyle({ opacity })}
       />
-      {/* The width is the size setting on the rail, as a brush's size is:
+      {/* The width is the dot on the bottom edge, as a brush's size is:
           the adjustment made between one stroke and the next, a click away
           rather than in here. */}
       <p className="text-xs text-muted-foreground">
         Outline width is set with{" "}
-        <strong className="text-foreground">Width</strong> in the rail.
+        <strong className="text-foreground">Width</strong> on the bottom edge.
       </p>
       <Choice
         label="Line ends"

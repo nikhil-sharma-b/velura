@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test } from "./studio-test"
 
 /**
  * An anonymous studio has no library to start another piece from, so its

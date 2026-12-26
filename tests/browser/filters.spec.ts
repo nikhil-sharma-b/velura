@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 import type { Filter } from "../../engine"
@@ -275,6 +277,7 @@ test("the studio opens a filter from the palette, previews it and applies it", a
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await expect(layers.getByText("Layer 2")).toBeVisible()

@@ -1,4 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 
 /**
  * The controls every surface is built from (app redesign code 18), met where
@@ -13,6 +15,7 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
 }
 
 const button = (page: Page, name: string | RegExp) =>
@@ -28,13 +31,13 @@ test("the focus ring is for the keyboard, 2px of vermilion with a 2px gap", asyn
   page,
 }) => {
   await openStudio(page)
-  const tool = button(page, "Lasso selection tool")
+  const tool = button(page, "Eraser tool")
   await tool.click()
   await expect(tool).toBeFocused()
   expect(await style(tool, "outline-style")).toBe("none")
 
   await page.keyboard.press("Tab")
-  const next = button(page, "Magic wand tool")
+  const next = button(page, "Smudge tool")
   await expect(next).toBeFocused()
   expect(await style(next, "outline")).toBe(`${VERMILION} solid 2px`)
   expect(await style(next, "outline-offset")).toBe("2px")
@@ -67,28 +70,28 @@ test("a tooltip waits, then goes from one control to the next at once", async ({
   await openStudio(page)
   const shown = page.locator("[data-slot=tooltip-content]")
 
-  await button(page, "Zoom out").hover()
+  await button(page, "Eraser tool").hover()
   await page.waitForTimeout(200)
   await expect(shown).toHaveCount(0)
   await expect(shown).toHaveAttribute("data-state", "delayed-open")
 
   // As a hand moves, a little at a time: the first tooltip holds on until the
   // pointer is clearly not on its way to it.
-  const next = (await button(page, "Zoom in").boundingBox())!
+  const next = (await button(page, "Smudge tool").boundingBox())!
   await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2, {
     steps: 10,
   })
   await expect(shown).toHaveCount(1)
   await expect(shown).toHaveAttribute("data-state", "instant-open")
-  await expect(shown).toContainText("Zoom in")
+  await expect(shown).toContainText("Smudge tool")
 })
 
 test("a tooltip is shown to the keyboard too, one at a time", async ({
   page,
 }) => {
   await openStudio(page)
-  await button(page, "Zoom out").focus()
-  for (const name of ["Zoom in", "Rotate left", "Rotate right"]) {
+  await button(page, "Brush tool").focus()
+  for (const name of ["Eraser tool", "Smudge tool", "Select"]) {
     await page.keyboard.press("Tab")
     const shown = page.locator("[data-slot=tooltip-content]")
     await expect(shown).toHaveCount(1)
@@ -228,7 +231,7 @@ test("a toast sits 28px above the bottom edge and goes; with a button it stays l
   await expect(toast).toHaveCount(0)
 
   await page.getByRole("button", { name: "Unlock Layer 1" }).click()
-  await button(page, "Rectangle tool").click()
+  await page.keyboard.press("u")
   await page.mouse.click(640, 400)
   await expect(toast.getByRole("button")).toHaveText("Add vector layer")
   await page.mouse.move(640, 200)

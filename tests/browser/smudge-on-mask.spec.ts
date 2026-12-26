@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test, showLayers } from "./studio-test"
 import type { SceneCommand, VectorObject } from "../../engine"
 
 /**
@@ -385,6 +387,7 @@ test("painting a vector layer's mask, smudge is offered and the layer does not s
     "data-engine-status",
     "ready"
   )
+  await showLayers(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.getByText("Layer properties").click()

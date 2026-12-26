@@ -302,10 +302,9 @@ function PaletteSection({
 }
 
 /**
- * The colour picker (23). It is a panel in the docked stack rather than a
- * popover over the canvas: choosing a colour is something an artist does
- * while looking at the painting, and a picker that covers the area being
- * painted makes that impossible.
+ * The colour picker (23). It opens in place above the swatches on the bottom
+ * edge and stays there until it is closed: choosing a colour is something an
+ * artist does while looking at the painting, not in a dialog over it.
  */
 export function ColorPanel({
   engine,
@@ -480,9 +479,9 @@ export function ColorPanel({
             ))}
           </div>
         )}
-        {/* The eyedropper has no button to be found on, being a held modifier
-            rather than a tool. This is where an artist looks when they want a
-            colour, so it is where the way to take one off the canvas belongs. */}
+        {/* The eyedropper's button is on another edge, and its key is only held.
+            This is where an artist looks when they want a colour, so it is
+            where the way to take one off the canvas belongs. */}
         <p className="text-xs text-muted-foreground">
           Hold <Kbd>{altLabel}</Kbd> and click the canvas to pick a colour from
           it.

@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -208,46 +210,33 @@ test("a version that cannot be opened says so and leaves the canvas alone", asyn
   await expectStrokes(page, ["earlier", "later"])
 })
 
-test("history and colour give way to each other, a preview going back first", async ({
+test("colour opens beside the history and leaves the preview be", async ({
   page,
 }) => {
   await openHistory(page)
   await previewEarlier(page)
-  // The history goes only once the preview is back, so colour opening beside
-  // it would be colour opening first. Watched from inside the page, as the
-  // two change hands faster than a test can look.
-  const watch = await historyPanel(page).evaluateHandle((history, field) => {
-    const seen = { together: false }
-    new MutationObserver(() => {
-      if (history.isConnected && document.querySelector(field))
-        seen.together = true
-    }).observe(document.body, { childList: true, subtree: true })
-    return seen
-  }, `[aria-label="${COLOUR_FIELD}"]`)
   await colourButton(page).click()
   await expect(colourPanel(page)).toBeVisible()
-  await expect(historyPanel(page)).toHaveCount(0)
-  expect(await watch.evaluate((seen) => seen.together)).toBe(false)
-  await expectStrokes(page, ["earlier", "later"])
+  await expect(historyPanel(page)).toBeVisible()
+  await expectStrokes(page, ["earlier"])
 
   await historyButton(page).click()
-  await expect(historyPanel(page)).toBeVisible()
-  await expect(colourPanel(page)).toHaveCount(0)
+  await expect(historyPanel(page)).toHaveCount(0)
+  await expect(colourPanel(page)).toBeVisible()
+  await expectStrokes(page, ["earlier", "later"])
 })
 
 test("the history stays while a version is still opening", async ({ page }) => {
   await openHistory(page)
   await page.evaluate(() => window.fakeCloud.setHoldingVersions(true))
   await earlierVersion(page).click()
-  // Forced, as either button may be disabled for as long as this lasts.
+  // Forced, as the button may be disabled for as long as this lasts.
   await historyButton(page).click({ force: true })
-  await colourButton(page).click({ force: true })
   await expect(backToNow(page)).toHaveCount(0)
 
-  // Had either closed it, the version would land with no way back from it.
+  // Had that closed it, the version would land with no way back from it.
   await page.evaluate(() => window.fakeCloud.setHoldingVersions(false))
   await expect(backToNow(page)).toBeVisible()
-  await expect(colourPanel(page)).toHaveCount(0)
   await expectStrokes(page, ["earlier"])
 })
 

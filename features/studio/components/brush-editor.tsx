@@ -82,7 +82,7 @@ import { IconButton } from "./icon-button"
  * this a view of a `Brush` and nothing more, and what will let the brush
  * library (D25) reuse it over a brush that is not the one in the hand.
  *
- * It docks in the studio's panel column rather than opening as a dialog: a
+ * It docks beside the studio's right edge rather than opening as a dialog: a
  * brush is judged by the mark it makes on the piece, so the canvas stays
  * uncovered and paintable while the editor is open, and every edit reaches
  * the next stroke without a confirm step.

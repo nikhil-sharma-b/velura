@@ -1,6 +1,10 @@
 "use client"
 
-import { DownloadSimpleIcon, UploadSimpleIcon } from "@phosphor-icons/react"
+import {
+  DownloadSimpleIcon,
+  ExportIcon,
+  UploadSimpleIcon,
+} from "@phosphor-icons/react"
 import { useRef, useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -113,8 +117,8 @@ export function ExportDialog({ engine }: { engine: Engine }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label="Export or import" side="bottom">
-          <DownloadSimpleIcon />
+        <IconButton label="Export or import" side="bottom" size="icon-lg">
+          <ExportIcon />
         </IconButton>
       </DialogTrigger>
       <DialogContent>

@@ -66,12 +66,11 @@ export function PaperPicker({
       <Popover.Trigger asChild>
         <IconButton
           variant="ghost"
-          size="icon"
+          size="icon-lg"
           label="Paper"
           side="bottom"
           disabled={disabled}
           aria-haspopup="menu"
-          className="rounded-lg"
         >
           <NoteBlankIcon />
         </IconButton>

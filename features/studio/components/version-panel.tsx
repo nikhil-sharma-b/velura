@@ -40,7 +40,6 @@ export function VersionPanel({
   onClose,
   onPreviewStateChange,
   locked = false,
-  className,
 }: {
   engine: Engine
   /**
@@ -60,8 +59,6 @@ export function VersionPanel({
    * — so nothing here may start another step until it has landed.
    */
   locked?: boolean
-  /** Where the host places it; the panel draws its own pointer at top left. */
-  className?: string
 }) {
   const [points, setPoints] = useState<readonly RestorePoint[] | null>(null)
   const [previewing, setPreviewingState] = useState<RestorePoint | null>(null)
@@ -186,10 +183,7 @@ export function VersionPanel({
         event.stopPropagation()
         onClose()
       }}
-      className={cn(
-        "z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl border border-studio-edge bg-studio-surface shadow-xl",
-        className
-      )}
+      className="z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl border border-studio-edge bg-studio-surface shadow-xl"
     >
       {/* Points up at the toolbar button, so the panel reads as opened by it
           rather than as something that appeared elsewhere. */}

@@ -1,4 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
+
+import { expect, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 import type { Brush } from "../../engine/brush/brush"

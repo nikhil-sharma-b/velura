@@ -36,6 +36,7 @@
   --color-field: var(--field);
   --shadow-dialog: var(--dialog-shadow);
   --shadow-choice: var(--choice-shadow);
+  --shadow-swatch: var(--swatch-shadow);
 
   /* Headings are Inter too. Kept as its own token so they stay a named role in
      markup, not so they load a second family. */
@@ -159,6 +160,9 @@
     0 8px 24px rgb(30 28 25 / 0.12), 0 1px 2px rgb(30 28 25 / 0.06);
   /* Under the picked tab or segment. */
   --choice-shadow: 0 1px 2px rgb(30 28 25 / 0.08);
+  /* Round the colour in the hand, on the bottom edge. */
+  --swatch-shadow:
+    0 2px 6px rgb(30 28 25 / 0.15), 0 0 0 1px rgb(30 28 25 / 0.08);
   /* What a field is filled with: the other paper from the one it lies on.
      `raised` swaps it. */
   --field: var(--paper-raised);
@@ -243,6 +247,7 @@
   --picker-keyline: #a8a094;
   --dialog-shadow: 0 8px 24px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.15);
   --choice-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  --swatch-shadow: 0 2px 6px rgb(0 0 0 / 0.375), 0 0 0 1px rgb(0 0 0 / 0.2);
 
   --background: #242526;
   --foreground: #f5f5f4;
@@ -402,7 +407,10 @@ body:has([data-slot="tooltip-content"][data-state="instant-open"])
 body:has([data-slot="popover-content"][data-state="closed"]) {
   pointer-events: auto !important;
 }
-[data-slot="popover-content"][data-state="closed"] {
+[data-slot="popover-content"][data-state="closed"],
+[data-radix-popper-content-wrapper]:has(
+  > [data-slot="popover-content"][data-state="closed"]
+) {
   pointer-events: none !important;
 }
 
@@ -413,6 +421,38 @@ body:has([data-slot="popover-content"][data-state="closed"]) {
   background-color: var(--paper-raised);
   color: var(--ink);
   box-shadow: var(--dialog-shadow);
+}
+
+/* An edge of the studio, or the veil under it: `data-shown` while it shows,
+   `data-cut` where it went for a stroke, so at once. The slide is only for
+   coming in; going, it waits for the fade to end. */
+@utility edge-fade {
+  opacity: 0;
+  translate: var(--edge-slide, 0);
+  transition:
+    opacity var(--transition-duration-edge-out) var(--ease-appear),
+    translate 0s var(--transition-duration-edge-out);
+  &[data-shown] {
+    opacity: 1;
+    translate: 0;
+    transition:
+      opacity var(--transition-duration-edge-in) var(--ease-appear),
+      translate var(--transition-duration-edge-in) var(--ease-appear);
+  }
+  &[data-cut]:not([data-shown]) {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    translate: 0;
+  }
+}
+
+/* Only the controls take the pointer, and only while they show. */
+@utility edge-controls {
+  pointer-events: none;
+  &[data-shown] :is(button, a, input, [data-takes-pointer]) {
+    pointer-events: auto;
+  }
 }
 
 @layer utilities {

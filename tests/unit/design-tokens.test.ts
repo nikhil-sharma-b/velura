@@ -164,8 +164,8 @@ describe("contrast in light", () => {
   })
 
   test("a tool dimmed for the layer in hand is still at least 3:1", () => {
-    const rail = sources.find(({ path }) => path.endsWith("/tool-rail.tsx"))!
-    const [, dimmed] = /DIMMED_TOOL =\s*"opacity-(\d+) /.exec(rail.text)!
+    const edge = sources.find(({ path }) => path.endsWith("/left-edge.tsx"))!
+    const [, dimmed] = /DIMMED_TOOL =\s*"opacity-(\d+) /.exec(edge.text)!
     const ink = rgb(resolve("ink").hex)
     for (const surface of SURFACES) {
       const under = rgb(resolve(surface).hex)
@@ -244,7 +244,13 @@ describe("type, radii and motion", () => {
       "transition-duration-toast": "200ms",
       "toast-stay": "4s",
     })
-    // The two that a script times keep a copy in milliseconds.
+    // The three that a script times keep a copy in milliseconds.
+    const edges = readFileSync(
+      "features/studio/lib/use-studio-edges.ts",
+      "utf8"
+    )
+    const [, dwell] = /DWELL_MS = (\d+)/.exec(edges)!
+    expect(shared.get("transition-delay-edge")).toBe(`${dwell}ms`)
     expect(shared.get("toast-stay")).toBe(`${TOAST_STAY_MS / 1000}s`)
     const tooltip = readFileSync("components/ui/tooltip.tsx", "utf8")
     const [, delay] = /DELAY_MS = (\d+)/.exec(tooltip)!
