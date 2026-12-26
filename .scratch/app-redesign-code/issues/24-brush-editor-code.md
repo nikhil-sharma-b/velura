@@ -2,10 +2,11 @@
 
 **What to build:** The brush editor becomes a sheet on the right with the stroke preview always in view, so the artist can tune a brush while seeing the painting.
 
-**Blocked by:** 19 (studio edges), app redesign 04 (design), app redesign 38 (design: how the editor opens)
+**Blocked by:** 19 (studio edges), 20 (bottom edge), app redesign 04 and 38 (design)
 
 **Status:** ready-for-agent
 
+- [ ] Opens from "Edit brush…" in the brush card, which closes (2e); there is no edge button for it
 - [ ] Sheet 360 wide, inset 28, over the painting; the canvas does not move and the bottom edge stays live (4a)
 - [ ] The preview sits above six tabs in two rows of three: Shape, Scatter, Colour, Grain, Rendering, Dynamics; it redraws on every change
 - [ ] A vermilion dot marks a setting that differs from the saved brush; Edited and Built-in show beside the name

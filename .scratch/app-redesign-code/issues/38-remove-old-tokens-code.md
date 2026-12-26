@@ -2,7 +2,7 @@
 
 **What to build:** The last step: nothing from the old look is left in the code. No visible change.
 
-**Blocked by:** 01–37 (every other code ticket)
+**Blocked by:** 01–37 and 39 (every other code ticket)
 
 **Status:** ready-for-agent
 

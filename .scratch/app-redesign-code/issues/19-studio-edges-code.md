@@ -2,7 +2,7 @@
 
 **What to build:** The studio opens as an empty sheet. Tools fade in when the pen rests near an edge and go when a stroke starts, and each edge can be pinned open. The floating rail and top bar are gone.
 
-**Blocked by:** app redesign 38 (design: homes for the leftover controls), 16 (studio chrome split), 18 (shared controls), app redesign 02 (design)
+**Blocked by:** 16 (studio chrome split), 18 (shared controls), app redesign 02 (design)
 
 **Status:** ready-for-agent
 
@@ -14,6 +14,7 @@
 - [ ] Each revealed edge shows its pin (off: ink outline; on: filled vermilion; tooltips "Pin tools" / "Unpin tools"); pins are remembered on this device
 - [ ] The active tool has the 36 px ink 8% disc behind its icon
 - [ ] Opening, closing or pinning an edge never moves or resizes the canvas
-- [ ] Leftover controls sit where app redesign 38 puts them. The options that 20, 22, 25, 26, 28 and 30 will replace stay reachable until those land, so no tool loses a setting on the way
+- [ ] Leftover controls go where app redesign 38 puts them, each in its own ticket: 20 (brush load, sample, taper, eraser mode, Edit brush…), 22 (eraser tip), 32 (pen), 39 (name, paper, board, drying, import, new artwork). Those, and the options that 25, 26, 28 and 30 will replace, stay reachable until their ticket lands, so no tool loses a setting on the way
+- [ ] Move selection outline (⇧V), zoom in and out, rotate, flip and reset view have no button; their keys and the palette still run them
 - [ ] Touch and keyboard reach every edge without hovering
 - [ ] Browser tests cover dwell, hide on stroke, draw-through, pin and backtick; tests that drove the rail and top bar use the edges
