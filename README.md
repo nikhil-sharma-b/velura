@@ -102,8 +102,10 @@ Playwright uses headless Chromium with SwiftShader (software WebGPU); a missing
 adapter fails the GPU tests rather than silently skipping them. These flags are
 only for the test browser. The Next server uses `http://localhost:3000` (reusing
 an existing local development server). A separate Vite server on port 3101 serves
-`tests/harness/`, where tests drive the same facade without React. The harness is
-outside the Next route tree and is not part of the production app.
+`tests/harness/`, where tests drive the same facade without React. Its
+`studio.html` mounts the studio itself, syncing to a cloud kept in memory, for what
+an artist sees only when signed in. The harness is outside the Next route tree and
+is not part of the production app.
 
 `readPixels()` returns actual rendered RGBA8 bytes with GPU row padding removed
 and BGRA normalized to RGBA. It is an explicit asynchronous readback, never part

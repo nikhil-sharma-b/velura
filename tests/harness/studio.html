@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Studio test harness</title>
+    <!-- next/link reads `process.env` as it loads, and only Next supplies it. -->
+    <script>
+      window.process = { env: {} }
+    </script>
+  </head>
+  <body>
+    <div id="studio"></div>
+    <script type="module" src="./studio.tsx"></script>
+  </body>
+</html>
