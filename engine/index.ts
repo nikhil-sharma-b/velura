@@ -417,6 +417,7 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "applyFilter",
   "cancelFilter",
   "resize",
+  "setSurround",
   "panView",
   "zoomView",
   "rotateView",
@@ -460,6 +461,7 @@ const WET_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "setBoard",
   "setRulersVisible",
   "setRasterMagnification",
+  "setSurround",
   "setStraightEdge",
   "setLayer",
   "setMaskEnabled",
@@ -1080,6 +1082,11 @@ export type EngineCommand =
    * pixels past 200%, or filtered at every zoom. Never what export reads.
    */
   | { type: "setRasterMagnification"; mode: RasterMagnification }
+  /**
+   * The colour around the document on screen, as sRGB hex: the host's theme,
+   * so never in the document, its history or an export.
+   */
+  | { type: "setSurround"; color: string }
   /**
    * Stroke assist (17): a straight-edge in document pixels, angle in radians,
    * that every stroke, brush or eraser, is held to; null takes it away.
@@ -1704,6 +1711,11 @@ export function createEngine(
   options: {
     /** Fixed pixel extent of a newly-created document. Stored work overrides it. */
     documentSize?: { width: number; height: number }
+    /**
+     * What `setSurround` would set, known before the first frame so that
+     * frame is already in the host's theme. Light paper by default.
+     */
+    surround?: string
     history?: HistoryBudget
     persistence?: PersistenceOptions
     cloud?: CloudOptions
@@ -1753,6 +1765,10 @@ export function createEngine(
   let initialization: Promise<void> | undefined
   let viewport = { width: 1, height: 1, devicePixelRatio: 1 }
   let renderer: Renderer | undefined
+  // Held here as well as in the renderer, which a lost device takes with it.
+  let surround: readonly [number, number, number] = options.surround
+    ? hexToWorking(options.surround)
+    : WORKSPACE_BACKGROUND
   // The view (D28). Held here rather than in the host so that the pen, the
   // present pass and the snapshot cannot disagree about where the canvas is.
   let view: CanvasView = DEFAULT_VIEW
@@ -6473,7 +6489,7 @@ export function createEngine(
         format,
         outputColorSpace: colorSpace,
         background: BACKGROUND,
-        workspaceBackground: WORKSPACE_BACKGROUND,
+        workspaceBackground: surround,
         ink: BRUSH_COLOR,
         feather: BRUSH_FEATHER,
         experimentalFluidReach: options.experimentalFluidReach,
@@ -8465,6 +8481,11 @@ export function createEngine(
           if (snapshot.status === "ready") render()
           break
         }
+        case "setSurround":
+          surround = hexToWorking(command.color)
+          renderer?.setWorkspaceBackground(surround)
+          if (snapshot.status === "ready") render()
+          break
         case "setStraightEdge": {
           const edge = command.edge
           if (

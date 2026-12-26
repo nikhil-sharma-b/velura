@@ -307,9 +307,12 @@ function ToolGroup({
   )
 }
 
-/** A tool that cannot act on the layer in hand, brought up when pointed at. */
+/**
+ * A tool that cannot act on the layer in hand, brought up when pointed at. It
+ * can still be picked, so its icon keeps the 3:1 an icon needs.
+ */
 const DIMMED_TOOL =
-  "opacity-40 motion-safe:transition-opacity focus-within:opacity-100 hover:opacity-100"
+  "opacity-55 motion-safe:transition-opacity focus-within:opacity-100 hover:opacity-100"
 
 /** The rule between two kinds of tool. */
 const RailDivider = () => (

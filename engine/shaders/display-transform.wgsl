@@ -73,8 +73,7 @@ fn documentUv(position: vec2<f32>) -> vec3<f32> {
 fn fragmentMain(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
   let sampled = documentUv(position.xy);
   let uv = sampled.xy;
-  // Off the canvas there is nothing to composite: the dark workspace shows
-  // through, leaving the document's white backdrop visually distinct.
+  // Off the canvas there is nothing to composite: the surround shows through.
   if (sampled.z < 0.5) {
     return vec4<f32>(encodeTransfer(present.toOutput * present.workspaceBackground.rgb), 1.0);
   }

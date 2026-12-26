@@ -711,7 +711,7 @@ export function BrushEditor({
           {legacyScatter.length > 0 && (
             <div
               role="status"
-              className="space-y-2 border border-amber-500/50 p-2 text-xs"
+              className="space-y-2 border border-border p-2 text-xs dark:border-amber-500/50"
             >
               <p>
                 {legacyScatter.length === 1

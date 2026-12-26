@@ -393,7 +393,7 @@ test("painting a vector layer's mask, smudge is offered and the layer does not s
   const smudge = page.getByRole("button", { name: "Smudge tool" })
   await smudge.click()
   await expect(smudge).toHaveAttribute("aria-pressed", "true")
-  await expect(smudge).not.toHaveClass(/(^|\s)opacity-40/)
+  await expect(smudge).not.toHaveClass(/(^|\s)opacity-55/)
 
   const box = (await canvas.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)

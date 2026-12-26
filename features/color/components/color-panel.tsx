@@ -166,7 +166,7 @@ function Swatch({
           onDrop()
         }}
         onClick={onClick}
-        className="size-7 rounded-md border border-border/70 shadow-sm transition hover:scale-105"
+        className="size-7 rounded-md border border-border/70 shadow-sm transition hover:scale-105 motion-reduce:transition-none"
         style={{ backgroundColor: hex }}
       />
       {onRemove && (
@@ -441,7 +441,7 @@ export function ColorPanel({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur()
           }}
-          className="h-9 font-mono text-sm"
+          className="h-9 text-sm tabular-nums"
         />
       </div>
 

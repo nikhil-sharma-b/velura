@@ -59,6 +59,10 @@ const SNAP_STEP = Math.PI / 12
 const SNAP_REACH = 6
 /** Behind every path control, whatever colour the artwork under it. */
 const NODE_HALO = "#fff"
+/** The transform box and its handles, which cross from the art to the surround. */
+const BOX_STROKE = "stroke-ink dark:stroke-brand-gold"
+/** The line a drag has snapped to. */
+const SNAP_STROKE = "stroke-vermilion dark:stroke-brand-coral"
 
 /**
  * Snapping is suspended while Ctrl or Cmd is held (15): Shift already means
@@ -478,7 +482,7 @@ function TransformBox({
             y1={toCss({ x: guides.x, y: 0 }).y}
             x2={toCss({ x: guides.x, y: snapshot.height }).x}
             y2={toCss({ x: guides.x, y: snapshot.height }).y}
-            className="stroke-brand-coral"
+            className={SNAP_STROKE}
             strokeWidth={1}
           />
         )}
@@ -489,13 +493,13 @@ function TransformBox({
             y1={toCss({ x: 0, y: guides.y }).y}
             x2={toCss({ x: snapshot.width, y: guides.y }).x}
             y2={toCss({ x: snapshot.width, y: guides.y }).y}
-            className="stroke-brand-coral"
+            className={SNAP_STROKE}
             strokeWidth={1}
           />
         )}
         <polygon
           points={outline}
-          className="fill-brand-gold/5 stroke-brand-gold"
+          className={`fill-ink/5 dark:fill-brand-gold/5 ${BOX_STROKE}`}
           strokeWidth={1.5}
           style={{ pointerEvents: "fill", cursor: "move" }}
           onPointerDown={(event) =>
@@ -511,7 +515,7 @@ function TransformBox({
           y1={handleAt("top").y}
           x2={handleAt("rotate").x}
           y2={handleAt("rotate").y}
-          className="stroke-brand-gold"
+          className={BOX_STROKE}
           strokeWidth={1.5}
         />
         {scaleHandles.map((name) => {
@@ -524,7 +528,7 @@ function TransformBox({
               y={point.y - 5}
               width={10}
               height={10}
-              className="fill-studio-surface stroke-brand-gold"
+              className={`fill-studio-surface ${BOX_STROKE}`}
               strokeWidth={1.5}
               style={{ pointerEvents: "all", cursor: "pointer" }}
               onPointerDown={(event) =>
@@ -541,7 +545,7 @@ function TransformBox({
           cx={handleAt("rotate").x}
           cy={handleAt("rotate").y}
           r={6}
-          className="fill-studio-surface stroke-brand-gold"
+          className={`fill-studio-surface ${BOX_STROKE}`}
           strokeWidth={1.5}
           style={{ pointerEvents: "all", cursor: "grab" }}
           onPointerDown={(event) =>
@@ -555,7 +559,11 @@ function TransformBox({
       </svg>
 
       <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-studio-edge bg-studio-surface/95 px-3 py-1.5 text-xs shadow-lg">
-        {status && <span data-testid="transform-resolution">{status}</span>}
+        {status && (
+          <span data-testid="transform-resolution" className="tabular-nums">
+            {status}
+          </span>
+        )}
         <PlacementFields placement={placement} onChange={adjust} />
         <IconButton
           label="Flip horizontally"

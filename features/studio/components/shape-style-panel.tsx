@@ -89,7 +89,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
 
   return (
     <div className="space-y-3">
-      <p className="border-b border-border pb-2 text-xs font-semibold">
+      <p className="border-b border-border pb-2 text-xs font-medium">
         {selected ? "Selected objects" : "New shapes"}
       </p>
       <div role="group" aria-label="Paint" className="space-y-1.5">
@@ -130,8 +130,7 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
           rather than in here. */}
       <p className="text-xs text-muted-foreground">
         Outline width is set with{" "}
-        <strong className="font-semibold text-foreground">Width</strong> in the
-        rail.
+        <strong className="text-foreground">Width</strong> in the rail.
       </p>
       <Choice
         label="Line ends"

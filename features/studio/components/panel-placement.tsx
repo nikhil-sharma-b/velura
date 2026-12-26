@@ -89,7 +89,7 @@ export function PanelPlacement({
               layersToggled.current = true
               setOpen("layers", true)
             }}
-            className="pointer-events-auto h-10 shrink-0 gap-2 rounded-xl border border-studio-edge bg-studio-surface/88 px-3 text-xs font-semibold tracking-wide uppercase shadow-xl backdrop-blur-xl"
+            className="pointer-events-auto h-10 shrink-0 gap-2 rounded-xl border border-studio-edge bg-studio-surface/88 px-3 text-xs font-medium shadow-xl backdrop-blur-xl"
           >
             <StackIcon />
             Layers

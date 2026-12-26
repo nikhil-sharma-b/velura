@@ -247,19 +247,19 @@ export function BrushLibrary({
                 onClick={() => toggle(key)}
               >
                 <CaretRightIcon
-                  className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+                  className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
                 />
                 {set.name}
                 <span
                   aria-hidden
-                  className="ml-auto font-normal text-muted-foreground/70"
+                  className="ml-auto font-normal text-muted-foreground"
                 >
                   {set.brushes.length}
                 </span>
               </button>
             </h3>
             {open && set.brushes.length === 0 && (
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-muted-foreground">
                 Empty. Drag a brush here.
               </p>
             )}

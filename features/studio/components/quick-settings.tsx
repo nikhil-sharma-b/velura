@@ -249,7 +249,7 @@ export function QuickSettings({
                   key={kind}
                   type="button"
                   aria-pressed={snapshot.eraser.id === `eraser:${kind}`}
-                  className="mb-1 flex w-full items-center gap-3 rounded-lg border border-transparent p-3 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/10"
+                  className="mb-1 flex w-full items-center gap-3 rounded-lg border border-transparent p-3 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent dark:aria-pressed:bg-primary/10"
                   onClick={() => {
                     void engine.dispatch({
                       type: "setEraser",

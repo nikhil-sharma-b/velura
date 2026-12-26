@@ -250,7 +250,14 @@ test("a resize during startup is painted before the engine reports ready", async
   // swap-chain texture (canvas drawImage/readback can discard that texture).
   const rendered = PNG.sync.read(await page.locator("canvas").screenshot())
   const lastPixel = rendered.data.subarray(-4)
-  expect(Array.from(lastPixel)).toEqual([48, 49, 54, 255])
+  expect(Array.from(lastPixel)).toEqual([244, 240, 232, 255])
+
+  // The host's theme can change it, and the frame is drawn again for it.
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setSurround", color: "#303136" })
+  )
+  const dark = PNG.sync.read(await page.locator("canvas").screenshot())
+  expect(Array.from(dark.data.subarray(-4))).toEqual([48, 49, 54, 255])
 })
 
 test("presents the tiled layer through the display transform", async ({

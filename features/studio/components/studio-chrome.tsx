@@ -95,7 +95,7 @@ export function ZenMark({ onLeave }: { onLeave(): void }) {
     >
       <span
         aria-hidden
-        className="size-1.5 shrink-0 rounded-full bg-white transition-transform group-hover:scale-150"
+        className="size-1.5 shrink-0 rounded-full bg-white transition-transform group-hover:scale-150 motion-reduce:transition-none"
       />
     </IconButton>
   )

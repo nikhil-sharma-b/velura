@@ -101,9 +101,7 @@ export function DocumentLibrary() {
 function SignedOutNotice() {
   return (
     <div className="m-auto flex flex-col items-center gap-4 text-center">
-      <h1 className="font-heading-display font-heading text-4xl">
-        Your {APP_NAME} library
-      </h1>
+      <h1 className="text-page-title">Your {APP_NAME} library</h1>
       <p className="text-muted-foreground">
         Sign in to see the documents you have saved.
       </p>
@@ -117,7 +115,7 @@ function SignedOutNotice() {
 function LibraryHeader() {
   return (
     <header className="flex items-center justify-between gap-4">
-      <h1 className="font-heading-display font-heading text-4xl">Documents</h1>
+      <h1 className="text-page-title">Documents</h1>
       <div className="flex items-center gap-3">
         <NewDocumentDialog />
         <ProfileMenu />
@@ -299,7 +297,7 @@ function DocumentRow({ document }: { document: Doc<"documents"> }) {
               {document.name}
             </Link>
           )}
-          <span className="font-mono text-xs text-muted-foreground">
+          <span className="text-xs text-muted-foreground tabular-nums">
             {document.width}×{document.height}
           </span>
         </div>

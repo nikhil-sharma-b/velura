@@ -261,12 +261,12 @@ export function VectorBrushLibrary({
                 onClick={() => toggle(name)}
               >
                 <CaretRightIcon
-                  className={`size-3 transition-transform ${open ? "rotate-90" : ""}`}
+                  className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
                 />
                 {name}
                 <span
                   aria-hidden
-                  className="ml-auto font-normal text-muted-foreground/70"
+                  className="ml-auto font-normal text-muted-foreground"
                 >
                   {brushes.length}
                 </span>
@@ -277,7 +277,7 @@ export function VectorBrushLibrary({
                 <div
                   key={brush.id}
                   data-selected={current.id === brush.id}
-                  className="group/row mb-1 flex items-stretch rounded-lg border border-border hover:bg-muted data-[selected=true]:border-primary data-[selected=true]:bg-primary/10"
+                  className="group/row mb-1 flex items-stretch rounded-lg border border-border hover:bg-brush-hover data-[selected=true]:border-primary data-[selected=true]:bg-brush-current dark:hover:bg-muted dark:data-[selected=true]:bg-primary/10"
                 >
                   <button
                     type="button"

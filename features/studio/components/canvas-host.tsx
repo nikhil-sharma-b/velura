@@ -93,6 +93,13 @@ const getInitialSnapshot = () => INITIAL_SNAPSHOT
 const subscribeToNothing = () => () => {}
 
 /**
+ * The colour around the document, as the theme's stylesheet has it: the page
+ * shows it until the engine starts, and the engine paints it from then on.
+ */
+const surroundOf = (canvas: HTMLCanvasElement) =>
+  getComputedStyle(canvas).getPropertyValue("--canvas-matting").trim()
+
+/**
  * Whether a blot brush in the hand is over paper with nothing wet on it
  * (fluid brushes 17), where a stroke would take nothing up: asked of the
  * engine as the pointer moves, a tile at a time, and again as paint dries.
@@ -362,6 +369,21 @@ export function CanvasHost({
     })
   }, [engine, snapshot.status, rasterMagnification])
 
+  // The surround follows the theme. The class on the page is watched rather
+  // than `useTheme`, whose value changes a moment before the class does, when
+  // the stylesheet would still give the old theme's colour.
+  useEffect(() => {
+    if (!engine || !canvasElement) return
+    const observer = new MutationObserver(() => {
+      void engine.dispatch({
+        type: "setSurround",
+        color: surroundOf(canvasElement),
+      })
+    })
+    observer.observe(document.documentElement, { attributeFilter: ["class"] })
+    return () => observer.disconnect()
+  }, [engine, canvasElement])
+
   // React 19 ref cleanup also covers Strict Mode's attach/detach rehearsal.
   const attach = useCallback(
     (canvas: HTMLCanvasElement | null) => {
@@ -370,6 +392,7 @@ export function CanvasHost({
       // engine is presenting into.
       setCanvasElement(canvas)
       const attached = createEngine(canvas, {
+        surround: surroundOf(canvas),
         resolveTexture: (id) => KRITA_TEXTURES.load(id),
         ...(documentWidth !== undefined && documentHeight !== undefined
           ? { documentSize: { width: documentWidth, height: documentHeight } }
@@ -800,8 +823,8 @@ export function CanvasHost({
           ) {
             toast.info(
               <>
-                <strong className="font-semibold">{selected.name}</strong> holds
-                shapes. Draw on it with the shape and pen tools.
+                <strong>{selected.name}</strong> holds shapes. Draw on it with
+                the shape and pen tools.
               </>,
               { id: "vector-layer" }
             )
@@ -810,8 +833,7 @@ export function CanvasHost({
           if (selected.locked)
             toast.info(
               <>
-                <strong className="font-semibold">{selected.name}</strong> is
-                locked. Unlock it to paint.
+                <strong>{selected.name}</strong> is locked. Unlock it to paint.
               </>,
               { id: "locked-layer" }
             )
@@ -827,9 +849,9 @@ export function CanvasHost({
             // be studied is one the artist dismisses unread.
             toast.info(
               <>
-                <strong className="font-semibold">{selected.name}</strong> is a
-                placed photo. Paint on it and your marks change the photo. A
-                mask hides parts without changing it.
+                <strong>{selected.name}</strong> is a placed photo. Paint on it
+                and your marks change the photo. A mask hides parts without
+                changing it.
               </>,
               {
                 id: "image-layer",
@@ -1040,7 +1062,7 @@ export function CanvasHost({
           {imageOverCanvas && (
             <div
               role="status"
-              className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-brand-gold/70 bg-studio-surface/20"
+              className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-vermilion bg-studio-surface/20 dark:border-brand-gold/70"
             >
               <span className="rounded-lg bg-studio-surface/95 px-4 py-2 text-sm shadow-lg">
                 Drop to place the image on its own layer
@@ -1074,7 +1096,7 @@ export function CanvasHost({
             role="status"
             aria-live="polite"
           >
-            <h1 className="font-heading-display font-heading text-4xl">
+            <h1 className="text-page-title">
               {unavailable
                 ? "WebGPU is needed to draw"
                 : failed
