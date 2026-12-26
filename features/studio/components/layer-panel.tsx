@@ -50,6 +50,7 @@ import {
 import { placeImageFile } from "../lib/image-import"
 import { IconButton } from "./icon-button"
 import { findSummary, leafCount } from "../lib/layer-tree"
+import type { RunCommand } from "../lib/studio-commands"
 
 type LayerPanelProps = {
   engine: Engine
@@ -63,12 +64,6 @@ type LayerPanelProps = {
   collapseRef?: Ref<HTMLButtonElement>
   runCommand: RunCommand
 }
-
-/**
- * Runs a studio command, so the panel's buttons and keys share one path. A
- * row's buttons name their own layer; without one it is the active layer.
- */
-type RunCommand = (id: string, layerId?: string) => void
 
 /** How long a finger rests on a row before the canvas picks its layer out. */
 const LONG_PRESS_MS = 400
