@@ -13,6 +13,6 @@
 - [ ] Tooltip: ink 90% pill, 12 px label with the shortcut beside it, 8 px from the control, 400 ms delay, instant when moving between icons, shown on keyboard focus too and above every veil; a disabled control can still show why it is disabled
 - [ ] Menu with a shortcut column, dividers, submenus and disabled items that keep their place and give a reason; confirm dialog over a paper 70% veil
 - [ ] Toast: paper-raised, radius 12, centred 28 above the bottom edge, 4 s; errors stay until dismissed; with actions it stays 12 s
-- [ ] Keycap, popover, spinner, loading placeholder and the warning icon as drawn
+- [ ] Keycap in two sizes (20 high with key 12 in the palette footer; 16 high with key 10 everywhere else a hint sits inline), popover, spinner, loading placeholder and the warning icon as drawn
 - [ ] Icons are Phosphor Light at 24 (16 for pins and inline marks), with the custom smudge icon from the Icons page; every icon-only control has a 40 × 40 hit target and a tooltip
 - [ ] Screens that use these controls today keep working, and their tests pass

@@ -13,5 +13,5 @@
 - [ ] The selection outline is a 1 px paper line under 4/4 ink dashes, readable on light and dark art
 - [ ] Transform uses the same bar: size and angle, flip horizontally, flip vertically, snapping (⌘;), Cancel (Esc), Apply (Enter); 8 px paper handles with an ink line, a rotate circle above the top edge, the pivot at the centre (7c)
 - [ ] A handle snapped to a guide or the canvas edge turns vermilion; rotating shows the angle by the cursor and ⇧ steps by 15° (7d)
-- [ ] The bar ends in the quiet tip with the tool's modifier keys, left out when the bar is full
+- [ ] The bar ends in the quiet tip with the tool's modifier keys, each key in a small keycap with the action beside it (⇧ Add, ⌥ Subtract), left out when the bar is full
 - [ ] The selection and transform controls on the old rail and options strip are gone

@@ -9,7 +9,7 @@
 - [ ] The document name in the top edge is a button with hover, pressed and focus states and the tooltip "Name, paper, board and drying" (38a); it opens a card 320 wide, 8 under it, that grows downward only (38b)
 - [ ] Esc, a click on the canvas or a stroke closes it; focus goes back to the name
 - [ ] Name: a field at the top of the card, signed in and signed out (new; today the studio only shows the name). A click selects it all; opening the card does not focus it
-- [ ] While typing, the label line shows ↵ Save and Esc Cancel with each key in a small keycap (16 high)
+- [ ] While typing, the label line shows ↵ Save and Esc Cancel with each key in a small keycap (16 high, key 10)
 - [ ] Enter or clicking away saves, Esc puts the old name back and leaves the card open, blank becomes "Untitled"; the same trimming and length limit as in the library (38o)
 - [ ] The top bar changes only once the name is saved. A name that cannot be saved keeps the draft, says "Could not save this name. Try again." in the label line, and moves nothing (38p)
 - [ ] Signed out, the name is kept on this device with the painting and goes with it into the library on sign-in

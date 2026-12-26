@@ -13,7 +13,7 @@
 - [ ] The palette opens this section as "Pen settings", and the pen settings and tilt buttons on the old top bar and rail are gone
 - [ ] The switches are stored with the account's preferences, cached on the device, and work signed out
 - [ ] Shortcuts are grouped by category and searchable by name; click a key to change it, + adds another, Reset shows on hover, and a vermilion dot marks a change from the default (10f)
-- [ ] Recording outlines the key field and reads "Press keys · Esc cancels" (10g)
+- [ ] Recording outlines the key field and reads "Press keys" and Esc Cancel, Esc in a small keycap (10g)
 - [ ] A conflict opens under the row with "Swap: Smudge gets B", "Take it from Smudge" and Cancel; Swap shows only when the row had a key to give (10h)
 - [ ] Sync line at the foot of the sections: synced, saving, signed out, failed; a failure shows a banner with Try again and loses nothing (10i)
 - [ ] The old Preferences dialog is gone, and existing rebinds are kept
