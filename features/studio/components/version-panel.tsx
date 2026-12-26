@@ -110,7 +110,11 @@ export function VersionPanel({
         // engine decides whether that is still possible; a preview painted
         // over is the artist's own work now and is left where it is.
         if (previewing) await engine.revertRestore()
-        const restored = await engine.restoreVersion(point.id)
+        // Out of reach offline, or thinned out since the list was read: the
+        // engine throws before it touches the canvas.
+        const restored = await engine
+          .restoreVersion(point.id)
+          .catch(() => false)
         if (!restored) {
           setPreviewing(null)
           setProblem("That version could not be opened. Try another one.")
