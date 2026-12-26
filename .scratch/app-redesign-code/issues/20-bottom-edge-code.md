@@ -15,8 +15,8 @@
 - [ ] The eraser on a vector layer adds Erases: Pixels or Shapes, and E still swaps them (38l)
 - [ ] The last row, "Edit brush…", closes the card and opens the brush editor (today's until 24); it is disabled with the reason for the eraser and the vector brush
 - [ ] The card grows upward from its fixed bottom edge, so the edge row never moves
-- [ ] The brush load, sample, taper, eraser mode and brush editor buttons on the old rail are gone
+- [ ] What 19 left in their place is gone: the load, sample and Brush editor buttons at the bottom left (`quick-settings.tsx`; the pen button there goes with 32), the taper in the top bar (`tool-options.tsx`) and the second press on the eraser that swaps pixels and shapes (`left-edge.tsx`)
 - [ ] Clicking a swatch paints with that colour, and the current one is marked
 - [ ] Zoom % is clicked to type a value; fit to screen has its tooltip and key; pinch, ⌘ or Ctrl with scroll and the zoom keys still work
-- [ ] The size, opacity, strength and smoothing quick settings and the floating view controls are gone
+- [ ] The size popover on the dot (`brush-dot.tsx`) and the opacity, strength and smoothing quick settings are gone
 - [ ] The row sits in the same place for every tool, and tests that used the old sliders use the card

@@ -12,4 +12,4 @@
 - [ ] The style panel opens under the Fill or Outline chip (8c): Fill and Outline with a colour and a switch, Opacity, Line ends, Corners, Transform, Duplicate, Bring to front, Send to back, Delete, and Join for curves
 - [ ] Node tool markers by type; hovering a segment shows the insert point; the bar has the node type, Break, Join and Delete (8d)
 - [ ] The vector brush draws with the bottom edge's brush, colour and size, and its bar says so (8e)
-- [ ] The shape popover and the vector tools on the old rail are gone; picking a vector tool off a vector layer behaves as it does today
+- [ ] The shape popover and the vector tools 19 left in a bar at the top centre (`tool-bar.tsx`, `tool-options.tsx`) are gone; picking a vector tool off a vector layer behaves as it does today

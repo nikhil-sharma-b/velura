@@ -14,4 +14,4 @@
 - [ ] Transform uses the same bar: size and angle, flip horizontally, flip vertically, snapping (⌘;), Cancel (Esc), Apply (Enter); 8 px paper handles with an ink line, a rotate circle above the top edge, the pivot at the centre (7c)
 - [ ] A handle snapped to a guide or the canvas edge turns vermilion; rotating shows the angle by the cursor and ⇧ steps by 15° (7d)
 - [ ] The bar ends in the quiet tip with the tool's modifier keys, each key in a small keycap with the action beside it (⇧ Add, ⌥ Subtract), left out when the bar is full
-- [ ] The selection and transform controls on the old rail and options strip are gone
+- [ ] The selection tools and settings 19 left in a bar at the top centre (`tool-bar.tsx`, `tool-options.tsx`) and the transform bar above the bottom edge are gone

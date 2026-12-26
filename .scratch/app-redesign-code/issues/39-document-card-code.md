@@ -20,5 +20,5 @@
 - [ ] A file that cannot be read says so under the row, and the painting is unchanged (38g)
 - [ ] New artwork… is always in the card. Signed in it opens the New document dialog (today's until 36, new in the studio), and the current painting stays in the library; signed out it clears the canvas and sets the name back to Untitled after asking, with focus on Keep artwork (38e)
 - [ ] Signed out there is no sync icon, and the pin sits next to the name (38c)
-- [ ] The paper, board, drying and new artwork controls on the old rail and top bar, and import in the old export dialog, are gone
+- [ ] The paper, board, drying and new artwork controls 19 left on the top edge (`top-edge.tsx`), and import in the old export dialog, are gone
 - [ ] Browser tests cover renaming (saved, cancelled, blank, rejected, signed out), changing paper and undoing it, the flat board, import confirmed and cancelled, and a bad file
