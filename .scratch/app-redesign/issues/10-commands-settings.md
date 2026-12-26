@@ -18,6 +18,7 @@
 ## Design decisions
 
 - Page "Studio — commands & settings": 10a palette with recent commands, 10b typing, 10c disabled commands, 10d no match, 10e settings Tools section with Keep tools visible, 10f shortcut list (signed out), 10g recording (saving), 10h conflict, 10i sync failed. Behaviour note at x 3080.
+- Palette footer (10a–d, 23h): each key in a keycap, its word beside it in ink-2 (6 between them, 16 between pairs), so key and command read apart. "Esc" has its capital, as everywhere else (lowercase sits 1 px low in the cap), and ↵ is centred by its shape.
 - Foundations, Controls → "Commands & settings (ticket 10)": keycap, palette rows (selected, disabled), settings row with switch, switch off, sync status, and the new Phosphor Light icons (MagnifyingGlass, GearSix, Keyboard, Warning, CloudCheck, CloudSlash, ArrowsClockwise, ArrowCounterClockwise, X, ClockCounterClockwise).
 - Palette: 560 wide, 120 from the top, grows downward only, no scrim. Hovering a row selects it, so hover and keyboard share one highlight.
 - New against the code: recent commands, disabled commands listed with a reason (the code hides them), a Tools section with one Keep tools visible switch per edge (same setting as that edge's pin), and a sync status line (the code only toasts on failure).

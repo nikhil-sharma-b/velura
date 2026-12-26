@@ -294,7 +294,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 
 ### Commands & settings (10)
 
-1. Palette. ⌘K anywhere. 560 wide, 120 from the top, centred; it grows downward only, so nothing under it moves and the painting stays in view. No scrim.
+1. Palette. ⌘K anywhere. 560 wide, 120 from the top, centred; it grows downward only, so nothing under it moves and the painting stays in view. No scrim. The footer puts each key in a keycap and its word beside it in ink-2, so key and command read apart.
 2. Empty query lists recent commands (last five run). Typing ranks by label, then category; Enter runs the selected row, ↑↓ move, Esc closes. Hovering a row selects it, so hover and keyboard share one highlight (10b).
 3. Commands that can’t run now stay listed in ink-3 with the reason in place of the category, and can’t be selected (10c). The code hides them today; listing them is new.
 4. No match says so and points to where the thing lives (10d). The palette is local, so it has no loading or error state.
@@ -352,7 +352,7 @@ Each is the behaviour note on that surface's page, condensed to the rules code m
 - Copy is the code's where it exists: "Sign in to Velura", "Send me a code", "Velura emails a one-time code. There is no password to remember.", "Enter the email address you want the code sent to.", "Could not send that code. Check the address and try again.", "Sent to <email>. It expires in fifteen minutes.", "The code is the eight digits from the email.", "Use a different address".
 - Wrong and expired codes are split (13i, 13j). The code has one message for both ("That code is wrong or has expired. Ask for a new one."); the design asks for two. Code change tracked in app redesign code 02. Expired disables Sign in and points to Send a new code.
 - Email and code fields (29a–b) swap the hairline for ink-2 on hover. The caret and vermilion ring appear on focus.
-- Resend is new. "Send a new code" waits 60 s after each send, counting down in its own label (ink-3, disabled); the label is right-aligned so its width change moves nothing. A new code makes the old one stop working (13l). Keyboard focus rings the enabled link (29c). Hover during the countdown leaves the disabled label unchanged (29d).
+- Resend is new. "Send a new code" waits 60 s after each send, counting down in its own label (ink-3, disabled); the label is right-aligned so its width change moves nothing. A new code makes the old one stop working; the helper only says where the new one went (13l). Keyboard focus rings the enabled link (29c). Hover during the countdown leaves the disabled label unchanged (29d).
 - Buttons keep their width while busy: "Sending…", "Signing in…" with the spinner. While signing in the field and links are disabled.
 - Carry-over: if this device holds anonymous drawings, a hairline note under the form says how many move into the library (13a). With none, the slot is empty (13p).
 - Signed in lands in the library. A toast confirms "Signed in as <email>"; drawings being moved show at the front of the grid as dimmed cards, "Moving from this device…" (13q), then "2 local drawings are now in your library." (13r, the code's copy). A drawing that fails stays dimmed with "Not uploaded yet · safe on this device" in vermilion-ink, and the code's error toast stays until dismissed (13s).
