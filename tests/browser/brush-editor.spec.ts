@@ -621,17 +621,17 @@ test("fitting the view with the editor open keeps the piece clear of it", async 
   const canvas = page.locator("canvas").first()
   const box = (await canvas.boundingBox())!
 
-  // Just short of the editor, on the middle row. The panel's shadow tints
-  // whatever is there, so compare brightness rather than exact colour: with
-  // the editor accounted for it is the dark matting in the fit's margin, and
-  // without it the white paper running on under the editor.
+  // Just short of the editor, on the middle row. The panel's shadow darkens
+  // whatever is there, so compare warmth rather than exact colour: with the
+  // editor accounted for it is the rice-paper surround in the fit's margin,
+  // and without it the neutral white document running on under the editor.
   const x = Math.round(panel.x - box.x - 6)
   const y = Math.round(box.height / 2)
   await expect(async () => {
     const image = PNG.sync.read(await canvas.screenshot())
     const offset = (y * image.width + x) * 4
-    const [r, g, b] = image.data.subarray(offset, offset + 3)
-    expect((r + g + b) / 3).toBeLessThan(128)
+    const [r, , b] = image.data.subarray(offset, offset + 3)
+    expect(r - b).toBeGreaterThan(6)
   }).toPass({ timeout: 10_000 })
 })
 

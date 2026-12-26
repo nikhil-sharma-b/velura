@@ -102,7 +102,7 @@ export function NewDocumentDialog() {
                   }}
                 >
                   {preset.label}
-                  <span className="font-mono text-xs text-muted-foreground">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     {preset.width}×{preset.height}
                   </span>
                 </Button>

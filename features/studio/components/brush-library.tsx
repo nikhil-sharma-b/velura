@@ -252,14 +252,14 @@ export function BrushLibrary({
                 {set.name}
                 <span
                   aria-hidden
-                  className="ml-auto font-normal text-muted-foreground/70"
+                  className="ml-auto font-normal text-muted-foreground"
                 >
                   {set.brushes.length}
                 </span>
               </button>
             </h3>
             {open && set.brushes.length === 0 && (
-              <p className="text-xs text-muted-foreground/70">
+              <p className="text-xs text-muted-foreground">
                 Empty. Drag a brush here.
               </p>
             )}

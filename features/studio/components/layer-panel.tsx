@@ -695,9 +695,7 @@ export function LayerPanel({
       className="flex min-h-0 flex-col"
     >
       <header className="flex h-10 shrink-0 items-center justify-between border-b px-3">
-        <h2 className="text-xs font-semibold tracking-wide uppercase">
-          Layers
-        </h2>
+        <h2 className="text-xs font-medium tracking-wide uppercase">Layers</h2>
         <div className="flex">
           {/*
             The button is the control and the input is only how it reaches a

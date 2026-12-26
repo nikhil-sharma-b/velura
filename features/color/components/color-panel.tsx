@@ -441,7 +441,7 @@ export function ColorPanel({
           onKeyDown={(event) => {
             if (event.key === "Enter") event.currentTarget.blur()
           }}
-          className="h-9 font-mono text-sm"
+          className="h-9 text-sm tabular-nums"
         />
       </div>
 

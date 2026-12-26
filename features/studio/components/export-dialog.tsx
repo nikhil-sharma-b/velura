@@ -153,7 +153,7 @@ export function ExportDialog({ engine }: { engine: Engine }) {
               {FORMATS.map((option) => (
                 <label
                   key={option.id}
-                  className="relative grid cursor-pointer gap-0.5 bg-popover p-3 has-checked:bg-primary/10 has-checked:shadow-[inset_0_0_0_1px_var(--color-primary)] has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-default has-disabled:opacity-60"
+                  className="relative grid cursor-pointer gap-0.5 bg-popover p-3 has-checked:bg-accent has-checked:shadow-[inset_0_0_0_1px_var(--color-primary)] has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-primary has-disabled:cursor-default has-disabled:opacity-60 dark:has-checked:bg-primary/10"
                 >
                   <input
                     type="radio"

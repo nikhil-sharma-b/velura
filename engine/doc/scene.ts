@@ -9,16 +9,14 @@ export const BACKGROUND = srgbToWorking([
 ])
 
 /**
- * The neutral matting surrounding the authored document. Mid-grey rather than
- * near-black: a very dark surround makes the eye adapt to it, so white paper
- * blooms and midtones are painted darker than intended. Editing tools mat in
- * grey for the same reason a gallery does. Kept neutral (r = g = b + 5) so it
- * biases no hue judgement; #18181b was cool enough to pull colour warm.
+ * What surrounds the authored document until a host says otherwise: the light
+ * theme's paper (DESIGN.md → Tokens), so a painting lies on a larger sheet.
+ * The studio hands over its theme's own with `surround` and `setSurround`.
  */
 export const WORKSPACE_BACKGROUND = srgbToWorking([
-  decodeTransfer(48 / 255),
-  decodeTransfer(49 / 255),
-  decodeTransfer(54 / 255),
+  decodeTransfer(244 / 255),
+  decodeTransfer(240 / 255),
+  decodeTransfer(232 / 255),
 ])
 
 /**

@@ -374,6 +374,8 @@ export interface Renderer {
    * and thumbnails never see it.
    */
   setRasterMagnification(mode: RasterMagnification): void
+  /** The opaque colour around the document on screen, working-space linear. */
+  setWorkspaceBackground(color: readonly [number, number, number]): void
   /**
    * The document's selection (07), or null for none. Only the tiles that
    * changed since the last one are written, and no texture is held at all
@@ -3447,6 +3449,13 @@ export function createRenderer(
       if (mode === magnification) return
       magnification = mode
       for (const compositor of compositors) compositor.writeSpace()
+    },
+    setWorkspaceBackground(color) {
+      const values = new Float32Array([...color, 1])
+      // The defaults too, for a compositor made after this one.
+      presentDefaults.set(values, WORKSPACE_BACKGROUND_OFFSET / 4)
+      for (const compositor of compositors)
+        compositor.writePresent(WORKSPACE_BACKGROUND_OFFSET, values)
     },
     setView(matrix, size) {
       screenToDocument = invertMatrix(matrix)

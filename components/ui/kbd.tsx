@@ -11,9 +11,9 @@ import type { Icon, IconWeight } from "@phosphor-icons/react"
 
 import { cn } from "@/lib/utils"
 
-// A keycap. Karla has no ⌘ ⇧ ⌥ or arrows, so a borrowed glyph sat at its own
-// size beside the letters; the system face draws them all as one set, the way
-// the OS shows shortcuts in its own menus.
+// A keycap. The Latin subset of Inter has no ⌘ ⇧ ⌥ or arrows, so a borrowed
+// glyph would sit at its own size beside the letters; the system face draws
+// them all as one set, the way the OS shows shortcuts in its own menus.
 function Kbd({ className, children, ...props }: React.ComponentProps<"kbd">) {
   return (
     <kbd

@@ -1,4 +1,4 @@
-import { Caveat, Geist_Mono, Karla } from "next/font/google"
+import { Caveat, Geist_Mono, Inter } from "next/font/google"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils"
 import { Metadata } from "next"
 import "./globals.css"
 
-// One text family for the whole product. Karla is a variable face, so the
-// display role is the same skeleton at a heavier weight and tighter tracking
-// rather than a second typeface competing with the chrome.
-const fontSans = Karla({ subsets: ["latin"], variable: "--font-sans" })
+// One text family for the whole product, in two weights (DESIGN.md → Type).
+const fontSans = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-sans",
+})
 
 // Margin notes only. Never used for anything the reader must not miss.
 const fontAnnotate = Caveat({ subsets: ["latin"], variable: "--font-annotate" })

@@ -5,8 +5,36 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* The display role is Karla too. Kept as its own token so headings stay a
-     named role in markup, not so they load a second family. */
+  /* DESIGN.md → Tokens, by their design names. */
+  --color-paper: var(--paper);
+  --color-paper-raised: var(--paper-raised);
+  --color-hairline: var(--hairline);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-vermilion: var(--vermilion);
+  --color-vermilion-ink: var(--vermilion-ink);
+  --color-sage: var(--sage);
+  --color-stone: var(--stone);
+  --color-mist: var(--mist);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-choice-track: var(--choice-track);
+  --color-choice-selected: var(--choice-selected);
+  --color-choice-on-selected: var(--choice-on-selected);
+  --color-choice-idle: var(--choice-idle);
+  --color-brush-current: var(--brush-current);
+  --color-brush-hover: var(--brush-hover);
+  --color-brush-preview: var(--brush-preview);
+  --color-brush-preview-active: var(--brush-preview-active);
+  --color-picker-rim: var(--picker-rim);
+  --color-picker-hover: var(--picker-hover);
+  --color-picker-keyline: var(--picker-keyline);
+  --color-focus-ring: var(--focus-ring);
+  --shadow-dialog: var(--dialog-shadow);
+
+  /* Headings are Inter too. Kept as its own token so they stay a named role in
+     markup, not so they load a second family. */
   --font-heading: var(--font-sans);
   --font-sans: var(--font-sans);
   --font-annotate: var(--font-annotate);
@@ -53,68 +81,126 @@
   --color-brand-coral: var(--brand-coral);
   --color-brand-gold: var(--brand-gold);
   --color-brand-teal: var(--brand-teal);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* The tokens that are the same in both themes: type, radii and motion, from
+   DESIGN.md → Tokens. Static, so all of them are there for CSS to read whether
+   or not a class uses them yet. */
+@theme static {
+  --text-page-title: 2rem;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--letter-spacing: -0.01em;
+  --text-page-title--font-weight: 500;
+  --text-dialog-title: 1.25rem;
+  --text-dialog-title--line-height: 1.2;
+  --text-dialog-title--font-weight: 500;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.25;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.25;
+
+  /* 2 shared painting · 6 inputs and outline buttons · 8 icon chips · 10
+     swatch chips and document cards · 12 dialogs, popovers and toasts.
+     `rounded-full` is the sixth. */
+  --radius-xs: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+
+  /* The delay is how long the pointer rests before the thing appears. */
+  --ease-appear: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-delay-edge: 400ms;
+  --transition-duration-edge-in: 180ms;
+  --transition-duration-edge-out: 120ms;
+  --transition-delay-tooltip: 400ms;
+  --transition-duration-tooltip: 120ms;
+  --transition-duration-popover-in: 200ms;
+  --transition-duration-popover-out: 140ms;
+  --transition-duration-toast: 200ms;
+  --toast-stay: 4s;
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.148 0.004 228.8);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.148 0.004 228.8);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.148 0.004 228.8);
-  --primary: oklch(0.218 0.008 223.9);
-  --primary-foreground: oklch(0.987 0.002 197.1);
-  --secondary: oklch(0.963 0.002 197.1);
-  --secondary-foreground: oklch(0.218 0.008 223.9);
-  --muted: oklch(0.963 0.002 197.1);
-  --muted-foreground: oklch(0.56 0.021 213.5);
-  --accent: oklch(0.963 0.002 197.1);
-  --accent-foreground: oklch(0.218 0.008 223.9);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.925 0.005 214.3);
-  --input: oklch(0.925 0.005 214.3);
-  --ring: oklch(0.723 0.014 214.4);
-  --chart-1: oklch(0.872 0.007 219.6);
-  --chart-2: oklch(0.56 0.021 213.5);
-  --chart-3: oklch(0.45 0.017 213.2);
-  --chart-4: oklch(0.378 0.015 216);
-  --chart-5: oklch(0.275 0.011 216.9);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.987 0.002 197.1);
-  --sidebar-foreground: oklch(0.148 0.004 228.8);
-  --sidebar-primary: oklch(0.218 0.008 223.9);
-  --sidebar-primary-foreground: oklch(0.987 0.002 197.1);
-  --sidebar-accent: oklch(0.963 0.002 197.1);
-  --sidebar-accent-foreground: oklch(0.218 0.008 223.9);
-  --sidebar-border: oklch(0.925 0.005 214.3);
-  --sidebar-ring: oklch(0.723 0.014 214.4);
-  --topbar: oklch(0.985 0.002 197.1);
-  --surface-raised: oklch(1 0 0);
-  /* Rails and panels floating on the studio matting. They are composited at
-     88% over it, so the token is a step lighter than the value we want to
-     land on. */
-  --studio-surface: oklch(1 0 0);
-  --studio-edge: var(--border);
-  /* Mirrors WORKSPACE_BACKGROUND in engine/doc/scene.ts, which is what
-     actually paints the surround; this only shows before the GPU context is
-     configured. Change both together. */
-  --canvas-matting: #303136;
+  /* DESIGN.md → Tokens → Colour. */
+  --paper: #f4f0e8;
+  --paper-raised: #fbf9f4;
+  --hairline: #ded7c9;
+  --ink: #1e1c19;
+  --ink-2: #6b655c;
+  /* Disabled, busy and hidden-layer text only: 2.4:1 on paper. */
+  --ink-3: #a39c90;
+  /* Accent marks, never text: 3.5:1 on paper. Text takes `vermilion-ink`. */
+  --vermilion: #d9542b;
+  --vermilion-ink: #b8431f;
+  --sage: #9aa38e;
+  --stone: #b8ae9c;
+  --mist: #5e6b73;
+  --primary-hover: #3a3631;
+  --primary-pressed: #000000;
+  /* DESIGN.md → Components: the "Velura controls" collection. */
+  --choice-track: #e8e4db;
+  --choice-selected: #1e1c19;
+  --choice-on-selected: #fbf9f4;
+  --choice-idle: #6b655c;
+  --brush-current: #e8e4db;
+  --brush-hover: #efebe3;
+  --brush-preview: #ded7c9;
+  --brush-preview-active: #8c857a;
+  --picker-rim: #fbf9f4;
+  --picker-hover: #1e1c19;
+  --picker-keyline: #6b655c;
+  --focus-ring: #d9542b;
+  --dialog-shadow:
+    0 8px 24px rgb(30 28 25 / 0.12), 0 1px 2px rgb(30 28 25 / 0.06);
 
-  /* Tooltips float over the studio matting and over the artwork
-     itself, so they cannot be the page inverted the way popovers are — in the
-     light theme that lands within 1.03:1 of the canvas surround. This sits
-     between the indigo and violet brand stops: light enough to clear the
-     matting at 3.5:1, dark enough to hold white 12px text at 5.1:1. Like the
-     brand stops it is deliberately the same in both themes. */
-  --tooltip: #6a5fd0;
-  --tooltip-foreground: #ffffff;
+  /* The names components still use, pointed at the tokens above. They go once
+     every surface is on the design names (app redesign code 38). */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper-raised);
+  --card-foreground: var(--ink);
+  --popover: var(--paper-raised);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--paper);
+  --secondary: var(--choice-track);
+  --secondary-foreground: var(--ink);
+  --muted: var(--choice-track);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--choice-track);
+  --accent-foreground: var(--ink);
+  --destructive: var(--vermilion-ink);
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--focus-ring);
+  --chart-1: var(--stone);
+  --chart-2: var(--sage);
+  --chart-3: var(--mist);
+  --chart-4: var(--ink-2);
+  --chart-5: var(--ink);
+  --radius: 0.625rem;
+  --sidebar: var(--paper);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: var(--paper);
+  --sidebar-accent: var(--choice-track);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--hairline);
+  --sidebar-ring: var(--focus-ring);
+  --topbar: var(--paper);
+  --surface-raised: var(--paper-raised);
+  --studio-surface: var(--paper-raised);
+  --studio-edge: var(--hairline);
+  /* The canvas surround. The page shows it until the engine starts, and the
+     canvas host hands this same value to the engine, which paints it from
+     then on. It has to stay a hex colour for that. */
+  --canvas-matting: var(--paper);
+  --tooltip: var(--ink);
+  --tooltip-foreground: var(--paper);
+
   /* Brand identity — theme-independent by design. These are the four stops of
      the pressure stroke plus one auxiliary hue, and they hold their value in
      both themes so the mark never shifts. Do not reassign per theme. */
@@ -168,17 +254,12 @@
      against the matting, 1.7:1 against the rail itself. The shared --border is
      darker than both surfaces here and reads as a smudge between them. */
   --studio-edge: #6f7079;
-  /* Mirrors WORKSPACE_BACKGROUND in engine/doc/scene.ts, which is what
-     actually paints the surround; this only shows before the GPU context is
-     configured. Change both together. */
+  /* The canvas surround, handed to the engine as in light; a hex colour. */
   --canvas-matting: #303136;
 
-  /* Tooltips float over the studio matting and over the artwork
-     itself, so they cannot be the page inverted the way popovers are — in the
-     light theme that lands within 1.03:1 of the canvas surround. This sits
-     between the indigo and violet brand stops: light enough to clear the
-     matting at 3.5:1, dark enough to hold white 12px text at 5.1:1. Like the
-     brand stops it is deliberately the same in both themes. */
+  /* Tooltips float over the studio matting and over the artwork itself. This
+     sits between the indigo and violet brand stops: light enough to clear the
+     matting at 3.5:1, dark enough to hold white 12px text at 5.1:1. */
   --tooltip: #6a5fd0;
   --tooltip-foreground: #ffffff;
   /* Brand identity — theme-independent by design. These are the four stops of
@@ -196,7 +277,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply min-h-svh bg-background text-foreground;
+    @apply min-h-svh bg-background text-body text-foreground;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -204,12 +285,35 @@
   }
   html {
     @apply font-sans;
+    /* Only 400 and 500 are loaded; without this the browser would thicken
+       Medium itself wherever something bolder is asked for. */
+    font-synthesis-weight: none;
   }
-  /* Chrome titles: same face as the body, separated by weight and a small
-     negative tracking. Display sizes tighten further via .font-heading-display. */
-  .font-heading {
-    font-weight: 600;
-    letter-spacing: -0.01em;
+  .font-heading,
+  b,
+  strong {
+    font-weight: 500;
+  }
+  /* Sizes are typed into these, and digits of one width keep them still. */
+  input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Reduced motion keeps the fades and drops the travel: whatever an entrance
+     or exit class asks for, it neither slides, scales nor turns. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      --tw-enter-translate-x: 0 !important;
+      --tw-enter-translate-y: 0 !important;
+      --tw-enter-scale: 1 !important;
+      --tw-enter-rotate: 0 !important;
+      --tw-exit-translate-x: 0 !important;
+      --tw-exit-translate-y: 0 !important;
+      --tw-exit-scale: 1 !important;
+      --tw-exit-rotate: 0 !important;
+    }
   }
 }
 
@@ -255,13 +359,6 @@
       scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent)
         transparent;
     }
-  }
-
-  /* Wordmark and empty-state headings only — Karla needs real negative
-     tracking once it is set above ~30px or the words drift apart. */
-  .font-heading-display {
-    font-weight: 700;
-    letter-spacing: -0.03em;
   }
 
   .workspace-surface {
