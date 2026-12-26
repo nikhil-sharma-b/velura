@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 21's design needs, and the palette … menu from 05 that 21's focus states rely on.
 
-**Blocked by:** app redesign 21 (design)
+**Blocked by:** app redesign 21 (design), 25 (colour picker)
 
 **Status:** ready-for-agent
 

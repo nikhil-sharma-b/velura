@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 17's design needs.
 
-**Blocked by:** app redesign 17 (design), and the code that brings in ticket 01's light tokens (paper, ink, hairline, vermilion and the rest; not ticketed yet: `:root` still holds the shadcn greys)
+**Blocked by:** app redesign 17 (design), 18 (shared controls, on the light tokens from 17), 19 (studio edges: the veil and edge icons)
 
 **Status:** ready-for-agent
 

@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 24's design needs.
 
-**Blocked by:** app redesign 24 (design), and the 08 vector bar in code (one fixed bar for tools, Fill, Outline, Width and node controls, with the style panel under the chips): where that isn't built yet, build these states with it
+**Blocked by:** app redesign 24 (design), 30 (vector bar and style panel)
 
 **Status:** ready-for-agent
 

@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 23's design needs.
 
-**Blocked by:** app redesign 23 (design), and the 07 selection bar in code (one fixed bar for tools, modes and options): where that isn't built yet, build these states with it
+**Blocked by:** app redesign 23 (design), 28 (selection and transform bar), 31 (command palette: reasons on unavailable commands)
 
 **Status:** ready-for-agent
 

@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 20's design needs.
 
-**Blocked by:** app redesign 20 (design)
+**Blocked by:** app redesign 20 (design), 24 (brush editor sheet)
 
 **Status:** ready-for-agent
 

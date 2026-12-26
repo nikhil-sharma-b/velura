@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 14's design needs.
 
-**Blocked by:** app redesign 14 (design), 01 (the logo)
+**Blocked by:** app redesign 14 (design), 01 (the logo), 18 (shared controls)
 
 **Status:** ready-for-agent
 

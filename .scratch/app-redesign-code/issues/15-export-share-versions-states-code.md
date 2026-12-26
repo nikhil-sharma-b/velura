@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 27's design needs.
 
-**Blocked by:** app redesign 27 (design), and the 11 Share & export card and version panel in code: where they aren't built yet, build these states with them
+**Blocked by:** app redesign 27 (design), 33 (Share & export card), 34 (version history panel)
 
 **Status:** ready-for-agent
 

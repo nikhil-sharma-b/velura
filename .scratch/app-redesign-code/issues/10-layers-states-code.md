@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 22's design needs.
 
-**Blocked by:** app redesign 22 (design), and the 06 sheet layout in code (meta line, footer with the mask button, row menu from 9f, groups that open and close): where that isn't built yet, build these states with it
+**Blocked by:** app redesign 22 (design), 26 (layer sheet and layer menu)
 
 **Status:** ready-for-agent
 

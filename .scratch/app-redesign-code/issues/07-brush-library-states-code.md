@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 19's design needs.
 
-**Blocked by:** app redesign 19 (design)
+**Blocked by:** app redesign 19 (design), 23 (full brush library)
 
 **Status:** ready-for-agent
 

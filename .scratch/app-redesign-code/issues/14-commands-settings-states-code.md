@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 26's design needs.
 
-**Blocked by:** app redesign 26 (design), and the 10 settings dialog in code (sections column, Tools section with Keep tools visible, sync line): where that isn't built yet, build these states with it
+**Blocked by:** app redesign 26 (design), 31 (command palette), 32 (settings and shortcuts)
 
 **Status:** ready-for-agent
 

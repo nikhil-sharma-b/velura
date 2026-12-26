@@ -2,7 +2,7 @@
 
 **What to build:** The code changes app redesign 25's design needs.
 
-**Blocked by:** app redesign 25 (design), and the 09 filter card in code (one card for the three filters and feather, with the Preview switch and the "Within selection" chip): where that isn't built yet, build these states with it
+**Blocked by:** app redesign 25 (design), 27 (filter card), 31 (command palette: reasons on unavailable commands)
 
 **Status:** ready-for-agent
 
