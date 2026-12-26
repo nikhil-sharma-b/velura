@@ -18,3 +18,7 @@
 - [ ] Move selection outline (⇧V), zoom in and out, rotate, flip and reset view have no button; their keys and the palette still run them
 - [ ] Touch and keyboard reach every edge without hovering
 - [ ] Browser tests cover dwell, hide on stroke, draw-through, pin and backtick; tests that drove the rail and top bar use the edges
+
+## Notes
+
+Every new document starts with a green and a pink test block painted into Layer 1 at the top left (`seedScene` in `engine/doc/scene.ts`). The top bar mostly hides them today; once it is gone, the sheet does not look empty. Some engine tests look for these blocks.
