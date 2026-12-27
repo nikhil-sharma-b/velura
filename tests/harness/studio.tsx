@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
 
 import { createFakeCloud, type FakeCloud } from "./fake-cloud"
+import { createFakePalettes, type FakePalettes } from "./fake-palettes"
 
 /**
  * The studio as a signed-in artist has it, on a document that syncs to the
@@ -18,11 +19,14 @@ declare global {
   interface Window {
     /** The cloud the page under test syncs to; the engine's tests set their own. */
     fakeCloud: FakeCloud
+    /** The artist's palettes, on the account the harness stands in for. */
+    fakePalettes: FakePalettes
   }
 }
 
 const documentSize = { width: 1280, height: 720 }
 window.fakeCloud = createFakeCloud(documentSize)
+window.fakePalettes = createFakePalettes()
 
 createRoot(document.getElementById("studio")!).render(
   <ThemeProvider>
@@ -33,6 +37,7 @@ createRoot(document.getElementById("studio")!).render(
         documentSize={documentSize}
         libraryHref="/library"
         remote={window.fakeCloud.remote}
+        palettes={window.fakePalettes.store}
       />
     </TooltipProvider>
     <Toaster />

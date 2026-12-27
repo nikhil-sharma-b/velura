@@ -9,10 +9,13 @@ import {
   query,
 } from "./_generated/server"
 import {
+  PALETTE_GONE,
+  PALETTES_SIGNED_OUT,
   moveColor,
   normaliseColors,
   normalisePaletteName,
   normaliseSwatch,
+  placeOf,
   recordRecent,
 } from "./lib/palette"
 
@@ -20,7 +23,7 @@ async function requireUserId(
   ctx: QueryCtx | MutationCtx
 ): Promise<Id<"users">> {
   const userId = await getAuthUserId(ctx)
-  if (userId === null) throw new ConvexError("Sign in to keep your palettes.")
+  if (userId === null) throw new ConvexError(PALETTES_SIGNED_OUT)
   return userId
 }
 
@@ -37,7 +40,7 @@ async function requireOwnPalette(
   const userId = await requireUserId(ctx)
   const palette = await ctx.db.get(paletteId)
   if (palette === null || palette.ownerId !== userId)
-    throw new ConvexError("That palette does not exist.")
+    throw new ConvexError(PALETTE_GONE)
   return palette
 }
 
@@ -125,22 +128,35 @@ export const addColor = mutation({
 })
 
 export const removeColorAt = mutation({
-  args: { paletteId: v.id("palettes"), index: v.number() },
-  handler: async (ctx, { paletteId, index }) => {
+  args: {
+    paletteId: v.id("palettes"),
+    index: v.number(),
+    /** The colour that was there when it was pressed. */
+    hex: v.optional(v.string()),
+  },
+  handler: async (ctx, { paletteId, index, hex }) => {
     const palette = await requireOwnPalette(ctx, paletteId)
+    const place = placeOf(palette.colors, index, hex)
     await writeColors(
       ctx,
       palette,
-      palette.colors.filter((_, at) => at !== index)
+      palette.colors.filter((_, at) => at !== place)
     )
   },
 })
 
 export const reorder = mutation({
-  args: { paletteId: v.id("palettes"), from: v.number(), to: v.number() },
-  handler: async (ctx, { paletteId, from, to }) => {
+  args: {
+    paletteId: v.id("palettes"),
+    from: v.number(),
+    to: v.number(),
+    /** The colour that was at `from` when it was dragged. */
+    hex: v.optional(v.string()),
+  },
+  handler: async (ctx, { paletteId, from, to, hex }) => {
     const palette = await requireOwnPalette(ctx, paletteId)
-    await writeColors(ctx, palette, moveColor(palette.colors, from, to))
+    const place = placeOf(palette.colors, from, hex)
+    await writeColors(ctx, palette, moveColor(palette.colors, place, to))
   },
 })
 

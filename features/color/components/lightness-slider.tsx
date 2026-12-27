@@ -3,8 +3,10 @@
 import { Slider } from "radix-ui"
 import { useId, useMemo } from "react"
 
+import { cn } from "@/lib/utils"
+
 import { type Choice, hexFor } from "../lib/color-choice"
-import { KNOB, knobTravel } from "../lib/knob"
+import { KNOB, KNOB_FOCUS, knobTravel } from "../lib/knob"
 
 /** How many steps the ramp is sampled at; each one costs a gamut search. */
 const STOPS = 12
@@ -59,7 +61,10 @@ export function LightnessSlider({
         <Slider.Thumb
           aria-labelledby={id}
           aria-valuetext={percent}
-          className="block rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.35)] after:absolute after:-inset-2"
+          className={cn(
+            "block rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.35)] after:absolute after:-inset-2",
+            KNOB_FOCUS
+          )}
           style={{ width: KNOB, height: KNOB, backgroundColor: hex }}
         />
       </Slider.Root>

@@ -62,6 +62,43 @@ describe("palettes", () => {
     ])
   })
 
+  test("a colour is found by what it is once its place has changed", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const paletteId = await artist.mutation(api.palettes.create, {
+      name: "Scheme",
+      colors: ["#111111", "#222222", "#333333", "#444444"],
+    })
+    const colours = async () =>
+      (await artist.query(api.palettes.list, {}))[0].colors
+    // Both pressed while all four were showing.
+    await artist.mutation(api.palettes.removeColorAt, {
+      paletteId,
+      index: 0,
+      hex: "#111111",
+    })
+    await artist.mutation(api.palettes.removeColorAt, {
+      paletteId,
+      index: 1,
+      hex: "#222222",
+    })
+    expect(await colours()).toEqual(["#333333", "#444444"])
+    await artist.mutation(api.palettes.reorder, {
+      paletteId,
+      from: 3,
+      to: 0,
+      hex: "#444444",
+    })
+    expect(await colours()).toEqual(["#444444", "#333333"])
+    // Gone already, it takes nothing else with it.
+    await artist.mutation(api.palettes.removeColorAt, {
+      paletteId,
+      index: 1,
+      hex: "#222222",
+    })
+    expect(await colours()).toEqual(["#444444", "#333333"])
+  })
+
   test("renaming and deleting", async () => {
     const t = setup()
     const artist = asUser(t, await createUser(t, "artist@example.com"))

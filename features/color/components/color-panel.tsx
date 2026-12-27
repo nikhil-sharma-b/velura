@@ -1,27 +1,54 @@
 "use client"
 
 import { EyedropperIcon, PlusIcon } from "@phosphor-icons/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/kbd"
-import { DEFAULT_PALETTE_NAME } from "@/convex/lib/palette"
+import { Skeleton } from "@/components/ui/skeleton"
 import type { Engine, EngineSnapshot } from "@/engine"
 import { useKeybindLabel } from "@/features/commands/hooks/use-keybinds"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { studioCommands } from "@/features/studio/lib/studio-commands"
 import { lastInputWasPointer } from "@/lib/input-modality"
+import { toast } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 
 import { type Choice, choiceFromHex, hexFor } from "../lib/color-choice"
-import type { PaletteStore } from "../lib/palette-store"
+import {
+  carryOut,
+  type PaletteChange,
+  type PaletteFailure,
+  paletteFailure,
+  supersedes,
+  wordsOf,
+} from "../lib/palette-change"
+import { RECENT_SHOWN, useShape } from "../lib/palette-shape"
+import type { PaletteRecord, PaletteStore } from "../lib/palette-store"
 import { ColorWheel } from "./color-wheel"
+import { DeletePaletteDialog } from "./delete-palette-dialog"
 import { HexField } from "./hex-field"
 import { LightnessSlider } from "./lightness-slider"
-import { PaletteSection } from "./palette-section"
-import { Swatch, SwatchRow } from "./swatch"
+import { PaletteReport } from "./palette-report"
+import { PalettePlace, PaletteSection } from "./palette-section"
+import { Swatch, SwatchPlaces, SwatchRow } from "./swatch"
 
-/** The recent colours that fit in one row. More of them are kept than that. */
-const RECENT_SHOWN = 8
+/** A change that did not go through, for as long as the picker says so. */
+type Failed = Readonly<{
+  change: PaletteChange
+  failure: PaletteFailure
+  /** What the card offered is being tried. */
+  busy: boolean
+  /** Which failure in a row this is, as the same one can come twice. */
+  nth: number
+}>
 
 /**
  * The colour picker (app redesign 05). It opens above the swatches on the
@@ -49,26 +76,69 @@ export function ColorPanel({
   onClose(): void
 }) {
   const state = store.usePaletteState()
-  const [problem, setProblem] = useState<string | null>(null)
+  const shape = useShape()
+  // Only what was waited for fades in as it lands.
+  const [waited] = useState(!state.loaded)
+  const landing = waited && "animate-in duration-tooltip fade-in-0"
+  const [failed, setFailed] = useState<Failed | null>(null)
   // A palette just created, so it opens with its name selected rather than
   // leaving the artist to find the rename affordance for it.
   const [naming, setNaming] = useState<string | null>(null)
 
+  // Gone while a change is still on its way, the picker has nowhere to say
+  // that it failed.
+  const open = useRef(false)
+  useLayoutEffect(() => {
+    open.current = true
+    return () => void (open.current = false)
+  }, [])
+
   /**
-   * Runs a store change and says so when it fails. Saving a colour is a small
-   * action, but a silent failure is how an artist loses a scheme: a full
-   * palette or a dropped connection has to reach them as words.
+   * Makes a change, and says so when it fails: a silent failure is how an
+   * artist loses a scheme. `instead` is the failed one it makes good. Resolves
+   * with whether it went through.
    */
-  const run = (work: Promise<unknown>) => {
-    setProblem(null)
-    void work.catch((error: unknown) =>
-      setProblem(
-        error instanceof Error
-          ? error.message
-          : "That change could not be saved."
+  const attempt = async (change: PaletteChange, instead?: PaletteChange) => {
+    try {
+      const made = await carryOut(change, store)
+      if (made) setNaming(made)
+      setFailed(
+        (now) =>
+          now &&
+          (now.change === instead || supersedes(change, now.change)
+            ? null
+            : now)
       )
+      return true
+    } catch (error) {
+      const failure = paletteFailure(change, error)
+      if (open.current)
+        setFailed((now) => ({
+          change,
+          failure,
+          busy: false,
+          nth: (now?.nth ?? 0) + 1,
+        }))
+      else
+        toast.error(`${wordsOf(failure.title)}. ${wordsOf(failure.happened)}`)
+      return false
+    }
+  }
+  /** What the card has to press: the change again, or a palette of its own. */
+  const takeOffer = (failed: Failed) => {
+    const { change, failure } = failed
+    setFailed({ ...failed, busy: true })
+    void attempt(
+      failure.offer === "start" && change.kind === "add"
+        ? { kind: "create", hex: change.hex }
+        : change,
+      change
     )
   }
+
+  const [asking, setAsking] = useState(false)
+  const [doomed, setDoomed] = useState<PaletteRecord | null>(null)
+  const deleted = useRef(false)
 
   const inHand = snapshot.color.hex
   const [choice, setChoice] = useState<Choice>(() => choiceFromHex(inHand))
@@ -100,6 +170,10 @@ export function ColorPanel({
   // itself. From here Tab goes on into it.
   const card = useRef<HTMLElement>(null)
   useEffect(() => card.current?.focus(), [])
+  // A card dismissed, or a palette deleted, takes the focus with it.
+  useEffect(() => {
+    if (document.activeElement === document.body) card.current?.focus()
+  }, [failed, state.palettes.length])
   // Hidden, it lost the focus to nothing. Put down by a key, the eyedropper
   // hands it back.
   const eyedropper = useRef<HTMLButtonElement>(null)
@@ -123,13 +197,10 @@ export function ColorPanel({
   )
 
   return (
-    <aside
-      ref={card}
-      tabIndex={-1}
+    <div
       hidden={picking}
-      aria-label="Colour picker"
-      data-testid="colour-panel"
       data-takes-pointer
+      className="absolute bottom-full left-1/2 mb-4 w-75 max-w-[calc(100vw-3rem)] -translate-x-1/2"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return
         // The eyedropper's to hear. Hidden, the card can still have the focus
@@ -138,118 +209,183 @@ export function ColorPanel({
         event.preventDefault()
         onClose()
       }}
-      className="scroll-rounded absolute bottom-full left-1/2 mb-4 flex max-h-[calc(100dvh-6.875rem)] w-75 max-w-[calc(100vw-3rem)] -translate-x-1/2 animate-in flex-col gap-4 overflow-y-auto rounded-xl raised p-4 duration-popover-in ease-appear fade-in-0 outline-none slide-in-from-bottom-2"
     >
-      {problem && (
-        <p role="alert" className="shrink-0 text-meta text-vermilion-ink">
-          {problem}
-        </p>
-      )}
+      <aside
+        ref={card}
+        tabIndex={-1}
+        aria-label="Colour picker"
+        aria-busy={!state.loaded}
+        data-testid="colour-panel"
+        className="scroll-rounded flex max-h-[calc(100dvh-6.875rem)] animate-in flex-col gap-4 overflow-y-auto rounded-xl raised p-4 duration-popover-in ease-appear fade-in-0 outline-none slide-in-from-bottom-2"
+      >
+        <div className="flex shrink-0 items-center gap-2">
+          <div
+            data-testid="current-colour"
+            data-colour={hex}
+            aria-label={`Current colour ${hex}`}
+            role="img"
+            className="size-9 shrink-0 rounded-md border border-[#1e1c19]/12"
+            style={{ backgroundColor: hex }}
+          />
+          <IconButton
+            ref={eyedropper}
+            size="icon-lg"
+            label="Eyedropper"
+            shortcut={
+              key && (
+                <span className="flex items-center gap-1 in-data-[slot=tooltip-content]:text-ink-3">
+                  Hold <Kbd>{key}</Kbd>
+                </span>
+              )
+            }
+            // Clear of the card, whose edge it would sit across.
+            sideOffset={24}
+            onClick={onEyedropper}
+            // Tab comes to it before the hex, which it stands to the right of.
+            className="order-last"
+          >
+            <EyedropperIcon />
+          </IconButton>
+          <HexField hex={hex} onChange={chooseHex} />
+        </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <div
-          data-testid="current-colour"
-          data-colour={hex}
-          aria-label={`Current colour ${hex}`}
-          role="img"
-          className="size-9 shrink-0 rounded-md border border-[#1e1c19]/12"
-          style={{ backgroundColor: hex }}
+        <ColorWheel
+          choice={choice}
+          hex={hex}
+          onChange={(turn) => choose({ ...choice, ...turn })}
         />
-        <HexField hex={hex} onChange={chooseHex} />
-        <IconButton
-          ref={eyedropper}
-          size="icon-lg"
-          label="Eyedropper"
-          shortcut={
-            key && (
-              <span className="flex items-center gap-1 in-data-[slot=tooltip-content]:text-ink-3">
-                Hold <Kbd>{key}</Kbd>
-              </span>
-            )
-          }
-          // Clear of the card, whose edge it would sit across.
-          sideOffset={24}
-          onClick={onEyedropper}
-        >
-          <EyedropperIcon />
-        </IconButton>
-      </div>
+        <LightnessSlider
+          choice={choice}
+          hex={hex}
+          onChange={(lightness) => choose({ ...choice, lightness })}
+        />
 
-      <ColorWheel
-        choice={choice}
-        hex={hex}
-        onChange={(turn) => choose({ ...choice, ...turn })}
-      />
-      <LightnessSlider
-        choice={choice}
-        hex={hex}
-        onChange={(lightness) => choose({ ...choice, lightness })}
-      />
+        <section className="flex shrink-0 flex-col gap-2 text-label leading-4">
+          <h3 className="text-ink-2">Recent</h3>
+          {!state.loaded && shape.recent > 0 ? (
+            <SwatchPlaces count={shape.recent} />
+          ) : state.recent.length === 0 ? (
+            <EmptyLine waiting={!state.loaded} className={cn(landing)}>
+              Colours you paint with collect here.
+            </EmptyLine>
+          ) : (
+            <SwatchRow
+              aria-label="Recent colours"
+              data-testid="recent-colours"
+              className={cn(landing)}
+              colors={state.recent.slice(0, RECENT_SHOWN)}
+              swatch={(recent, _, tabIndex) => (
+                <Swatch
+                  key={recent}
+                  hex={recent}
+                  label={`Recent colour ${recent}`}
+                  tabIndex={tabIndex}
+                  onClick={() => chooseHex(recent)}
+                />
+              )}
+            />
+          )}
+        </section>
 
-      <section className="flex shrink-0 flex-col gap-2 text-label leading-4">
-        <h3 className="text-ink-2">Recent</h3>
-        {state.recent.length === 0 ? (
-          <p className="text-ink-2">Colours you paint with collect here.</p>
+        <div className="h-px shrink-0 bg-hairline" />
+
+        <div className="flex h-7 shrink-0 items-center justify-between text-label">
+          <h3 className="text-ink-2">Palettes</h3>
+          <IconButton
+            size="icon-sm"
+            label="New palette"
+            disabled={!state.loaded}
+            onClick={() => void attempt({ kind: "create", hex })}
+          >
+            <PlusIcon className="size-6" />
+          </IconButton>
+        </div>
+        {!state.loaded && shape.palettes.length > 0 ? (
+          <div className={PALETTES}>
+            {shape.palettes.map((colors, index) => (
+              <PalettePlace key={index} colors={colors} />
+            ))}
+          </div>
+        ) : state.palettes.length === 0 ? (
+          <EmptyLine
+            waiting={!state.loaded}
+            className={cn("text-label leading-5", landing)}
+          >
+            No palettes yet. Start one from the colour you are on.
+          </EmptyLine>
         ) : (
-          <SwatchRow data-testid="recent-colours">
-            {state.recent.slice(0, RECENT_SHOWN).map((recent) => (
-              <Swatch
-                key={recent}
-                hex={recent}
-                label={`Recent colour ${recent}`}
-                onClick={() => chooseHex(recent)}
+          <div data-testid="palettes" className={cn(PALETTES, landing)}>
+            {state.palettes.map((palette) => (
+              <PaletteSection
+                key={palette.id}
+                palette={palette}
+                currentHex={hex}
+                onPick={chooseHex}
+                onChange={attempt}
+                onDelete={() => {
+                  deleted.current = false
+                  setDoomed(palette)
+                  setAsking(true)
+                }}
+                startNamed={palette.id === naming}
               />
             ))}
-          </SwatchRow>
+          </div>
         )}
-      </section>
-
-      <div className="h-px shrink-0 bg-hairline" />
-
-      <div className="flex h-7 shrink-0 items-center justify-between text-label">
-        <h3 className="text-ink-2">Palettes</h3>
-        <IconButton
-          size="icon-sm"
-          label="New palette"
-          onClick={() => {
-            setProblem(null)
-            void store
-              .create(DEFAULT_PALETTE_NAME, [hex])
-              .then(setNaming, () =>
-                setProblem("That palette could not be created.")
-              )
-          }}
-        >
-          <PlusIcon className="size-6" />
-        </IconButton>
-      </div>
-      {state.palettes.length > 0 ? (
-        // To the card's own edges, so the ring round a swatch is not cut off
-        // and the scrollbar stands at the side. Never less than one palette
-        // high: in a window too short for that, the card scrolls as well.
-        <div
-          data-testid="palettes"
-          className="scroll-rounded -mx-4 -my-4 flex min-h-22 flex-col gap-4 overflow-y-auto p-4"
-        >
-          {state.palettes.map((palette) => (
-            <PaletteSection
-              key={palette.id}
-              palette={palette}
-              store={store}
-              currentHex={hex}
-              onPick={chooseHex}
-              onRun={run}
-              startNamed={palette.id === naming}
-            />
-          ))}
-        </div>
-      ) : (
-        state.loaded && (
-          <p className="shrink-0 text-label leading-5 text-ink-2">
-            No palettes yet. Start one from the colour you are on.
-          </p>
-        )
+      </aside>
+      {failed && (
+        <PaletteReport
+          failure={failed.failure}
+          nth={failed.nth}
+          busy={failed.busy}
+          onOffer={() => takeOffer(failed)}
+          onDismiss={() => setFailed(null)}
+        />
       )}
-    </aside>
+      <DeletePaletteDialog
+        palette={doomed}
+        open={asking}
+        onOpenChange={setAsking}
+        onConfirm={(palette) => {
+          deleted.current = true
+          void attempt({ kind: "delete", palette })
+        }}
+        onCloseAutoFocus={(event) => {
+          // The menu it was asked from goes with the palette.
+          if (!deleted.current) return
+          event.preventDefault()
+          card.current?.focus()
+        }}
+      />
+    </div>
+  )
+}
+
+// To the card's own edges, so the ring round a swatch is not cut off and the
+// scrollbar stands at the side. Never less than one palette high: in a window
+// too short for that, the card scrolls as well.
+const PALETTES =
+  "scroll-rounded -mx-4 -my-4 flex min-h-22 flex-col gap-4 overflow-y-auto p-4"
+
+/**
+ * How something with nothing in it fills. While it is still being read, a bar
+ * stands in the line's place, and the line keeps its height.
+ */
+function EmptyLine({
+  waiting,
+  className,
+  children,
+}: {
+  waiting: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div className={cn("relative shrink-0 text-ink-2", className)}>
+      {waiting && (
+        <Skeleton className="absolute top-[0.5lh] h-2.5 w-36 -translate-y-1/2 rounded-[5px]" />
+      )}
+      <p className={waiting ? "invisible" : undefined}>{children}</p>
+    </div>
   )
 }

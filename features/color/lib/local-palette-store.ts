@@ -7,6 +7,7 @@ import {
   normaliseColors,
   normalisePaletteName,
   normaliseSwatch,
+  placeOf,
   recordRecent,
 } from "@/convex/lib/palette"
 
@@ -93,11 +94,16 @@ export function createLocalPalettes(storage: KeyValueStorage) {
     async addColor(id: string, hex: string) {
       patch(id, (palette) => [...palette.colors, hex])
     },
-    async removeColorAt(id: string, index: number) {
-      patch(id, (palette) => palette.colors.filter((_, at) => at !== index))
+    async removeColorAt(id: string, index: number, hex: string) {
+      patch(id, ({ colors }) => {
+        const place = placeOf(colors, index, hex)
+        return colors.filter((_, at) => at !== place)
+      })
     },
-    async reorder(id: string, from: number, to: number) {
-      patch(id, (palette) => moveColor(palette.colors, from, to))
+    async reorder(id: string, from: number, to: number, hex: string) {
+      patch(id, ({ colors }) =>
+        moveColor(colors, placeOf(colors, from, hex), to)
+      )
     },
     /** Drops the palettes that have been carried into an account (23/22). */
     keepOnly(palettes: readonly PaletteRecord[]) {

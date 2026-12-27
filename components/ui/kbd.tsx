@@ -4,6 +4,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  BackspaceIcon,
   CommandIcon,
   OptionIcon,
 } from "@phosphor-icons/react/ssr"
@@ -61,8 +62,11 @@ const ICONS: Record<
   "→": { Glyph: ArrowRightIcon, extent: 200 },
   "↑": { Glyph: ArrowUpIcon, extent: 200 },
   "↓": { Glyph: ArrowDownIcon, extent: 200 },
+  // Wide too, and with a cross to make out inside it, so it is let stand a
+  // little over.
+  "⌫": { Glyph: BackspaceIcon, extent: 160 },
 }
-const SYMBOLS = /([⌘⇧⌥←→↑↓])/
+const SYMBOLS = /([⌘⇧⌥←→↑↓⌫])/
 
 function glyphs(text: string) {
   return text

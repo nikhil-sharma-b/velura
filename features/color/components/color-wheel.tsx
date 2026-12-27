@@ -2,11 +2,18 @@
 
 import { useEffect, useId, useRef } from "react"
 
+import { Kbd } from "@/components/ui/kbd"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { encodeTransfer } from "@/engine/color/display-transform"
 import { maxSrgbChroma, oklabToLinearSrgb } from "@/engine/color/oklch"
+import { cn } from "@/lib/utils"
 
 import type { Choice } from "../lib/color-choice"
-import { KNOB, knobTravel } from "../lib/knob"
+import { KNOB, KNOB_FOCUS, knobTravel } from "../lib/knob"
 
 /** Across, in CSS px. */
 const SIZE = 220
@@ -16,6 +23,8 @@ const SIZE = 220
  * centre stops rather than at the rim.
  */
 const REACH = 1 - KNOB / SIZE
+/** From the wheel's side to the picker's, which is 300 across. */
+const MARGIN = 40
 
 /**
  * Hue round the rim and saturation out from the centre, drawn at the
@@ -104,6 +113,8 @@ export function ColorWheel({
   }
 
   const radians = (hue * Math.PI) / 180
+  const across = (1 + saturation * Math.cos(radians)) / 2
+  const down = (1 - saturation * Math.sin(radians)) / 2
   return (
     <div
       className="relative mx-auto aspect-square shrink-0 touch-none"
@@ -126,25 +137,52 @@ export function ColorWheel({
       <p id={keysId} className="sr-only">
         Left and right turn the hue; up and down change the saturation.
       </p>
-      <div
-        role="slider"
-        tabIndex={0}
-        aria-label="Hue"
-        aria-valuemin={0}
-        aria-valuemax={360}
-        aria-valuenow={Math.round(hue)}
-        aria-valuetext={`${Math.round(hue)}°, saturation ${Math.round(saturation * 100)}%`}
-        aria-describedby={keysId}
-        onKeyDown={step}
-        className="absolute -translate-1/2 rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.25)]"
-        style={{
-          width: KNOB,
-          height: KNOB,
-          left: knobTravel((1 + saturation * Math.cos(radians)) / 2),
-          top: knobTravel((1 - saturation * Math.sin(radians)) / 2),
-          backgroundColor: hex,
-        }}
-      />
+      <Tooltip>
+        {/* For the keyboard alone, whose keys it names: a pointer has the
+            wheel to go by. */}
+        <TooltipTrigger
+          asChild
+          onPointerMove={(event) => event.preventDefault()}
+        >
+          <div
+            role="slider"
+            tabIndex={0}
+            aria-label="Hue"
+            aria-valuemin={0}
+            aria-valuemax={360}
+            aria-valuenow={Math.round(hue)}
+            aria-valuetext={`${Math.round(hue)}°, saturation ${Math.round(saturation * 100)}%`}
+            aria-describedby={keysId}
+            onKeyDown={step}
+            className={cn(
+              "absolute -translate-1/2 rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.25)]",
+              KNOB_FOCUS
+            )}
+            style={{
+              width: KNOB,
+              height: KNOB,
+              left: knobTravel(across),
+              top: knobTravel(down),
+              backgroundColor: hex,
+            }}
+          />
+        </TooltipTrigger>
+        {/* Beside the picker at the thumb's height, so it covers no colour. */}
+        <TooltipContent
+          side="right"
+          sideOffset={(SIZE - KNOB) * (1 - across) + MARGIN + 8}
+        >
+          <span className="flex items-center gap-1">
+            Hue
+            <Kbd className="in-data-[slot=tooltip-content]:text-inherit">
+              ← →
+            </Kbd>
+          </span>
+          <span className="flex items-center gap-1 in-data-[slot=tooltip-content]:text-ink-3">
+            Saturation <Kbd>↑ ↓</Kbd>
+          </span>
+        </TooltipContent>
+      </Tooltip>
     </div>
   )
 }
