@@ -1,320 +1,51 @@
 "use client"
 
-import { PlusIcon, TrashIcon, XIcon } from "@phosphor-icons/react"
-import { useMemo, useState } from "react"
+import { EyedropperIcon, PlusIcon } from "@phosphor-icons/react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/kbd"
-import { Label } from "@/components/ui/label"
-import { Slider } from "@/components/ui/slider"
-import {
-  clampChromaToSrgb,
-  maxSrgbChroma,
-  type Oklch,
-  oklchToWorking,
-  parseHex,
-  workingToHex,
-  workingToOklch,
-  hexToWorking,
-} from "@/engine/color/oklch"
+import { DEFAULT_PALETTE_NAME } from "@/convex/lib/palette"
 import type { Engine, EngineSnapshot } from "@/engine"
 import { useKeybindLabel } from "@/features/commands/hooks/use-keybinds"
-import { studioCommands } from "@/features/studio/lib/studio-commands"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
+import { studioCommands } from "@/features/studio/lib/studio-commands"
+import { lastInputWasPointer } from "@/lib/input-modality"
 
-import type { PaletteRecord, PaletteStore } from "../lib/palette-store"
+import { type Choice, choiceFromHex, hexFor } from "../lib/color-choice"
+import type { PaletteStore } from "../lib/palette-store"
 import { ColorWheel } from "./color-wheel"
-import { IconButton } from "@/components/ui/icon-button"
+import { HexField } from "./hex-field"
+import { LightnessSlider } from "./lightness-slider"
+import { PaletteSection } from "./palette-section"
+import { Swatch, SwatchRow } from "./swatch"
+
+/** The recent colours that fit in one row. More of them are kept than that. */
+const RECENT_SHOWN = 8
 
 /**
- * How the artist holds a colour while choosing it: lightness and hue as OKLCH
- * gives them, and saturation as a *fraction* of the chroma this lightness and
- * hue can actually hold. The fraction is what is kept in state rather than the
- * chroma itself, so dragging lightness or hue keeps a colour as saturated as
- * it was instead of quietly desaturating it against a ceiling that moved.
- */
-type Choice = { lightness: number; saturation: number; hue: number }
-
-function toOklch({ lightness, saturation, hue }: Choice): Oklch {
-  return { lightness, chroma: saturation * maxSrgbChroma(lightness, hue), hue }
-}
-
-function toChoice(color: Oklch): Choice {
-  const ceiling = maxSrgbChroma(color.lightness, color.hue)
-  return {
-    lightness: color.lightness,
-    saturation: ceiling > 0 ? Math.min(1, color.chroma / ceiling) : 0,
-    hue: color.hue,
-  }
-}
-
-function choiceFromHex(hex: string): Choice {
-  return toChoice(clampChromaToSrgb(workingToOklch(hexToWorking(hex))))
-}
-
-function hexFor(choice: Choice): string {
-  return workingToHex(oklchToWorking(toOklch(choice)))
-}
-
-/**
- * A CSS gradient sampled along one axis, in the colours it is choosing
- * between, with the other two axes held where they are. Only the held axes are
- * passed, so a gradient is rebuilt only when something it actually shows has
- * moved — which matters, because each stop costs a gamut search.
- */
-function ramp(axis: keyof Choice, held: Partial<Choice>, stops = 12): string {
-  const range = axis === "hue" ? 360 : 1
-  const colors = Array.from({ length: stops + 1 }, (_, step) =>
-    hexFor({
-      lightness: 0,
-      saturation: 0,
-      hue: 0,
-      ...held,
-      [axis]: (step / stops) * range,
-    })
-  )
-  return `linear-gradient(to right, ${colors.join(", ")})`
-}
-
-function ColorSlider({
-  label,
-  value,
-  max,
-  gradient,
-  format,
-  onChange,
-  onCommit,
-}: {
-  label: string
-  value: number
-  max: number
-  gradient: string
-  format: string
-  onChange(value: number): void
-  onCommit(): void
-}) {
-  const id = `colour-${label.toLowerCase()}`
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between">
-        <Label id={id} className="text-xs">
-          {label}
-        </Label>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {format}
-        </span>
-      </div>
-      {/* The track carries the gradient so the slider shows the colours it is
-          choosing between, which is most of what makes a picker readable. */}
-      <div
-        className="rounded-full ring-1 ring-foreground/15 ring-inset"
-        style={{ background: gradient }}
-      >
-        <Slider
-          aria-labelledby={id}
-          min={0}
-          max={max}
-          step={max / 360}
-          value={[value]}
-          onValueChange={([next]) => onChange(next)}
-          onValueCommit={onCommit}
-          className="py-1.5 [&_[data-slot=slider-range]]:bg-transparent [&_[data-slot=slider-track]]:bg-transparent"
-        />
-      </div>
-    </div>
-  )
-}
-
-function Swatch({
-  hex,
-  label,
-  onClick,
-  onRemove,
-  draggable,
-  onDragStart,
-  onDrop,
-}: {
-  hex: string
-  label: string
-  onClick(): void
-  onRemove?(): void
-  draggable?: boolean
-  onDragStart?(): void
-  onDrop?(): void
-}) {
-  return (
-    <div className="group/swatch relative">
-      <button
-        type="button"
-        aria-label={label}
-        title={hex}
-        draggable={draggable}
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = "move"
-          event.dataTransfer.setData("text/plain", hex)
-          onDragStart?.()
-        }}
-        onDragOver={(event) => {
-          if (!onDrop) return
-          event.preventDefault()
-          event.dataTransfer.dropEffect = "move"
-        }}
-        onDrop={(event) => {
-          if (!onDrop) return
-          event.preventDefault()
-          onDrop()
-        }}
-        onClick={onClick}
-        className="size-7 rounded-md border border-border/70 shadow-sm transition hover:scale-105 motion-reduce:transition-none"
-        style={{ backgroundColor: hex }}
-      />
-      {onRemove && (
-        <IconButton
-          label="Remove"
-          aria-label={`Remove ${hex}`}
-          onClick={onRemove}
-          // Out of the way until the swatch is reached for, but never out of
-          // the DOM: a keyboard can still tab to it, and focus reveals it. It
-          // takes no more than it is drawn at, as the rest is the swatch.
-          className="pointer-events-none absolute -top-1 -right-1 size-4 rounded-full border-hairline bg-paper-raised text-ink-2 opacity-0 transition-opacity group-hover/swatch:pointer-events-auto group-hover/swatch:opacity-100 after:hidden focus-visible:pointer-events-auto focus-visible:opacity-100"
-        >
-          <XIcon className="size-3" />
-        </IconButton>
-      )}
-    </div>
-  )
-}
-
-function PaletteSection({
-  palette,
-  store,
-  currentHex,
-  onPick,
-  onRun,
-  startNamed,
-}: {
-  palette: PaletteRecord
-  store: PaletteStore
-  currentHex: string
-  onPick(hex: string): void
-  onRun(work: Promise<unknown>): void
-  /** True for a palette just created, which opens waiting for its name. */
-  startNamed: boolean
-}) {
-  const [dragging, setDragging] = useState<number | null>(null)
-  const [name, setName] = useState(palette.name)
-  const [editing, setEditing] = useState(startNamed)
-  // The palette appears in the list before `create` resolves with its id, so
-  // this section usually mounts a moment before it is told it is the new one.
-  const [wasNamed, setWasNamed] = useState(startNamed)
-  if (startNamed !== wasNamed) {
-    setWasNamed(startNamed)
-    if (startNamed) setEditing(true)
-  }
-  // Adjusting state during render rather than in an effect: React re-runs this
-  // component before touching the DOM, so the field never paints a stale name.
-  const [lastName, setLastName] = useState(palette.name)
-  if (lastName !== palette.name) {
-    setLastName(palette.name)
-    setName(palette.name)
-  }
-
-  return (
-    <section className="space-y-1.5" data-testid={`palette-${palette.name}`}>
-      <div className="flex items-center gap-1">
-        {editing ? (
-          <Input
-            autoFocus
-            aria-label="Palette name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            onBlur={() => {
-              setEditing(false)
-              if (name.trim() && name !== palette.name)
-                onRun(store.rename(palette.id, name))
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur()
-              if (event.key === "Escape") {
-                event.preventDefault()
-                setName(palette.name)
-                setEditing(false)
-              }
-            }}
-            className="h-7 text-xs"
-          />
-        ) : (
-          <button
-            type="button"
-            // A single click, so the name is reachable by keyboard too: a
-            // palette the spec calls named must be nameable without a mouse.
-            onClick={() => setEditing(true)}
-            aria-label={`Rename ${palette.name}`}
-            className="flex-1 truncate text-left text-xs font-medium"
-          >
-            {palette.name}
-          </button>
-        )}
-        <IconButton
-          size="icon-sm"
-          label="Add this colour"
-          aria-label={`Add the current colour to ${palette.name}`}
-          onClick={() => onRun(store.addColor(palette.id, currentHex))}
-        >
-          <PlusIcon />
-        </IconButton>
-        <IconButton
-          size="icon-sm"
-          label="Delete"
-          aria-label={`Delete ${palette.name}`}
-          onClick={() => onRun(store.remove(palette.id))}
-        >
-          <TrashIcon />
-        </IconButton>
-      </div>
-      {palette.colors.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Empty. Add the colour you are painting with.
-        </p>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">
-          {palette.colors.map((hex, index) => (
-            <Swatch
-              key={`${hex}-${index}`}
-              hex={hex}
-              label={`${palette.name} colour ${index + 1}, ${hex}`}
-              draggable
-              onDragStart={() => setDragging(index)}
-              onDrop={() => {
-                if (dragging !== null && dragging !== index)
-                  onRun(store.reorder(palette.id, dragging, index))
-                setDragging(null)
-              }}
-              onClick={() => onPick(hex)}
-              onRemove={() => onRun(store.removeColorAt(palette.id, index))}
-            />
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
-/**
- * The colour picker (23). It opens in place above the swatches on the bottom
- * edge and stays there until it is closed: choosing a colour is something an
- * artist does while looking at the painting, not in a dialog over it.
+ * The colour picker (app redesign 05). It opens above the swatches on the
+ * bottom edge and grows upward from there, so nothing on the edge moves. With
+ * more palettes than there is room for, only their list scrolls.
+ *
+ * While the eyedropper is up it is out of the way, as the colour wanted may be
+ * under it, and it is back once a colour is picked.
  */
 export function ColorPanel({
   engine,
   snapshot,
   store,
+  picking,
+  onEyedropper,
   onClose,
 }: {
-  engine: Engine
-  snapshot: EngineSnapshot
+  engine: Pick<Engine, "dispatch">
+  snapshot: Pick<EngineSnapshot, "color">
   store: PaletteStore
+  /** The next press on the canvas picks up its colour. */
+  picking: boolean
+  /** Takes up the eyedropper for one press. */
+  onEyedropper(): void
   onClose(): void
 }) {
   const state = store.usePaletteState()
@@ -338,191 +69,187 @@ export function ColorPanel({
       )
     )
   }
-  const [choice, setChoice] = useState<Choice>(() =>
-    choiceFromHex(snapshot.color.hex)
-  )
-  const [hexText, setHexText] = useState(snapshot.color.hex)
-  const hex = useMemo(() => hexFor(choice), [choice])
-  // The lightness ramp costs a gamut search per stop, so it is rebuilt only
-  // when the hue or saturation it is drawn against moves.
-  const { saturation, hue } = choice
-  const lightnessRamp = useMemo(
-    () => ramp("lightness", { saturation, hue }),
-    [saturation, hue]
-  )
 
+  const inHand = snapshot.color.hex
+  const [choice, setChoice] = useState<Choice>(() => choiceFromHex(inHand))
+  const hex = useMemo(() => hexFor(choice), [choice])
   // The engine owns the ink, and the eyedropper changes it without going
-  // through this panel. When it does, the sliders follow the canvas — adjusted
+  // through this panel. When it does, the picker follows the canvas — adjusted
   // during render rather than in an effect, so no frame shows the old colour.
   // Only a colour the panel did not itself send counts, which is what
   // comparing against the last dispatched hex distinguishes.
-  // The eyedropper's key as the registry has it; `formatChord` spells it for
-  // the keyboard in front of the artist (⌥ on a Mac, Alt elsewhere).
-  const altLabel = useKeybindLabel(
+  const [sentHex, setSentHex] = useState(inHand)
+  if (inHand !== sentHex) {
+    setSentHex(inHand)
+    setChoice(choiceFromHex(inHand))
+  }
+
+  const choose = (next: Choice) => {
+    const nextHex = hexFor(next)
+    setChoice(next)
+    setSentHex(nextHex)
+    void engine.dispatch({ type: "setColor", hex: nextHex })
+  }
+  const chooseHex = (next: string) => {
+    // A grey's hex has no hue, so choosing the colour already shown keeps the
+    // hue the artist was on rather than one read back from the hex.
+    if (next !== hex) choose(choiceFromHex(next))
+  }
+
+  // The card itself, not its first field, which would keep the canvas keys to
+  // itself. From here Tab goes on into it.
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => card.current?.focus(), [])
+  // Hidden, it lost the focus to nothing. Put down by a key, the eyedropper
+  // hands it back.
+  const eyedropper = useRef<HTMLButtonElement>(null)
+  const wasPicking = useRef(picking)
+  useEffect(() => {
+    if (
+      wasPicking.current &&
+      !picking &&
+      !lastInputWasPointer() &&
+      document.activeElement === document.body
+    )
+      eyedropper.current?.focus()
+    wasPicking.current = picking
+  }, [picking])
+
+  // The eyedropper's key as the registry has it, spelled for the keyboard in
+  // front of the artist (⌥ on a Mac, Alt elsewhere).
+  const key = useKeybindLabel(
     useBoundRegistry(studioCommands),
     "tool.eyedropper"
   )
 
-  const [sentHex, setSentHex] = useState(snapshot.color.hex)
-  if (snapshot.color.hex !== sentHex) {
-    setSentHex(snapshot.color.hex)
-    setChoice(choiceFromHex(snapshot.color.hex))
-    setHexText(snapshot.color.hex)
-  }
-
-  const apply = (next: Choice) => {
-    setChoice(next)
-    const nextHex = hexFor(next)
-    setHexText(nextHex)
-    setSentHex(nextHex)
-    void engine.dispatch({ type: "setColor", hex: nextHex })
-  }
-
-  /** A colour the artist has settled on, rather than dragged through. */
-  const commitColor = (nextHex: string) => {
-    // A grey's hex has no hue, so settling on the colour already shown keeps
-    // the hue the artist was on rather than one read back from the hex.
-    if (nextHex !== hexFor(choice)) setChoice(choiceFromHex(nextHex))
-    setHexText(nextHex)
-    setSentHex(nextHex)
-    void engine.dispatch({ type: "setColor", hex: nextHex })
-    run(store.recordUsed(nextHex))
-  }
-
   return (
-    <div
-      className="flex flex-col gap-3 border-b border-border/70 p-3"
+    <aside
+      ref={card}
+      tabIndex={-1}
+      hidden={picking}
+      aria-label="Colour picker"
       data-testid="colour-panel"
+      data-takes-pointer
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return
+        // The eyedropper's to hear. Hidden, the card can still have the focus
+        // for a frame.
+        if (picking) return
+        event.preventDefault()
+        onClose()
+      }}
+      className="scroll-rounded absolute bottom-full left-1/2 mb-4 flex max-h-[calc(100dvh-6.875rem)] w-75 max-w-[calc(100vw-3rem)] -translate-x-1/2 animate-in flex-col gap-4 overflow-y-auto rounded-xl raised p-4 duration-popover-in ease-appear fade-in-0 outline-none slide-in-from-bottom-2"
     >
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium">Colour</h2>
-        <IconButton
-          label="Close colour picker"
-          variant="ghost"
-          size="icon-sm"
-          onClick={onClose}
-        >
-          <XIcon />
-        </IconButton>
-      </div>
-
       {problem && (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="shrink-0 text-meta text-vermilion-ink">
           {problem}
         </p>
       )}
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <div
           data-testid="current-colour"
           data-colour={hex}
           aria-label={`Current colour ${hex}`}
           role="img"
-          className="size-10 shrink-0 rounded-lg border border-border/70 shadow-inner"
+          className="size-9 shrink-0 rounded-md border border-[#1e1c19]/12"
           style={{ backgroundColor: hex }}
         />
-        <Input
-          aria-label="Hex colour"
-          value={hexText}
-          spellCheck={false}
-          onChange={(event) => {
-            const text = event.target.value
-            setHexText(text)
-            // Typed hex applies as soon as it is a colour, so the canvas keeps
-            // up with the field; the field keeps whatever was typed until it
-            // is committed, so a half-typed value is not rewritten underneath.
-            if (parseHex(text)) apply(choiceFromHex(text))
-          }}
-          onBlur={() =>
-            parseHex(hexText) ? commitColor(hexFor(choice)) : setHexText(hex)
+        <HexField hex={hex} onChange={chooseHex} />
+        <IconButton
+          ref={eyedropper}
+          size="icon-lg"
+          label="Eyedropper"
+          shortcut={
+            key && (
+              <span className="flex items-center gap-1 in-data-[slot=tooltip-content]:text-ink-3">
+                Hold <Kbd>{key}</Kbd>
+              </span>
+            )
           }
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur()
-          }}
-          className="h-9 text-sm tabular-nums"
-        />
+          // Clear of the card, whose edge it would sit across.
+          sideOffset={24}
+          onClick={onEyedropper}
+        >
+          <EyedropperIcon />
+        </IconButton>
       </div>
 
       <ColorWheel
-        lightness={choice.lightness}
-        hue={choice.hue}
-        saturation={choice.saturation}
+        choice={choice}
         hex={hex}
-        onChange={(turn) => apply({ ...choice, ...turn })}
-        onCommit={() => commitColor(hex)}
+        onChange={(turn) => choose({ ...choice, ...turn })}
       />
-      <ColorSlider
-        label="Lightness"
-        value={choice.lightness}
-        max={1}
-        format={`${Math.round(choice.lightness * 100)}%`}
-        gradient={lightnessRamp}
-        onChange={(lightness) => apply({ ...choice, lightness })}
-        onCommit={() => commitColor(hex)}
+      <LightnessSlider
+        choice={choice}
+        hex={hex}
+        onChange={(lightness) => choose({ ...choice, lightness })}
       />
 
-      <section className="space-y-1.5">
-        <Label className="text-xs">Recent</Label>
+      <section className="flex shrink-0 flex-col gap-2 text-label leading-4">
+        <h3 className="text-ink-2">Recent</h3>
         {state.recent.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Colours you paint with collect here.
-          </p>
+          <p className="text-ink-2">Colours you paint with collect here.</p>
         ) : (
-          <div className="flex flex-wrap gap-1.5" data-testid="recent-colours">
-            {state.recent.map((recent) => (
+          <SwatchRow data-testid="recent-colours">
+            {state.recent.slice(0, RECENT_SHOWN).map((recent) => (
               <Swatch
                 key={recent}
                 hex={recent}
                 label={`Recent colour ${recent}`}
-                onClick={() => commitColor(recent)}
+                onClick={() => chooseHex(recent)}
               />
             ))}
-          </div>
+          </SwatchRow>
         )}
-        {/* The eyedropper's button is on another edge, and its key is only held.
-            This is where an artist looks when they want a colour, so it is
-            where the way to take one off the canvas belongs. */}
-        <p className="text-xs text-muted-foreground">
-          Hold <Kbd>{altLabel}</Kbd> and click the canvas to pick a colour from
-          it.
-        </p>
       </section>
 
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs">Palettes</Label>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="New palette"
-            onClick={() =>
-              void store
-                .create("Untitled palette", [hex])
-                .then(setNaming, () =>
-                  setProblem("That palette could not be created.")
-                )
-            }
-          >
-            <PlusIcon /> New
-          </Button>
+      <div className="h-px shrink-0 bg-hairline" />
+
+      <div className="flex h-7 shrink-0 items-center justify-between text-label">
+        <h3 className="text-ink-2">Palettes</h3>
+        <IconButton
+          size="icon-sm"
+          label="New palette"
+          onClick={() => {
+            setProblem(null)
+            void store
+              .create(DEFAULT_PALETTE_NAME, [hex])
+              .then(setNaming, () =>
+                setProblem("That palette could not be created.")
+              )
+          }}
+        >
+          <PlusIcon className="size-6" />
+        </IconButton>
+      </div>
+      {state.palettes.length > 0 ? (
+        // To the card's own edges, so the ring round a swatch is not cut off
+        // and the scrollbar stands at the side. Never less than one palette
+        // high: in a window too short for that, the card scrolls as well.
+        <div
+          data-testid="palettes"
+          className="scroll-rounded -mx-4 -my-4 flex min-h-22 flex-col gap-4 overflow-y-auto p-4"
+        >
+          {state.palettes.map((palette) => (
+            <PaletteSection
+              key={palette.id}
+              palette={palette}
+              store={store}
+              currentHex={hex}
+              onPick={chooseHex}
+              onRun={run}
+              startNamed={palette.id === naming}
+            />
+          ))}
         </div>
-        {state.palettes.map((palette) => (
-          <PaletteSection
-            key={palette.id}
-            palette={palette}
-            store={store}
-            currentHex={hex}
-            onPick={commitColor}
-            onRun={run}
-            startNamed={palette.id === naming}
-          />
-        ))}
-        {state.loaded && state.palettes.length === 0 && (
-          <p className="text-xs text-muted-foreground">
+      ) : (
+        state.loaded && (
+          <p className="shrink-0 text-label leading-5 text-ink-2">
             No palettes yet. Start one from the colour you are on.
           </p>
-        )}
-      </div>
-    </div>
+        )
+      )}
+    </aside>
   )
 }

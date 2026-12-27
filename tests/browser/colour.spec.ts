@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import {
+  brushCard,
+  brushDot,
+  expect,
+  openBrushCard,
+  openBrushEditor,
+  test,
+} from "./studio-test"
 
 const WIDTH = 200
 const HEIGHT = 120
@@ -83,59 +90,184 @@ test.describe("the ink the engine paints in", () => {
   })
 })
 
-/** The picker, in the studio the artist actually opens. */
+/** The picker, in the studio the artist actually opens (app redesign 05). */
 test.describe("the colour picker", () => {
-  async function openPicker(page: Page) {
+  const picker = (page: Page) => page.getByTestId("colour-panel")
+  const swatch = (page: Page) =>
+    page.getByRole("button", { name: "Colour", exact: true })
+  const hexField = (page: Page) =>
+    page.getByRole("textbox", { name: "Hex colour" })
+  const recent = (page: Page) =>
+    page.getByTestId("recent-colours").getByRole("button")
+  const undo = (page: Page) => page.getByRole("button", { name: "Undo" })
+
+  async function openStudio(page: Page) {
     await page.goto("/")
     await expect(page.getByRole("main")).toHaveAttribute(
       "data-engine-status",
       "ready"
     )
-    await page.getByRole("button", { name: "Colour", exact: true }).click()
-    await expect(page.getByTestId("colour-panel")).toBeVisible()
+  }
+
+  /** Where the picker ends up, once it has risen into place. */
+  async function pickerBox(page: Page) {
+    await picker(page).evaluate((element) =>
+      Promise.all(element.getAnimations().map((each) => each.finished))
+    )
+    return (await picker(page).boundingBox())!
+  }
+
+  async function openPicker(page: Page) {
+    await openStudio(page)
+    await swatch(page).click()
+    await expect(picker(page)).toBeVisible()
+  }
+
+  /** What this browser kept from before: palettes, and colours painted with. */
+  async function keep(
+    page: Page,
+    kept: {
+      recent?: string[]
+      palettes?: { id: string; name: string; colors: string[] }[]
+    }
+  ) {
+    await page.addInitScript(
+      (state) => {
+        if (!localStorage.getItem("velura.palettes"))
+          localStorage.setItem("velura.palettes", JSON.stringify(state))
+      },
+      { recent: [], palettes: [], ...kept }
+    )
+  }
+
+  /** Clear of the picker, which stands in the middle of the window. */
+  async function stroke(page: Page) {
+    await page.mouse.move(200, 200)
+    await page.mouse.down()
+    await page.mouse.move(320, 260, { steps: 8 })
+    await page.mouse.up()
   }
 
   const currentColour = (page: Page) =>
     page.getByTestId("current-colour").getAttribute("data-colour")
 
-  test("opens above the swatches, and moves neither them nor its own wheel", async ({
+  test("opens 16 above the swatches, over the middle of them, and moves nothing", async ({
     page,
   }) => {
-    const colour = page.getByRole("button", { name: "Colour", exact: true })
-    await page.goto("/")
-    const before = (await colour.boundingBox())!
-    await openPicker(page)
-    expect(await colour.boundingBox()).toEqual(before)
-    const panel = (await page.getByTestId("colour-panel").boundingBox())!
-    expect(panel.y + panel.height).toBeLessThan(before.y)
-
-    // The recent colours grow under the wheel, not up into it.
-    const wheel = page.getByTestId("colour-panel").locator("canvas")
-    const at = await wheel.boundingBox()
-    for (const hex of ["#c08a4d", "#3a7d44", "#335c98"]) {
-      await page.getByLabel("Hex colour").fill(hex)
-      await page.getByLabel("Hex colour").press("Enter")
-    }
-    await expect(
-      page.getByTestId("recent-colours").getByRole("button")
-    ).toHaveCount(3)
-    expect(await wheel.boundingBox()).toEqual(at)
+    await openStudio(page)
+    const colours = page.getByRole("group", { name: "Colours" })
+    const before = (await colours.boundingBox())!
+    const dot = await brushDot(page).boundingBox()
+    await swatch(page).click()
+    const box = await pickerBox(page)
+    expect(box.width).toBe(300)
+    expect(box.y + box.height).toBeCloseTo(before.y - 16, 0)
+    expect(box.x + box.width / 2).toBeCloseTo(before.x + before.width / 2, 0)
+    expect(await colours.boundingBox()).toEqual(before)
+    expect(await brushDot(page).boundingBox()).toEqual(dot)
   })
 
-  test("hex typed in is hex shown back", async ({ page }) => {
+  test("Escape closes it, and so does a stroke, which lands", async ({
+    page,
+  }) => {
+    await openStudio(page)
+    await swatch(page).focus()
+    await page.keyboard.press("Enter")
+    await expect(picker(page)).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(picker(page)).toHaveCount(0)
+    await expect(swatch(page)).toBeFocused()
+
+    await swatch(page).click()
+    await expect(undo(page)).toBeDisabled()
+    await stroke(page)
+    await expect(picker(page)).toHaveCount(0)
+    await expect(undo(page)).toBeEnabled()
+  })
+
+  test("Escape closes it before the brush editor, wherever the focus is", async ({
+    page,
+  }) => {
+    await openStudio(page)
+    const editor = await openBrushEditor(page)
+    const tab = editor.getByRole("tab", { name: "Shape" })
+    for (const focus of [
+      () => tab.focus(),
+      () => hexField(page).focus(),
+      () => page.evaluate(() => (document.activeElement as HTMLElement).blur()),
+    ]) {
+      await swatch(page).click()
+      await expect(picker(page)).toBeVisible()
+      await focus()
+      await page.keyboard.press("Escape")
+      await expect(picker(page)).toHaveCount(0)
+      await expect(editor).toBeVisible()
+    }
+    // The eyedropper goes before either, and brings the picker back.
+    await swatch(page).click()
+    await picker(page).getByRole("button", { name: "Eyedropper" }).click()
+    await expect(picker(page)).toBeHidden()
+    await tab.focus()
+    await page.keyboard.press("Escape")
+    await expect(picker(page)).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(picker(page)).toHaveCount(0)
+    await expect(editor).toBeVisible()
+
+    await page.keyboard.press("Escape")
+    await expect(editor).toHaveCount(0)
+  })
+
+  test("it and the brush card give way to each other", async ({ page }) => {
     await openPicker(page)
-    const hex = page.getByRole("textbox", { name: "Hex colour" })
+    await openBrushCard(page)
+    await expect(picker(page)).toHaveCount(0)
+    await swatch(page).click()
+    await expect(picker(page)).toBeVisible()
+    await expect(brushCard(page)).toHaveCount(0)
+  })
+
+  test("hex applies as soon as it is a colour, and says so until it is", async ({
+    page,
+  }) => {
+    await openPicker(page)
+    const hex = hexField(page)
     await hex.fill("#3d7ac2")
-    await hex.press("Enter")
     expect(await currentColour(page)).toBe("#3d7ac2")
-    await expect(hex).toHaveValue("#3d7ac2")
+    await expect(swatch(page)).toHaveCSS(
+      "background-color",
+      "rgb(61, 122, 194)"
+    )
+    await hex.press("Enter")
+    await expect(hex).toHaveValue("3D7AC2")
+
+    const wheel = picker(page).locator("canvas")
+    await pickerBox(page)
+    const at = await wheel.boundingBox()
+    await hex.fill("D95G2")
+    await expect(hex).toHaveAttribute("aria-invalid", "true")
+    await expect(picker(page).getByText("Not a colour")).toBeVisible()
+    expect(await wheel.boundingBox()).toEqual(at)
+    expect(await currentColour(page)).toBe("#3d7ac2")
+
+    // Left, it goes back to the last good colour.
+    await hex.blur()
+    await expect(hex).toHaveValue("3D7AC2")
+    await expect(picker(page).getByText("Not a colour")).toHaveCount(0)
+
+    // Escape drops what is half typed first, and then closes the picker.
+    await hex.fill("12")
+    await page.keyboard.press("Escape")
+    await expect(hex).toHaveValue("3D7AC2")
+    await page.keyboard.press("Escape")
+    await expect(picker(page)).toHaveCount(0)
   })
 
   test("the sliders are perceptual: lightness moves lightness and leaves hue alone", async ({
     page,
   }) => {
     await openPicker(page)
-    const hex = page.getByRole("textbox", { name: "Hex colour" })
+    const hex = hexField(page)
     await hex.fill("#3d7ac2")
     await hex.press("Enter")
 
@@ -157,70 +289,189 @@ test.describe("the colour picker", () => {
     expect(luminance(lighter)).toBeGreaterThan(luminance("#3d7ac2"))
   })
 
-  test("recently used colours collect and survive a reload", async ({
+  test("Recent is what was painted with, newest first, in one row", async ({
     page,
   }) => {
+    // Twelve were kept before there was one row of them.
+    const kept = Array.from(
+      { length: 12 },
+      (_, index) => `#${(index + 1).toString(16).repeat(6)}`
+    )
+    await keep(page, { recent: kept })
     await openPicker(page)
-    const hex = page.getByRole("textbox", { name: "Hex colour" })
-    await hex.fill("#3d7ac2")
-    await hex.press("Enter")
-    await hex.fill("#c08a4d")
-    await hex.press("Enter")
-    await expect(
-      page.getByTestId("recent-colours").getByRole("button")
-    ).toHaveCount(2)
+    const shown = () =>
+      recent(page).evaluateAll((all) =>
+        all.map((each) => each.getAttribute("title"))
+      )
+    expect(await shown()).toEqual(kept.slice(0, 8))
+    const tops = await recent(page).evaluateAll((all) =>
+      all.map((each) => each.getBoundingClientRect().top)
+    )
+    expect(new Set(tops).size).toBe(1)
+
+    // Chosen in the picker, a colour has not been painted with yet.
+    await hexField(page).fill("#3d7ac2")
+    await hexField(page).press("Enter")
+    expect(await shown()).toEqual(kept.slice(0, 8))
+    await stroke(page)
+    await swatch(page).click()
+    await expect(recent(page).first()).toHaveAttribute("title", "#3d7ac2")
 
     await page.reload()
-    await page.getByRole("button", { name: "Colour", exact: true }).click()
-    const recent = page.getByTestId("recent-colours").getByRole("button")
-    await expect(recent).toHaveCount(2)
-    // Newest first.
-    await expect(recent.first()).toHaveAttribute("title", "#c08a4d")
+    await swatch(page).click()
+    await expect(recent(page).first()).toHaveAttribute("title", "#3d7ac2")
+    expect(await shown()).toEqual(["#3d7ac2", ...kept.slice(0, 7)])
+    // The ones out of sight are still there.
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("velura.palettes")!).recent
+      )
+    ).toHaveLength(12)
+
+    // Clicking one makes it the colour in the hand.
+    await recent(page).nth(3).click()
+    expect(await currentColour(page)).toBe(kept[2])
   })
 
-  test("a palette is named, saved, trimmed and kept across sessions", async ({
+  test("palettes from before are there, and are added to and trimmed", async ({
+    page,
+  }) => {
+    await keep(page, {
+      palettes: [
+        { id: "dusk", name: "Dusk", colors: ["#2e2a3b", "#5b4e6e"] },
+        { id: "sumi", name: "Sumi", colors: ["#1e1c19"] },
+      ],
+    })
+    await openPicker(page)
+    const dusk = page.getByTestId("palette-Dusk")
+    await expect(page.getByTestId("palette-Sumi")).toBeVisible()
+    await expect(dusk.getByTitle("#2e2a3b")).toBeVisible()
+
+    await hexField(page).fill("#c08a4d")
+    const add = dusk.getByRole("button", { name: "Add current colour to Dusk" })
+    await add.hover()
+    await expect(page.getByRole("tooltip")).toHaveText("Add current colour")
+    await add.click()
+    await expect(dusk.getByTitle("#c08a4d")).toBeVisible()
+
+    // Clicking a saved swatch makes it the colour in the hand.
+    await dusk.getByTitle("#5b4e6e").click()
+    expect(await currentColour(page)).toBe("#5b4e6e")
+
+    // The remove badge belongs to the swatch and appears when it is reached
+    // for, so the pointer has to be on the swatch first.
+    const remove = dusk.getByRole("button", { name: "Remove #c08a4d" })
+    await expect(remove).toHaveCSS("opacity", "0")
+    await dusk.getByTitle("#c08a4d").hover()
+    await expect(remove).toHaveCSS("opacity", "1")
+    await remove.click()
+    await expect(dusk.getByTitle("#c08a4d")).toHaveCount(0)
+
+    await page.getByRole("button", { name: "Delete Sumi" }).click()
+    await expect(page.getByTestId("palette-Sumi")).toHaveCount(0)
+    await page.reload()
+    await swatch(page).click()
+    await expect(
+      dusk.getByRole("button", { name: /^Dusk colour/ })
+    ).toHaveCount(2)
+    await expect(page.getByTestId("palette-Sumi")).toHaveCount(0)
+  })
+
+  test("a new palette starts from the current colour with its name open for typing", async ({
     page,
   }) => {
     await openPicker(page)
-    const hex = page.getByRole("textbox", { name: "Hex colour" })
-    await hex.fill("#3d7ac2")
-    await hex.press("Enter")
+    await hexField(page).fill("#3d7ac2")
     await page.getByRole("button", { name: "New palette" }).click()
-
-    // A new palette opens waiting for its name, so naming it is the first
-    // thing that happens rather than a rename to be discovered later.
     const name = page.getByRole("textbox", { name: "Palette name" })
     await expect(name).toBeFocused()
-    await name.fill("Autumn study")
-    await name.press("Enter")
-
+    // Typed over what it was called.
+    await page.keyboard.type("Autumn study")
+    await page.keyboard.press("Enter")
     const palette = page.getByTestId("palette-Autumn study")
-    await expect(palette).toBeVisible()
-    await hex.fill("#c08a4d")
-    await hex.press("Enter")
-    await page
-      .getByRole("button", {
-        name: "Add the current colour to Autumn study",
-      })
-      .click()
     await expect(palette.getByTitle("#3d7ac2")).toBeVisible()
-    await expect(palette.getByTitle("#c08a4d")).toBeVisible()
-
-    // Clicking a saved swatch makes it the colour in the hand.
-    await palette.getByTitle("#3d7ac2").click()
-    expect(await currentColour(page)).toBe("#3d7ac2")
-
-    // The remove control belongs to the swatch and appears when it is reached
-    // for, so the pointer has to be on the swatch first.
-    await palette.getByTitle("#c08a4d").hover()
-    await palette.getByRole("button", { name: "Remove #c08a4d" }).click()
-    await expect(palette.getByTitle("#c08a4d")).toHaveCount(0)
 
     await page.reload()
-    await page.getByRole("button", { name: "Colour", exact: true }).click()
+    await swatch(page).click()
+    await expect(palette.getByTitle("#3d7ac2")).toBeVisible()
+  })
+
+  test("empty, Recent and Palettes say how they fill", async ({ page }) => {
+    await openPicker(page)
     await expect(
-      page.getByTestId("palette-Autumn study").getByTitle("#3d7ac2")
+      picker(page).getByText("Colours you paint with collect here.")
     ).toBeVisible()
+    await expect(
+      picker(page).getByText(
+        "No palettes yet. Start one from the colour you are on."
+      )
+    ).toBeVisible()
+  })
+
+  test("with more palettes than fit, only their list scrolls", async ({
+    page,
+  }) => {
+    await keep(page, {
+      palettes: Array.from({ length: 9 }, (_, index) => ({
+        id: `p${index}`,
+        name: `Palette ${index + 1}`,
+        colors: ["#2e2a3b", "#5b4e6e"],
+      })),
+    })
+    await openPicker(page)
+    const box = await pickerBox(page)
+    expect(box.y).toBeGreaterThanOrEqual(28)
+    const wheel = picker(page).locator("canvas")
+    const at = await wheel.boundingBox()
+    const last = page.getByRole("button", { name: "Rename Palette 9" })
+    await expect(last).not.toBeInViewport()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport()
+    expect(await wheel.boundingBox()).toEqual(at)
+
+    // A new one goes to the end, and is scrolled to.
+    await page.getByTestId("palettes").evaluate((list) => (list.scrollTop = 0))
+    await page.getByRole("button", { name: "New palette" }).click()
+    await page.keyboard.type("Last")
+    await page.keyboard.press("Enter")
+    await expect(
+      page.getByRole("button", { name: "Add current colour to Last" })
+    ).toBeInViewport({ ratio: 1 })
+    expect(await wheel.boundingBox()).toEqual(at)
+  })
+
+  test("the knobs stay inside their tracks", async ({ page }) => {
+    await openPicker(page)
+    await pickerBox(page)
+    const wheel = (await picker(page).locator("canvas").boundingBox())!
+    const knob = page.getByRole("slider", { name: "Hue" })
+    const centre = (box: { x: number; y: number; width: number }) => ({
+      x: box.x + box.width / 2,
+      y: box.y + box.width / 2,
+    })
+    const middle = centre(wheel)
+    // Dragged past the rim, right and down.
+    await page.mouse.move(middle.x, middle.y)
+    await page.mouse.down()
+    await page.mouse.move(middle.x + 300, middle.y + 300, { steps: 4 })
+    await page.mouse.up()
+    await expect(knob).toHaveAttribute("aria-valuetext", /saturation 100%/)
+    const box = (await knob.boundingBox())!
+    const at = centre(box)
+    const out = Math.hypot(at.x - middle.x, at.y - middle.y) + box.width / 2
+    expect(out).toBeLessThanOrEqual(wheel.width / 2 + 0.5)
+
+    const lightness = page.getByRole("slider", { name: "Lightness" })
+    const row = (await hexField(page).locator("xpath=../..").boundingBox())!
+    for (const [key, side] of [
+      ["Home", "left"],
+      ["End", "right"],
+    ] as const) {
+      await lightness.press(key)
+      const end = (await lightness.boundingBox())!
+      if (side === "left") expect(end.x).toBeCloseTo(row.x, 0)
+      else expect(end.x + end.width).toBeCloseTo(row.x + row.width, 0)
+    }
   })
 
   test("a palette can be renamed without a mouse", async ({ page }) => {
@@ -261,7 +512,7 @@ test.describe("the colour picker", () => {
     const hue = async () => Number(await wheel.getAttribute("aria-valuenow"))
     await expect.poll(hue).toBeGreaterThanOrEqual(88)
     expect(await hue()).toBeLessThanOrEqual(92)
-    await expect(wheel).toHaveAttribute("aria-valuetext", /saturation 9[5-9]%/)
+    await expect(wheel).toHaveAttribute("aria-valuetext", /saturation 100%/)
 
     // The centre is grey whatever the hue.
     const centre = at(0, 0)

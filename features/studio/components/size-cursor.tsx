@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react"
 
+import { usePointerAt } from "../lib/use-pointer-at"
+
 /** The ring gets no smaller than this, in CSS px, so it can always be found. */
 const SMALLEST = 6
 /** Wider than this, in CSS px, it has a dot where the stroke starts. */
@@ -36,33 +38,9 @@ export function SizeCursor({
 }) {
   const ring = useRef<HTMLDivElement>(null)
   const dot = useRef<HTMLSpanElement>(null)
-  // Where the pointer last was over the canvas, kept across a change of size
-  // so the ring is redrawn where it is rather than waiting for a move.
-  const at = useRef<{ x: number; y: number } | null>(null)
-
-  // Followed whatever the tool, so picking the sized one up by its key shows
-  // the ring where the pointer already rests.
-  useEffect(() => {
-    if (!canvas) return
-    const move = (event: PointerEvent) => {
-      at.current = { x: event.clientX, y: event.clientY }
-    }
-    const leave = (event: PointerEvent) => {
-      // A stroke that runs off the canvas still has the pointer captured.
-      if (event.buttons === 0) at.current = null
-    }
-    // Entered without a move, as when a dialog over a resting pointer closes.
-    canvas.addEventListener("pointerenter", move)
-    canvas.addEventListener("pointermove", move)
-    canvas.addEventListener("pointerdown", move)
-    canvas.addEventListener("pointerleave", leave)
-    return () => {
-      canvas.removeEventListener("pointerenter", move)
-      canvas.removeEventListener("pointermove", move)
-      canvas.removeEventListener("pointerdown", move)
-      canvas.removeEventListener("pointerleave", leave)
-    }
-  }, [canvas])
+  // Followed whatever the tool, and kept across a change of size: picking the
+  // sized one up by its key shows the ring where the pointer already rests.
+  const at = usePointerAt(canvas)
 
   useEffect(() => {
     const element = ring.current
@@ -98,8 +76,6 @@ export function SizeCursor({
       if (point)
         element.style.transform = `translate(${point.x - radiusOnScreen}px, ${point.y - radiusOnScreen}px)`
     }
-    // After the effect above has recorded where the pointer went: listeners
-    // on one element run in the order they were added.
     place()
     canvas.addEventListener("pointerenter", place)
     canvas.addEventListener("pointermove", place)
@@ -113,7 +89,7 @@ export function SizeCursor({
       canvas.removeEventListener("pointerleave", place)
       element.style.display = "none"
     }
-  }, [canvas, active, centred, radius, zoom])
+  }, [canvas, at, active, centred, radius, zoom])
 
   return (
     <div

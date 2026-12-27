@@ -1,5 +1,7 @@
 "use client"
 
+import type { Ref } from "react"
+
 import type { Engine } from "@/engine"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
 
@@ -11,7 +13,7 @@ const FIRST_COLOURS = ["#1e1c19", "#d9542b", "#9aa38e", "#b8ae9c", "#5e6b73"]
 const OTHERS = 4
 
 /**
- * The colour in the hand, which opens the colour panel, among the ones last
+ * The colour in the hand, which opens the colour picker, among the ones last
  * painted with. It keeps its place whatever is around it.
  */
 export function ColourSwatches({
@@ -20,14 +22,17 @@ export function ColourSwatches({
   store,
   open,
   onToggle,
+  ref,
 }: {
   engine: Pick<Engine, "dispatch">
   /** The colour in the hand. */
   hex: string
   store: PaletteStore
-  /** Whether the colour panel is open. */
+  /** Whether the colour picker is open. */
   open: boolean
   onToggle(): void
+  /** The colour in the hand. */
+  ref?: Ref<HTMLButtonElement>
 }) {
   const { recent } = store.usePaletteState()
   const others = [...new Set([...recent, ...FIRST_COLOURS])]
@@ -52,6 +57,7 @@ export function ColourSwatches({
     >
       {others[0]}
       <IconButton
+        ref={ref}
         label="Colour"
         aria-pressed={open}
         aria-expanded={open}

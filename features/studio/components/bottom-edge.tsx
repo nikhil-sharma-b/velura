@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentProps, ReactNode } from "react"
+import type { ComponentProps, ReactNode, Ref } from "react"
 
 import type { EngineSnapshot } from "@/engine"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
@@ -25,6 +25,7 @@ export function BottomEdge({
   open,
   colourPanel,
   onToggleColour,
+  colourRef,
   edges,
   runCommand,
   engine,
@@ -43,25 +44,17 @@ export function BottomEdge({
     palettes: PaletteStore
     open: OpenPanels
     setOpen: SetPanelOpen
-    /** Opens in place above the swatches, and hides with the edge. */
+    /** Opens in place above the swatches, and places itself there. */
     colourPanel: ReactNode
     onToggleColour(): void
+    /** The current colour, which takes focus back when its picker closes. */
+    colourRef: Ref<HTMLButtonElement>
     edges: StudioEdges
     /** The brush dot, which takes focus back when the brush editor closes. */
     brushDotRef: BrushDotProps["ref"]
   }) {
   return (
     <StudioEdge edge="bottom" edges={edges}>
-      {open.color && (
-        <aside
-          data-takes-pointer
-          // One height whatever it lists, so the wheel stays under the pen as
-          // the recent colours above its foot come and go.
-          className="scroll-rounded absolute bottom-21 left-1/2 h-[min(36rem,calc(100dvh-7.5rem))] w-72 max-w-[calc(100vw-3rem)] -translate-x-1/2 overflow-y-auto rounded-xl raised"
-        >
-          {colourPanel}
-        </aside>
-      )}
       {/* Clear of the corner, where Next puts its badge in development. */}
       <div className="absolute bottom-9 left-18 flex h-8 items-center">
         <QuickSettings
@@ -82,8 +75,10 @@ export function BottomEdge({
           setOpen={setOpen}
           {...brushes}
         />
-        <div className="mr-6 ml-4">
+        <div className="relative mr-6 ml-4">
+          {open.color && colourPanel}
           <ColourSwatches
+            ref={colourRef}
             engine={engine}
             hex={snapshot.color.hex}
             store={palettes}

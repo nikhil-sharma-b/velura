@@ -36,6 +36,7 @@ export function BrushEditorPanel({
   savedBrush,
   onSavedBrush,
   onClose,
+  onEscape,
 }: {
   engine: Pick<Engine, "dispatch" | "getSnapshot">
   snapshot: Pick<EngineSnapshot, "brush" | "textures">
@@ -45,6 +46,8 @@ export function BrushEditorPanel({
   savedBrush: Brush
   onSavedBrush(brush: Brush): void
   onClose(): void
+  /** Escape, pressed in the editor: something in front of it may go first. */
+  onEscape(): void
 }) {
   const own = useMemo(
     () => new Map(library.textures.map((texture) => [texture.id, texture])),
@@ -66,6 +69,7 @@ export function BrushEditorPanel({
       textures={snapshot.textures}
       own={own}
       onClose={onClose}
+      onEscape={onEscape}
       onEdit={(next) => void engine.dispatch(brushCommand(next))}
       onImportTexture={async (files, kind) => {
         const meantFor = snapshot.brush

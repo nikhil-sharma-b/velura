@@ -631,6 +631,14 @@ export const DEFAULT_WAND: WandOptions = Object.freeze({
 export const isSelectionTool = (tool: Tool): tool is SelectionTool =>
   (SELECTION_TOOLS as readonly Tool[]).includes(tool)
 
+/**
+ * Whether a press with Alt/Option held samples the colour under it. With a
+ * selection tool the key subtracts (09), and the node and object tools give it
+ * to a held handle; every tool that draws samples.
+ */
+export const samplesWithAlt = (tool: Tool) =>
+  !isSelectionTool(tool) && tool !== "node" && tool !== "objectSelect"
+
 /** Tools that draw shapes onto a vector layer (19) instead of paint. */
 const VECTOR_TOOLS = [
   "rectangle",
@@ -1545,6 +1553,18 @@ export interface Engine {
   /** Samples one composited canvas pixel and makes it the current ink. */
   sampleColor(x: number, y: number): Promise<EngineColor>
   /**
+   * The hex `sampleColor` would take up, with the ink left as it is: what the
+   * eyedropper's loupe shows. Each call draws a frame and reads it back, so ask
+   * again only once the last has answered, and never during a stroke.
+   */
+  peekColor(x: number, y: number): Promise<string>
+  /**
+   * Takes up the eyedropper, with no key held: until what this returns is
+   * called, a press on the canvas picks up its colour instead of making a mark.
+   * `onPick` hears of each press that picks, and of what could not be read.
+   */
+  takeEyedropper(onPick: (color: Promise<EngineColor>) => void): () => void
+  /**
    * Watches the cost of every frame of drawing, for the benchmark (D30). Null
    * detaches. Attaching one adds a promise per frame, so it is off by default
    * and never on in the product.
@@ -2062,6 +2082,8 @@ export function createEngine(
   let appliedTextures: string | undefined
   let frame: number | undefined
   let detachSampler: (() => void) | undefined
+  /** Whoever has the eyedropper up, if anyone: see `takeEyedropper`. */
+  let onEyedropped: ((color: Promise<EngineColor>) => void) | undefined
   let detachWarmth: (() => void) | undefined
   let detachGestures: (() => void) | undefined
   let detachVisibility: (() => void) | undefined
@@ -6744,7 +6766,9 @@ export function createEngine(
             // get. It says so and leaves the session standing: the eyedropper
             // touches no pixel of the artwork, so nothing it fails at is work.
             sample: (x, y) => {
-              void sampleColor(x, y).catch(() => {
+              const color = sampleColor(x, y)
+              if (onEyedropped) return onEyedropped(color)
+              void color.catch(() => {
                 publish({
                   problem: {
                     action: "retry",
@@ -6757,15 +6781,10 @@ export function createEngine(
           {
             pressureCurve: () => pressureCurve,
             tiltEnabled: () => tiltEnabled,
-            // With a selection tool, Alt/Option subtracts (09) rather than
-            // sampling, and the node and object tools give it to a held
-            // handle. Every tool that draws samples, as the colour panel
-            // promises; Alt still frees a drawn shape from snapping once
-            // the press has begun.
-            altSamples: () =>
-              !isSelectionTool(tool) &&
-              tool !== "node" &&
-              tool !== "objectSelect",
+            // Alt still frees a drawn shape from snapping once the press has
+            // begun.
+            eyedropper: (event) =>
+              !!onEyedropped || (event.altKey && samplesWithAlt(tool)),
           }
         )
         // A pen over the canvas is about to draw on it: what it will draw
@@ -6873,10 +6892,11 @@ export function createEngine(
   }
 
   /**
-   * Reads one presented pixel. Eyedropping is an explicit interaction, so its
-   * one-pixel asynchronous readback is outside the frame-critical paint path.
+   * Reads one presented pixel. Nothing is painted while the eyedropper is up,
+   * so its one-pixel asynchronous readback is outside the frame-critical paint
+   * path, for the loupe that follows the pointer as for the pick.
    */
-  async function sampleColor(x: number, y: number): Promise<EngineColor> {
+  async function readPresented(x: number, y: number) {
     if (snapshot.status !== "ready" || !device)
       throw new Error("The graphics device is not ready.")
     // What is read is the *presented* pixel, so the bounds are the swap
@@ -6913,21 +6933,27 @@ export function createEngine(
       const green = mapped[1] / 255
       const blue = (format === "bgra8unorm" ? mapped[0] : mapped[2]) / 255
       const alpha = mapped[3] / 255
-      const decoded = [red, green, blue].map(decodeTransfer) as [
-        number,
-        number,
-        number,
-      ]
+      const encoded: [number, number, number] = [red, green, blue]
+      const decoded = encoded.map(decodeTransfer) as [number, number, number]
       const working =
         snapshot.outputColorSpace === "srgb" ? srgbToWorking(decoded) : decoded
-      setInk(working, alpha, [red, green, blue])
-      return snapshot.color
+      return { working, alpha, encoded }
     } finally {
       buffer.destroy()
       const invalid = await acquired.popErrorScope()
       if (invalid && !disposed && device === acquired)
         throw new Error(invalid.message)
     }
+  }
+
+  async function sampleColor(x: number, y: number): Promise<EngineColor> {
+    const { working, alpha, encoded } = await readPresented(x, y)
+    setInk(working, alpha, encoded)
+    return snapshot.color
+  }
+
+  async function peekColor(x: number, y: number): Promise<string> {
+    return workingToHex((await readPresented(x, y)).working)
   }
 
   /**
@@ -8972,6 +8998,13 @@ export function createEngine(
       }
     },
     sampleColor,
+    peekColor,
+    takeEyedropper(onPick) {
+      onEyedropped = onPick
+      return () => {
+        if (onEyedropped === onPick) onEyedropped = undefined
+      }
+    },
     attachThumbnail(id, canvas, onDrawn) {
       const view: ThumbnailView = { canvas, onDrawn }
       const views = thumbnailViews.get(id) ?? new Set()

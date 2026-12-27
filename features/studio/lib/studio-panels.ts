@@ -20,11 +20,20 @@ const OPEN_AT_FIRST = {
 
 export type StudioPanel = keyof typeof OPEN_AT_FIRST
 
-/** What the bottom edge opens: gone when the edge goes, or a stroke begins. */
+/**
+ * What the bottom edge opens: gone when the edge goes, or a stroke begins. They
+ * stand in the same place over it, so opening one closes the others.
+ */
 export const BOTTOM_EDGE_PANELS = [
   "brushCard",
   "brushPicker",
+  "color",
 ] as const satisfies readonly StudioPanel[]
+
+const givingWay = (panel: StudioPanel) =>
+  BOTTOM_EDGE_PANELS.some((each) => each === panel)
+    ? Object.fromEntries(BOTTOM_EDGE_PANELS.map((each) => [each, false]))
+    : {}
 
 export type OpenPanels = Readonly<Record<StudioPanel, boolean>>
 
@@ -44,7 +53,8 @@ export function useStudioPanels(): { open: OpenPanels; setOpen: SetPanelOpen } {
     (panel, next) =>
       setPanels((panels) => {
         const value = typeof next === "function" ? next(panels[panel]) : next
-        return value === panels[panel] ? panels : { ...panels, [panel]: value }
+        if (value === panels[panel]) return panels
+        return { ...panels, ...(value && givingWay(panel)), [panel]: value }
       }),
     []
   )

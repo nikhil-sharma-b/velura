@@ -14,7 +14,7 @@
 
 import { canonicalHex } from "../../engine/color/hex"
 
-/** How many colours stay to hand. Two rows of six in the picker. */
+/** How many colours are kept. The picker shows the newest, in one row. */
 export const RECENT_LIMIT = 12
 export const MAX_PALETTE_COLORS = 256
 export const MAX_PALETTE_NAME_LENGTH = 120

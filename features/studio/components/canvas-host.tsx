@@ -17,7 +17,6 @@ import {
   isSelectionTool,
   isVectorTool,
   type RemoteIndex,
-  type Tool,
 } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
 import { DEFAULT_LIBRARY_BRUSH_ID } from "@/engine/brush/presets"
@@ -59,18 +58,15 @@ import {
 } from "../lib/studio-commands"
 import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
-import {
-  hasTip,
-  NOTHING_WET_CURSOR,
-  SAMPLING_CURSOR,
-  VECTOR_CURSORS,
-} from "../lib/tool-cursor"
+import { hasTip, NOTHING_WET_CURSOR, VECTOR_CURSORS } from "../lib/tool-cursor"
 import {
   editorRefusal,
   markTarget,
   shapeStyleOf,
   toolSize,
 } from "../lib/tool-settings"
+import { useEyedropper } from "../lib/use-eyedropper"
+import { backingPoint, usePointerAt } from "../lib/use-pointer-at"
 import { useStudioEdges } from "../lib/use-studio-edges"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
 import { BottomEdge } from "./bottom-edge"
@@ -80,6 +76,7 @@ import {
   type LayerConfirmation,
 } from "./confirm-layer-dialog"
 import { EraserTrail } from "./eraser-trail"
+import { EyedropperLoupe } from "./eyedropper-loupe"
 import { FeatherDialog } from "./feather-dialog"
 import { FilterDialog } from "./filter-dialog"
 import {
@@ -126,34 +123,26 @@ function useNothingWetUnder(
 ): boolean {
   const [nothingWet, setNothingWet] = useState(false)
   // Kept across paint drying, which asks again where the pointer rests.
-  const at = useRef<{ x: number; y: number } | null>(null)
+  const at = usePointerAt(canvas)
   useEffect(() => {
     // Off, the answer is not read: see the return below.
     if (!engine || !canvas || !active) return
     const ask = () => {
-      const point = at.current
-      if (!point) return
-      const bounds = canvas.getBoundingClientRect()
-      // The engine reads the canvas in its backing pixels, as the pen does.
-      const x = ((point.x - bounds.left) * canvas.width) / (bounds.width || 1)
-      const y = ((point.y - bounds.top) * canvas.height) / (bounds.height || 1)
+      if (!at.current) return
+      const { x, y } = backingPoint(canvas, at.current)
       setNothingWet(!engine.wetUnder(x, y))
     }
-    const move = (event: PointerEvent) => {
-      at.current = { x: event.clientX, y: event.clientY }
-      ask()
-    }
-    canvas.addEventListener("pointermove", move)
-    canvas.addEventListener("pointerdown", move)
+    canvas.addEventListener("pointermove", ask)
+    canvas.addEventListener("pointerdown", ask)
     // Where the pointer already rests, once the brush or the paint under it
     // has changed: on the next frame, as the engine's own news comes.
     const frame = requestAnimationFrame(ask)
     return () => {
       cancelAnimationFrame(frame)
-      canvas.removeEventListener("pointermove", move)
-      canvas.removeEventListener("pointerdown", move)
+      canvas.removeEventListener("pointermove", ask)
+      canvas.removeEventListener("pointerdown", ask)
     }
-  }, [engine, canvas, active, wet])
+  }, [engine, canvas, at, active, wet])
   return active && nothingWet
 }
 
@@ -290,6 +279,26 @@ export function CanvasHost({
     // tooltip opens under a moved-on pointer.
     if (!lastInputWasPointer()) brushDot.current?.focus()
   }
+  /** What the colour picker was opened from. */
+  const colourSwatch = useRef<HTMLButtonElement>(null)
+  function closePicker() {
+    setPanelOpen("color", false)
+    if (!lastInputWasPointer()) colourSwatch.current?.focus()
+  }
+  /**
+   * One Escape, one of them: the eyedropper, which the picker is hidden for,
+   * then the picker, then the editor's sheet behind it.
+   */
+  function closeInFront() {
+    if (eyedropper.armed) eyedropper.arm(false)
+    else if (openPanels.color) setPanelOpen("color", false)
+    else closeBrushEditor()
+  }
+  /** Hidden while the eyedropper is up, the picker is not there to close. */
+  function togglePicker() {
+    setPanelOpen("color", (was) => eyedropper.armed || !was)
+    eyedropper.arm(false)
+  }
   /** The size is being dragged on the brush dot. */
   const [sizing, setSizing] = useState(false)
   const [featherRadius, setFeatherRadius] = useState(10)
@@ -307,13 +316,6 @@ export function CanvasHost({
   const [imageProblem, setImageProblem] = useState<string | null>(null)
   /** An image is over the canvas and would land if let go of. */
   const [imageOverCanvas, setImageOverCanvas] = useState(false)
-  /** Alt is down, so the next click on the canvas samples rather than paints. */
-  const [sampling, setSampling] = useState(false)
-  /**
-   * The tool the eyedropper was taken up over, for one press on the canvas:
-   * taking up another tool puts it down again.
-   */
-  const [pickingOver, setPickingOver] = useState<Tool | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [preferencesOpen, setPreferencesOpen] = useState(false)
   // Zen hides the controls rather than unmounting them, so the panels the
@@ -603,9 +605,7 @@ export function CanvasHost({
     return Math.max(0, window.innerWidth - panel.getBoundingClientRect().left)
   }, [])
 
-  if (pickingOver !== null && pickingOver !== snapshot.tool)
-    setPickingOver(null)
-  const picking = pickingOver === snapshot.tool
+  const eyedropper = useEyedropper(engine, canvasElement, snapshot)
   /**
    * Whether a press on the canvas would mark it: the navigation buttons and
    * the eyedropper never do. This is the sampler's own rule, in
@@ -621,8 +621,7 @@ export function CanvasHost({
     event.isPrimary &&
     !(event.pointerType === "mouse" && event.button !== 0) &&
     !isViewPanButton(event) &&
-    !sampling &&
-    !picking &&
+    !eyedropper.over &&
     !event.altKey
   const edges = useStudioEdges({
     studio,
@@ -644,55 +643,19 @@ export function CanvasHost({
     for (const panel of BOTTOM_EDGE_PANELS)
       if (openPanels[panel]) setPanelOpen(panel, false)
 
-  // The eyedropper taken up from the left edge: the next press picks up the
-  // colour under it, before the engine hears of a stroke. What pans or zooms
-  // still does.
-  useEffect(() => {
-    if (!picking || !engine || !canvasElement) return
-    const pick = (event: PointerEvent) => {
-      if (
-        event.target !== canvasElement ||
-        !event.isPrimary ||
-        (event.pointerType === "mouse" && event.button !== 0) ||
-        isViewPanButton(event)
-      )
-        return
-      event.stopPropagation()
-      event.preventDefault()
-      setPickingOver(null)
-      const bounds = canvasElement.getBoundingClientRect()
-      // The engine reads the canvas in its backing pixels, as the pen does.
-      const x =
-        ((event.clientX - bounds.left) * canvasElement.width) / bounds.width
-      const y =
-        ((event.clientY - bounds.top) * canvasElement.height) / bounds.height
-      engine
-        .sampleColor(x, y)
-        .catch(() => toast.error("That colour could not be read. Try again."))
-    }
-    const putDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      event.preventDefault()
-      setPickingOver(null)
-    }
-    window.addEventListener("pointerdown", pick, true)
-    window.addEventListener("keydown", putDown)
-    return () => {
-      window.removeEventListener("pointerdown", pick, true)
-      window.removeEventListener("keydown", putDown)
-    }
-  }, [picking, engine, canvasElement])
-
   useUnclaimedEscape(() => {
     setZen(false)
     return true
   }, zen)
   // From the canvas too, after a stroke to try the brush. Not in zen, where
   // the editor is out of sight and Escape is the way back to it.
-  useUnclaimedEscape(() => {
-    closeBrushEditor()
-    return true
-  }, editingBrush && !zen)
+  useUnclaimedEscape(
+    () => {
+      closeInFront()
+      return true
+    },
+    (editingBrush || openPanels.color) && !zen
+  )
 
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
@@ -701,7 +664,7 @@ export function CanvasHost({
     engine,
     historyBusy: () => versionPreview.current.busy,
     occludedRight,
-    setSampling,
+    setSampling: eyedropper.hold,
     togglePalette: () => setPaletteOpen((open) => !open),
     openPreferences: () => setPreferencesOpen(true),
     toggleZen: () => setZen((on) => !on),
@@ -914,14 +877,13 @@ export function CanvasHost({
         ref={attach}
         role="img"
         aria-label="Drawing canvas"
-        onPointerDownCapture={() => {
+        onPointerDownCapture={(event) => {
           // A number still being typed is set now, before the engine hears of
           // the press: set after, it would cancel the stroke that began.
           const typing = document.activeElement
           if (typing instanceof HTMLInputElement) typing.blur()
-        }}
-        onPointerDown={(event) => {
-          // Only input that would have painted is worth a refusal.
+          // Asked now too: a press that picks a colour puts the eyedropper
+          // down. Only input that would have painted is worth a refusal.
           if (!paints(event)) return
           // Pinned, the edge stays for a stroke, but what it opened does not.
           for (const panel of BOTTOM_EDGE_PANELS) setPanelOpen(panel, false)
@@ -999,19 +961,19 @@ export function CanvasHost({
         // Touch and pen gestures belong to the stroke, not to the scroller.
         className="block h-full w-full touch-none"
         style={{
-          cursor:
-            sampling || picking
-              ? SAMPLING_CURSOR
-              : hasTip(snapshot.tool)
-                ? // The ring is the cursor: see `SizeCursor`.
-                  nothingWet
-                  ? NOTHING_WET_CURSOR
-                  : "none"
-                : snapshot.tool === "moveSelection"
-                  ? "move"
-                  : isVectorTool(snapshot.tool)
-                    ? VECTOR_CURSORS[snapshot.tool]
-                    : "crosshair",
+          cursor: eyedropper.over
+            ? // The loupe is the cursor: see `EyedropperLoupe`.
+              "none"
+            : hasTip(snapshot.tool)
+              ? // The ring is the cursor: see `SizeCursor`.
+                nothingWet
+                ? NOTHING_WET_CURSOR
+                : "none"
+              : snapshot.tool === "moveSelection"
+                ? "move"
+                : isVectorTool(snapshot.tool)
+                  ? VECTOR_CURSORS[snapshot.tool]
+                  : "crosshair",
         }}
       />
       {snapshot.status === "ready" && (
@@ -1078,11 +1040,11 @@ export function CanvasHost({
           />
           <EraserTrail
             canvas={canvasElement}
-            active={snapshot.tool === "eraser"}
+            active={snapshot.tool === "eraser" && !eyedropper.over}
           />
           <SizeCursor
             canvas={canvasElement}
-            active={hasTip(snapshot.tool) && !sampling && !picking}
+            active={hasTip(snapshot.tool) && !eyedropper.over}
             centred={sizing}
             radius={toolSize(snapshot).value / 2}
             zoom={snapshot.view.zoom}
@@ -1094,6 +1056,12 @@ export function CanvasHost({
               canvas={canvasElement}
             />
           )}
+          <EyedropperLoupe
+            engine={engine}
+            canvas={canvasElement}
+            eyedropper={eyedropper}
+            hex={snapshot.color.hex}
+          />
         </>
       )}
       {snapshot.status === "ready" && engine && (
@@ -1106,8 +1074,8 @@ export function CanvasHost({
             layer={handLayer}
             intoMask={intoMask}
             edges={edges}
-            picking={picking}
-            onPicking={(on) => setPickingOver(on ? snapshot.tool : null)}
+            picking={eyedropper.armed}
+            onPicking={eyedropper.arm}
             canTransform={canRunStudioCommand(
               transformCommand(handLayer),
               commandContext
@@ -1136,10 +1104,13 @@ export function CanvasHost({
                 engine={engine}
                 snapshot={snapshot}
                 store={paletteStore}
-                onClose={() => setPanelOpen("color", false)}
+                picking={eyedropper.armed}
+                onEyedropper={() => eyedropper.arm(true)}
+                onClose={closePicker}
               />
             }
-            onToggleColour={() => setPanelOpen("color", (was) => !was)}
+            onToggleColour={togglePicker}
+            colourRef={colourSwatch}
             library={library}
             brushStore={brushStore}
             onSavedBrush={setSavedBrush}
@@ -1205,6 +1176,7 @@ export function CanvasHost({
                 savedBrush={saved}
                 onSavedBrush={setSavedBrush}
                 onClose={closeBrushEditor}
+                onEscape={closeInFront}
               />
             </aside>
           )}

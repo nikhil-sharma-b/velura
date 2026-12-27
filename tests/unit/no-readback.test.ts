@@ -4,8 +4,10 @@ import { join } from "node:path"
 
 /**
  * D30 forbids pixel readback in the interactive path. Five calls are
- * sanctioned exceptions, all asynchronous and none per frame: `readPixels`
- * for export and previews, `sampleColor` for one explicit eyedropper sample,
+ * sanctioned exceptions, all asynchronous and none while a mark is made:
+ * `readPixels` for export and previews, `readPresented` for the pixel under an
+ * eyedropper (one to pick it up, and for the loupe that shows it first one at a
+ * time as the pointer moves),
  * the renderer's `readTiles`, which is how an undo entry learns what a
  * finished mark left behind (D21), its `readSelection`, which reads the
  * selection mask (07) on request, and its `readFluidWater`, which sums the
@@ -38,7 +40,10 @@ function sources(directory: string): string[] {
  */
 const SANCTIONED = {
   "index.ts": [
-    { from: "async function sampleColor(", to: "\n  const engine: Engine = {" },
+    {
+      from: "async function readPresented(",
+      to: "\n  const engine: Engine = {",
+    },
     { from: "async readPixels()", to: "    sampleColor," },
   ],
   "gpu/renderer.ts": [
