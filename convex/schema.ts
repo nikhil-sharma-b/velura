@@ -230,16 +230,28 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_owner_document", ["ownerId", "documentId"]),
 
+  // A vector brush the artist made. Its name is the definition's own. `set` and
+  // `order` are what they are on a raster brush; rows from before vector
+  // brushes had sets have neither, and are in the artist's default set.
+  vectorBrushes: defineTable({
+    ownerId: v.id("users"),
+    definition: v.any(),
+    set: v.optional(v.string()),
+    order: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
+
+  // A brush the artist starred, raster or vector: a saved one by its row's id,
+  // a shipped one by the id it ships with, which is why it is not a reference.
+  brushFavourites: defineTable({
+    ownerId: v.id("users"),
+    brushId: v.string(),
+  }).index("by_owner_brush", ["ownerId", "brushId"]),
+
   // At most one row per artist: settings that belong to the person rather
   // than to a document, so they follow them between machines (v2 04). The
   // keybinds are the sparse overrides of `features/commands/lib/overrides.ts`,
   // by command id; a command not listed keeps whatever its default is now.
-  vectorBrushes: defineTable({
-    ownerId: v.id("users"),
-    definition: v.any(),
-    updatedAt: v.number(),
-  }).index("by_owner", ["ownerId"]),
-
   preferences: defineTable({
     ownerId: v.id("users"),
     keybinds: v.record(v.string(), v.array(v.string())),

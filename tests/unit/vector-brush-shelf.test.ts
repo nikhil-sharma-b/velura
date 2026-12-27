@@ -14,6 +14,13 @@ const own = (name: string, from = "Solid"): VectorBrush => ({
   id: `own:${name}`,
   name,
 })
+const stored = (brush: VectorBrush, set = "My brushes") => ({
+  id: brush.id,
+  name: brush.name,
+  set,
+  order: 0,
+  brush,
+})
 
 const names = (shelf: ReturnType<typeof vectorBrushShelf>) =>
   shelf.map((set) => set.name)
@@ -28,14 +35,21 @@ describe("the vector brush shelf", () => {
   })
 
   test("puts the artist's own first, once there are any", () => {
-    const shelf = vectorBrushShelf([own("My ink")])
-    expect(names(shelf)[0]).toBe("My brushes")
-    expect(shelf[0].brushes.map((brush) => brush.name)).toEqual(["My ink"])
+    const shelf = vectorBrushShelf([
+      stored(own("My ink")),
+      stored(own("My nib"), "Lettering"),
+    ])
+    expect(names(shelf).slice(0, 3)).toEqual([
+      "Lettering",
+      "My brushes",
+      "Pens",
+    ])
+    expect(shelf[1].brushes.map((brush) => brush.name)).toEqual(["My ink"])
   })
 
   test("finds the set a brush is in", () => {
     const mine = own("My ink")
-    const shelf = vectorBrushShelf([mine])
+    const shelf = vectorBrushShelf([stored(mine)])
     expect(homeSet(shelf, mine).name).toBe("My brushes")
     const rope = BUILTIN_VECTOR_BRUSHES.find((brush) => brush.name === "Rope")!
     expect(homeSet(shelf, rope).name).toBe("Pattern")

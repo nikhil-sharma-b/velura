@@ -1,6 +1,12 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, openBrushLibrary, showLayers } from "./studio-test"
+import {
+  expect,
+  test,
+  fromBrushMenu,
+  openBrushLibrary,
+  showLayers,
+} from "./studio-test"
 
 /**
  * The controls every surface is built from (app redesign code 18), met where
@@ -170,15 +176,16 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await button(page, "Vector brush tool").click()
   await openBrushLibrary(page)
   // A brush that cannot be saved is an error the studio says in a toast.
-  await button(page, "New brush").click()
+  await fromBrushMenu(page, "Solid", "Duplicate")
   await page.evaluate(() => {
     crypto.randomUUID = () => {
       throw new Error("No room for it.")
     }
   })
-  await button(page, "Save vector brush").click()
+  await fromBrushMenu(page, "Solid copy", "Duplicate")
   const toast = page.locator("[data-sonner-toast]")
   await expect(toast).toContainText("No room for it.")
+  await fromBrushMenu(page, "Solid copy", "Edit…")
   // One Escape for the brush and one for the library under it.
   for (const left of [1, 0]) {
     await page.keyboard.press("Escape")

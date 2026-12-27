@@ -39,23 +39,30 @@ export const BUILTIN_SET_NAMES: readonly string[] = [
   ...SHIPPED_SETS.map((set) => set.name),
 ]
 
-export type LibraryBrush = Readonly<{
+/** A brush on the shelf: a paint brush unless it says otherwise. */
+export type LibraryBrush<Kind = Brush> = Readonly<{
   id: string
   name: string
   set: string
-  brush: Brush
+  brush: Kind
   builtin: boolean
   deletable: boolean
 }>
 
-export type BrushSet = Readonly<{
+export type BrushSet<Kind = Brush> = Readonly<{
   name: string
-  brushes: readonly LibraryBrush[]
+  brushes: readonly LibraryBrush<Kind>[]
   /** Shipped: nothing may be dropped into it. */
   builtin: boolean
 }>
 
-function builtinEntry(brush: Brush, set = BUILTIN_SET): LibraryBrush {
+/** What a paint brush and a vector brush both say of themselves. */
+type Named = Readonly<{ id: string; name: string }>
+
+function builtinEntry<Kind extends Named>(
+  brush: Kind,
+  set: string
+): LibraryBrush<Kind> {
   return {
     id: brush.id,
     name: brush.name,
@@ -74,7 +81,9 @@ function builtinEntry(brush: Brush, set = BUILTIN_SET): LibraryBrush {
  * the row wins and the definition is brought into line rather than left to
  * disagree with the label above it.
  */
-function savedEntry(stored: StoredBrush): LibraryBrush {
+function savedEntry<Kind extends Named>(
+  stored: StoredBrush<Kind>
+): LibraryBrush<Kind> {
   return {
     id: stored.id,
     name: stored.name,
@@ -85,30 +94,49 @@ function savedEntry(stored: StoredBrush): LibraryBrush {
   }
 }
 
+/** The sets shipped with the app, as they are on the shelf. */
+export function shippedSets<Kind extends Named>(
+  sets: readonly Readonly<{ name: string; brushes: readonly Kind[] }>[]
+): BrushSet<Kind>[] {
+  return sets.map(({ name, brushes }) => ({
+    name,
+    brushes: brushes.map((brush) => builtinEntry(brush, name)),
+    builtin: true,
+  }))
+}
+
 /**
- * The whole library: the six built-ins, then the wet brushes, then the fluid
- * ones, then the sets ported from Krita, then each of the artist's sets in
- * the order it was made.
+ * The artist's own sets, by name: a set is only a name on its brushes, so any
+ * other order would change with the brush that is first in it.
  */
-export function brushShelf(stored: readonly StoredBrush[]): BrushSet[] {
-  const sets = new Map<string, LibraryBrush[]>()
+export function ownSets<Kind extends Named>(
+  stored: readonly StoredBrush<Kind>[]
+): BrushSet<Kind>[] {
+  const sets = new Map<string, LibraryBrush<Kind>[]>()
   for (const brush of [...stored].sort((a, b) => a.order - b.order)) {
     const set = sets.get(brush.set) ?? []
     set.push(savedEntry(brush))
     sets.set(brush.set, set)
   }
+  return [...sets]
+    .map(([name, brushes]) => ({ name, brushes, builtin: false }))
+    .sort((a, b) => bySetName(a.name, b.name))
+}
+
+export const bySetName = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true })
+
+/**
+ * The whole library: the six built-ins, then the wet brushes, then the fluid
+ * ones, then the sets ported from Krita, then the artist's own sets.
+ */
+export function brushShelf(stored: readonly StoredBrush[]): BrushSet[] {
   return [
-    {
-      name: BUILTIN_SET,
-      brushes: BUILTIN_BRUSHES.map((brush) => builtinEntry(brush)),
-      builtin: true,
-    },
-    ...SHIPPED_SETS.map((set) => ({
-      name: set.name,
-      brushes: set.brushes.map((brush) => builtinEntry(brush, set.name)),
-      builtin: true,
-    })),
-    ...[...sets].map(([name, brushes]) => ({ name, brushes, builtin: false })),
+    ...shippedSets([
+      { name: BUILTIN_SET, brushes: BUILTIN_BRUSHES },
+      ...SHIPPED_SETS,
+    ]),
+    ...ownSets(stored),
   ]
 }
 
@@ -153,7 +181,8 @@ export function resolveLibraryBrush(
  * indistinguishable in the one place the artist has to tell them apart.
  */
 export function copyName(name: string, taken: readonly string[]): string {
-  const base = `${name} copy`
+  // Short enough that the whole of it is still a name a brush may have.
+  const base = `${name.slice(0, 90).trimEnd()} copy`
   if (!taken.includes(base)) return base
   for (let suffix = 2; ; suffix++)
     if (!taken.includes(`${base} ${suffix}`)) return `${base} ${suffix}`
@@ -174,10 +203,10 @@ export function setForNewBrush(from: StoredBrush | undefined): string {
  * What saving a duplicate should ask for. A copy of a built-in lands in the
  * artist's own set: the shipped set has no rows in it, and a copy is a row.
  */
-export function duplicateOf(
-  entry: LibraryBrush,
-  stored: readonly StoredBrush[]
-): { name: string; set: string; brush: Brush } {
+export function duplicateOf<Kind>(
+  entry: LibraryBrush<Kind>,
+  stored: readonly Readonly<{ name: string }>[]
+): { name: string; set: string; brush: Kind } {
   return {
     name: copyName(
       entry.name,

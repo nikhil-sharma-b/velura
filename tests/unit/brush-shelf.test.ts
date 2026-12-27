@@ -84,6 +84,12 @@ describe("a built-in", () => {
 describe("copy names", () => {
   test("say what they came from and do not collide", () => {
     expect(copyName("Pencil", [])).toBe("Pencil copy")
+    // A name may be 100 characters, and a copy's has to fit in that too.
+    const long = "n".repeat(100)
+    const first = copyName(long, [])
+    expect(first).toMatch(/^n+ copy$/)
+    expect(first.length).toBeLessThanOrEqual(100)
+    expect(copyName(long, [first]).length).toBeLessThanOrEqual(100)
     expect(copyName("Pencil", ["Pencil copy"])).toBe("Pencil copy 2")
     expect(copyName("Pencil", ["Pencil copy", "Pencil copy 2"])).toBe(
       "Pencil copy 3"

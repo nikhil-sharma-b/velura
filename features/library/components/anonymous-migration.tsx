@@ -70,8 +70,13 @@ export function AnonymousMigration() {
             name,
             width: texture.width,
             height: texture.height,
+            ...(texture.frameCount === undefined
+              ? {}
+              : { frameCount: texture.frameCount }),
             data: texture.data.slice().buffer as ArrayBuffer,
           }),
+        setFavourite: (brushId, favourite) =>
+          convex.mutation(api.brushes.setFavourite, { brushId, favourite }),
       },
     }).then(
       ({ migrated, remaining }) => {

@@ -38,10 +38,34 @@ export async function openBrushPicker(page: Page) {
 export async function openBrushLibrary(page: Page) {
   const picker = await openBrushPicker(page)
   await picker.getByRole("button", { name: "All brushes…" }).click()
-  const library = page.getByRole("dialog", { name: /^All (vector )?brushes$/ })
+  const library = page.getByRole("dialog", { name: "Brushes", exact: true })
   await expect(library).toBeVisible()
   await expect(picker).toHaveCount(0)
   return library
+}
+
+/** A set in the library's column, by its name. */
+export const brushSet = (page: Page, name: string) =>
+  page
+    .getByTestId("brush-library")
+    .getByRole("button", { name: new RegExp(`^${name}, \\d+ brush(es)?$`) })
+
+/** Opens the menu on a brush's card in the library. */
+export async function openBrushMenu(page: Page, name: string) {
+  await page
+    .getByTestId("brush-library")
+    .getByRole("button", { name: `More for ${name}`, exact: true })
+    .click()
+  const menu = page.getByRole("menu", { name: `More for ${name}` })
+  await expect(menu).toBeVisible()
+  return menu
+}
+
+/** Does one thing to a brush from its card's menu. */
+export async function fromBrushMenu(page: Page, name: string, item: string) {
+  const menu = await openBrushMenu(page, name)
+  await menu.getByRole("menuitem", { name: item, exact: true }).click()
+  await expect(menu).toHaveCount(0)
 }
 
 /** The brush dot on the bottom edge, named by what it is set to. */

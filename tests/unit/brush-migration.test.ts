@@ -26,16 +26,23 @@ const paper: StoredTexture = {
   texture: { width: 1, height: 1, data: new Uint8Array([128]) },
 }
 
-function local(brushes: StoredBrush[], textures: StoredTexture[] = []) {
-  const kept = { brushes }
+function local(
+  brushes: StoredBrush[],
+  textures: StoredTexture[] = [],
+  favourites: string[] = []
+) {
+  const kept = { brushes, favourites }
   return {
-    read: () => ({ brushes: kept.brushes, textures }),
-    keepOnly(remaining: readonly StoredBrush[]) {
+    read: () => ({ ...kept, textures }),
+    keepOnly(remaining: readonly StoredBrush[], starred: readonly string[]) {
       kept.brushes = [...remaining]
+      kept.favourites = [...starred]
     },
     kept,
   }
 }
+
+const setFavourite = async () => {}
 
 describe("carrying brushes into a new account", () => {
   test("uploads each brush and drops what made it up", async () => {
@@ -49,6 +56,7 @@ describe("carrying brushes into a new account", () => {
           return "remote"
         },
         saveTexture: async () => "remote-texture",
+        setFavourite,
       },
     })
     expect(saved).toEqual(["Mine", "Other"])
@@ -77,6 +85,7 @@ describe("carrying brushes into a new account", () => {
           return "remote"
         },
         saveTexture: async () => "remote-texture",
+        setFavourite,
       },
     })
     // The local id means nothing on the account: the definition has to point
@@ -94,6 +103,7 @@ describe("carrying brushes into a new account", () => {
           return "remote"
         },
         saveTexture: async () => "remote-texture",
+        setFavourite,
       },
     })
     expect(result).toEqual({ migrated: 1, remaining: 1 })
@@ -119,6 +129,7 @@ describe("carrying brushes into a new account", () => {
         saveTexture: async () => {
           throw new Error("offline")
         },
+        setFavourite,
       },
     })
     expect(result).toEqual({ migrated: 0, remaining: 1 })
@@ -133,8 +144,69 @@ describe("carrying brushes into a new account", () => {
         remote: {
           save: async () => "remote",
           saveTexture: async () => "remote-texture",
+          setFavourite,
         },
       })
     ).toEqual({ migrated: 0, remaining: 0 })
+  })
+
+  test("favourites follow, an artist's own under the id it has on the account", async () => {
+    const store = local(
+      [brush(), brush({ id: "b2", name: "Other" })],
+      [],
+      ["b2", pencil.id, "b1"]
+    )
+    const starred: string[] = []
+    await migrateLocalBrushes({
+      local: store,
+      remote: {
+        save: async (name) => `remote-${name}`,
+        saveTexture: async () => "remote-texture",
+        setFavourite: async (id, favourite) => {
+          if (favourite) starred.push(id)
+        },
+      },
+    })
+    expect(starred).toEqual(["remote-Other", pencil.id, "remote-Mine"])
+    expect(store.kept).toEqual({ brushes: [], favourites: [] })
+  })
+
+  test("a star that fails is kept for next time, under the id its brush now has", async () => {
+    const store = local(
+      [brush(), brush({ id: "b2", name: "Other" })],
+      [],
+      ["b1", "b2", pencil.id]
+    )
+    await migrateLocalBrushes({
+      local: store,
+      remote: {
+        save: async (name) => {
+          if (name === "Other") throw new Error("offline")
+          return "remote-Mine"
+        },
+        saveTexture: async () => "remote-texture",
+        setFavourite: async (id) => {
+          if (id === "remote-Mine") throw new Error("offline")
+        },
+      },
+    })
+    expect(store.kept.brushes.map(({ id }) => id)).toEqual(["b2"])
+    expect(store.kept.favourites).toEqual(["remote-Mine", "b2"])
+  })
+
+  test("shipped brushes starred with none saved are carried on their own", async () => {
+    const store = local([], [], [pencil.id])
+    const starred: string[] = []
+    const result = await migrateLocalBrushes({
+      local: store,
+      remote: {
+        save: async () => "remote",
+        saveTexture: async () => "remote-texture",
+        setFavourite: async (id) => void starred.push(id),
+      },
+    })
+    expect(starred).toEqual([pencil.id])
+    expect(store.kept.favourites).toEqual([])
+    expect(result).toEqual({ migrated: 0, remaining: 0 })
   })
 })

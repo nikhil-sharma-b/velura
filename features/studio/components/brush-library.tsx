@@ -1,548 +1,813 @@
 "use client"
 
 import {
-  CaretRightIcon,
-  CopyIcon,
+  DownloadSimpleIcon,
   MagnifyingGlassIcon,
-  PencilSimpleIcon,
-  FolderPlusIcon,
-  TrashIcon,
   XIcon,
 } from "@phosphor-icons/react"
-import { type Ref, useId, useMemo, useRef, useState } from "react"
-
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import type { Brush } from "@/engine/brush/brush"
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import {
-  BUILTIN_SET,
-  BUILTIN_SET_NAMES,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { IconButton } from "@/components/ui/icon-button"
+import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
+import { Segmented } from "@/components/ui/segmented"
+import { Spinner } from "@/components/ui/spinner"
+import { DEFAULT_BRUSH_SET, normaliseSetName } from "@/convex/lib/brush"
+import type { Brush } from "@/engine/brush/brush"
+import {
+  ART_BRUSH_KINDS,
+  type ArtBrush,
+  type ArtBrushKind,
+  type VectorBrush,
+} from "@/engine/brush/vector-brush"
+import { lastInputWasPointer } from "@/lib/input-modality"
+import { toast } from "@/lib/toast"
+
+import {
+  IMPORT_SET,
+  type ImportOptions,
+  type ImportOutcome,
+} from "../lib/brush-import"
+import {
   type BrushSet,
   brushShelf,
   duplicateOf,
   type LibraryBrush,
   searchShelf,
-  setForNewBrush,
 } from "../lib/brush-shelf"
-import type { ImportOptions, ImportOutcome } from "../lib/brush-import"
-import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
+import type {
+  BrushLibraryState,
+  BrushStore,
+  LibraryState,
+  LibraryStore,
+} from "../lib/brush-store"
+import { type ImportReport as Report, importReport } from "../lib/import-report"
+import {
+  BUILTIN_KEY,
+  FAVOURITES_KEY,
+  isShippedSetName,
+  librarySets,
+  moveTargets,
+  ownSetKey,
+  ownSetName,
+  setHolding,
+} from "../lib/library-sets"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
-import { brushDescription } from "../lib/brush-description"
-import { BrushIcon } from "./brush-icon"
-import { BrushPreview } from "./brush-preview"
-import { IconButton } from "./icon-button"
+import { vectorBrushShelf } from "../lib/vector-brush-shelf"
+import type {
+  VectorBrushLibrary,
+  VectorBrushStore,
+} from "../lib/vector-brush-store"
+import { LibraryCard } from "./brush-library-card"
+import { AdaptOption, LibrarySets, NewSet } from "./brush-library-sets"
+import { ImportProgress, ImportReport } from "./import-report"
+import { VectorBrushEditor, type VectorBrushDraft } from "./vector-brush-editor"
+
+/** Which of the two libraries is showing. */
+export type LibraryKind = "paint" | "vector"
+
+const KINDS = [
+  ["paint", "Raster"],
+  ["vector", "Vector"],
+] as const satisfies readonly (readonly [LibraryKind, string])[]
+
+/** An import under way, or what the last one did. */
+type Importing =
+  | { files: readonly string[]; report: null }
+  | { files: readonly string[]; report: Report; seen: boolean }
+
+/** What either library needs of the studio. */
+type Hand<Kind> = Readonly<{
+  /** The brush in the hand. */
+  current: Kind
+  /** Takes a brush up to mark with. */
+  pick(brush: Kind): void
+  /** Puts a brush in the hand and goes on browsing. */
+  hold(brush: Kind): void
+}>
+
+export type BrushLibraryProps = {
+  open: boolean
+  kind: LibraryKind
+  onKindChange(kind: LibraryKind): void
+  onClose(): void
+  /** What gets the focus back from the keyboard. */
+  opener: RefObject<HTMLElement | null>
+  paint: Hand<Brush> & {
+    library: BrushLibraryState
+    store: BrushStore
+    importFiles(
+      files: readonly File[],
+      options: ImportOptions
+    ): Promise<ImportOutcome>
+  }
+  vector: Hand<VectorBrush> & {
+    library: VectorBrushLibrary
+    store: VectorBrushStore
+    /** Shapes are selected, to be made into a brush or given one. */
+    canApply: boolean
+    apply(brush: VectorBrush): void
+    /** Throws when the shapes cannot make one. */
+    makeArt(kind: ArtBrushKind): ArtBrush
+  }
+}
+
+/** Runs a change and says so when it fails, over whatever is open. */
+async function attempt(work: () => Promise<unknown>) {
+  try {
+    await work()
+  } catch (error) {
+    toast.error(
+      error instanceof Error ? error.message : "That change could not be saved."
+    )
+  }
+}
 
 /**
- * The brush library (25): the shelf the artist reaches into, and the only
- * place a brush is kept rather than held.
+ * Every brush there is, in one sheet: raster or vector, a set at a time, and
+ * the same sheet for both (app redesign code 23).
  *
- * Built-ins and saved brushes are shown as one shelf because they are one
- * thing — both are `Brush` data, and the difference is only where the bytes
- * live. What the panel does with that difference is refuse to offer Delete on
- * a built-in and send Save on one to `duplicateOf` instead: a shipped brush
- * cannot be destroyed, but nothing stops it being taken as a starting point.
- *
- * Storage is injected (`BrushStore`), so this is written once for a signed-in
- * artist and for one who has not signed in yet.
+ * Storage is injected, so this is written once for a signed-in artist's
+ * account and for the anonymous studio's browser. An import belongs to the
+ * library and not to the sheet, so it goes on while the sheet is closed.
  */
-export function BrushLibrary({
-  library,
-  store,
-  brush,
-  edited,
-  onSelect,
-  onClose,
-  onImport,
-}: {
-  library: BrushLibraryState
-  store: BrushStore
-  /** The working brush: what the pen is painting with right now. */
-  brush: Brush
-  /** Whether the working brush has moved away from what was last saved. */
-  edited: boolean
-  onSelect(brush: Brush, keepOpen?: boolean): void
-  onClose(): void
-  /**
-   * Imports Krita presets and GIMP or PNG tips as the artist's own brushes
-   * (07). Absent in a host with nowhere to keep them.
-   */
-  onImport?(files: File[], options: ImportOptions): Promise<ImportOutcome>
-}) {
-  const [problem, setProblem] = useState<string | null>(null)
-  const [renaming, setRenaming] = useState<string | null>(null)
-  const [dragging, setDragging] = useState<LibraryBrush | null>(null)
-  /**
-   * A set the artist has named but not yet shelved anything in. A set is a
-   * name on a brush rather than a row, so an empty one exists only here, in
-   * the panel, until something is dragged into it.
-   */
-  const [pendingSets, setPendingSets] = useState<string[]>([])
-  const [newSet, setNewSet] = useState("")
-  const [query, setQuery] = useState("")
-  const [importing, setImporting] = useState(false)
-  const [adaptToWatercolour, setAdaptToWatercolour] = useState(false)
-  const adaptationHelpId = useId()
-  /** What the last import brought in, and what each brush left behind. */
-  const [report, setReport] = useState<ImportOutcome | null>(null)
-  /**
-   * The one set the artist has held open, by key, or `null` for none. Opening
-   * another closes it: sixty rows of strokes is a wall, and one list at a time
-   * keeps the panel short. Until the artist picks, the set of the brush in the
-   * hand is open; a search opens whatever it finds.
-   */
-  const [chosenKey, setChosenKey] = useState<string | null | undefined>()
-  const searching = query.trim() !== ""
-  const credits = useRef<HTMLDetailsElement>(null)
-  const shelf = useMemo(() => brushShelf(library.brushes), [library.brushes])
-  const holding = shelf.find((set) =>
-    set.brushes.some((entry) => entry.id === brush.id)
-  )
-  const openKey =
-    chosenKey !== undefined
-      ? chosenKey
-      : setKey(holding ?? { name: BUILTIN_SET, builtin: true })
-  const toggle = (key: string) => setChosenKey(openKey === key ? null : key)
-  const sets = useMemo(() => {
-    const named = new Set(shelf.map((set) => set.name))
-    return [
-      ...shelf,
-      ...pendingSets
-        .filter((name) => !named.has(name))
-        .map((name) => ({
-          name,
-          brushes: [] as LibraryBrush[],
-          builtin: false,
-        })),
-    ]
-  }, [shelf, pendingSets])
-  const shown = useMemo(() => searchShelf(sets, query), [sets, query])
+export function BrushLibrary(props: BrushLibraryProps) {
+  const { open, kind, onKindChange, onClose, paint, vector } = props
+  const [importing, setImporting] = useState<Importing | null>(null)
+  const [adapt, setAdapt] = useState(false)
+  /** How many times it was opened: each time starts where the hand is. */
+  const [visit, setVisit] = useState(0)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    // A report is about the import just made, and goes with the visit it was
+    // read on.
+    if (importing?.report)
+      setImporting(open && importing.seen ? null : { ...importing, seen: true })
+    if (open) setVisit(visit + 1)
+  }
+  const openNow = useRef(open)
+  useEffect(() => {
+    openNow.current = open
+  }, [open])
 
-  /**
-   * Runs a store change and says so when it fails. Saving a brush is work an
-   * artist may have spent an hour on: a silent failure is how it is lost.
-   */
-  const run = (work: Promise<unknown>) => {
-    setProblem(null)
-    void work.catch((error: unknown) =>
-      setProblem(
-        error instanceof Error
-          ? error.message
-          : "That change could not be saved."
-      )
+  const importFiles = async (files: readonly File[]) => {
+    const names = files.map(({ name }) => name)
+    setImporting({ files: names, report: null })
+    let outcome: ImportOutcome | null = null
+    try {
+      outcome = await paint.importFiles(files, { adaptToWatercolour: adapt })
+    } catch {
+      // Said by the report, in words that do not depend on what broke.
+    }
+    const report = importReport(outcome)
+    setImporting({ files: names, report, seen: false })
+    if (openNow.current) {
+      // The first one in the hand, so it is painted with straight away.
+      if (outcome?.imported[0]) paint.hold(outcome.imported[0].brush)
+    } else if (report.failed) toast.error(report.title)
+    else toast.success(report.title)
+    return (
+      !!outcome?.imported.length ||
+      paint.library.brushes.some(({ set }) => set === IMPORT_SET)
     )
   }
 
-  const selected = library.brushes.find((stored) => stored.id === brush.id)
-
-  const importFiles = (files: File[]) => {
-    if (!onImport) return
-    const options = { adaptToWatercolour }
-    setAdaptToWatercolour(false)
-    setProblem(null)
-    setReport(null)
-    setImporting(true)
-    void onImport(files, options)
-      .then((outcome) => {
-        setReport(outcome)
-        // The first one in the hand, so it is painted with straight away.
-        if (outcome.imported[0]) onSelect(outcome.imported[0].brush, true)
-      })
-      .catch((error: unknown) =>
-        setProblem(
-          error instanceof Error
-            ? error.message
-            : "Those files could not be imported."
-        )
-      )
-      .finally(() => setImporting(false))
+  const shared = {
+    open,
+    kind,
+    onKindChange,
+    onClose,
+    opener: props.opener,
+    importing,
+    importFiles,
+    dismissReport: () => setImporting(null),
+    adapt,
+    setAdapt,
   }
+  const paintShelf = useMemo(
+    () => brushShelf(paint.library.brushes),
+    [paint.library.brushes]
+  )
+  const vectorShelf = useMemo(
+    () => vectorBrushShelf(vector.library.brushes),
+    [vector.library.brushes]
+  )
 
-  const drop = (set: BrushSet, index: number) => {
-    const moving = dragging
-    setDragging(null)
-    // A shipped set has no rows, so there is nothing to move a brush into.
-    if (!moving || moving.builtin || set.builtin || searching) return
-    run(store.move(moving.id, set.name, index))
-  }
+  const [draft, setDraft] = useState<VectorBrushDraft | null>(null)
+  const editVector = (id: string | null, brush: VectorBrush) =>
+    setDraft({ id, brush: structuredClone(brush) })
 
   return (
-    <div
-      className="flex flex-col gap-3 border-b border-border/70 p-3"
-      data-testid="brush-library"
-    >
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium">Brushes</h2>
-        {/* With sixty-odd rows above them, the credits would otherwise sit
-            where nobody scrolls; this is the way in from the top. */}
-        <button
-          type="button"
-          className="mr-1 ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
-          onClick={() => {
-            if (!credits.current) return
-            credits.current.open = true
-            credits.current.scrollIntoView({ block: "nearest" })
-          }}
-        >
-          Show credits
-        </button>
-        <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label="Close brush library"
-          onClick={onClose}
-        >
-          <XIcon />
-        </IconButton>
-      </div>
-
-      {problem && (
-        <p role="alert" className="text-xs text-destructive">
-          {problem}
-        </p>
-      )}
-
-      {report && (
-        <ImportReport report={report} onDismiss={() => setReport(null)} />
-      )}
-
-      {!library.loaded && (
-        <p className="text-xs text-muted-foreground">Fetching your brushes…</p>
-      )}
-
-      <div className="relative">
-        <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={query}
-          aria-label="Search brushes"
-          placeholder="Search brushes"
-          className="h-7 pl-7 text-xs"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
-
-      {searching && shown.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          No brush is called that.
-        </p>
-      )}
-
-      {shown.map((set) => {
-        const key = setKey(set)
-        const open = searching || openKey === key
-        return (
-          <section key={key} className="space-y-1.5">
-            <h3
-              className="text-xs font-medium text-muted-foreground"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => drop(set, set.brushes.length)}
-            >
-              <button
-                type="button"
-                aria-expanded={open}
-                disabled={searching}
-                className="flex w-full items-center gap-1 rounded-sm text-left"
-                onClick={() => toggle(key)}
-              >
-                <CaretRightIcon
-                  className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-                />
-                {set.name}
-                <span
-                  aria-hidden
-                  className="ml-auto font-normal text-muted-foreground"
-                >
-                  {set.brushes.length}
-                </span>
-              </button>
-            </h3>
-            {open && set.brushes.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                Empty. Drag a brush here.
-              </p>
-            )}
-            {open &&
-              set.brushes.map((entry, index) => (
-                <div
-                  key={entry.id}
-                  data-testid={`brush-${entry.id}`}
-                  data-selected={entry.id === brush.id}
-                  // A filtered set's positions are not the set's, so
-                  // nothing is moved while a search is narrowing it.
-                  draggable={!entry.builtin && !searching}
-                  onDragStart={() => setDragging(entry)}
-                  onDragOver={(event) => event.preventDefault()}
-                  onDrop={() => drop(set, index)}
-                  className={`flex items-center gap-2 rounded-lg border p-1.5 ${
-                    entry.id === brush.id
-                      ? "border-primary"
-                      : "border-border/60"
-                  }`}
-                >
-                  {/* The same stroke the editor previews, from the same dynamics
-                  evaluation: what a brush looks like is how it is chosen. */}
-                  {renaming === entry.id ? (
-                    <Input
-                      autoFocus
-                      defaultValue={entry.name}
-                      aria-label={`Name of ${entry.name}`}
-                      className="h-7 flex-1 text-xs"
-                      onBlur={(event) => {
-                        setRenaming(null)
-                        run(store.rename(entry.id, event.target.value))
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") event.currentTarget.blur()
-                        if (event.key === "Escape") {
-                          event.preventDefault()
-                          setRenaming(null)
-                        }
-                      }}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left text-xs"
-                      aria-pressed={entry.id === brush.id}
-                      aria-label={`Paint with ${entry.name}`}
-                      onClick={() => onSelect(entry.brush)}
-                    >
-                      <BrushPreview
-                        cached
-                        brush={entry.brush}
-                        className="h-10 w-14 shrink-0 rounded-md bg-muted"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">
-                          <BrushIcon
-                            id={entry.id}
-                            className="mr-1 inline size-3.5"
-                          />
-                          {entry.name}
-                        </span>
-                        <span className="mt-1 block text-[10px] leading-snug text-muted-foreground">
-                          {brushDescription(entry.id)}
-                        </span>
-                      </span>
-                    </button>
-                  )}
-                  <IconButton
-                    variant="ghost"
-                    size="icon-sm"
-                    label={`Duplicate ${entry.name}`}
-                    onClick={() => {
-                      const copy = duplicateOf(entry, library.brushes)
-                      run(
-                        store
-                          .save(copy.name, copy.set, copy.brush)
-                          .then((id) =>
-                            onSelect(
-                              { ...copy.brush, id, name: copy.name },
-                              true
-                            )
-                          )
-                      )
-                    }}
-                  >
-                    <CopyIcon />
-                  </IconButton>
-                  {!entry.builtin && (
-                    <IconButton
-                      variant="ghost"
-                      size="icon-sm"
-                      label={`Rename ${entry.name}`}
-                      onClick={() => setRenaming(entry.id)}
-                    >
-                      <PencilSimpleIcon />
-                    </IconButton>
-                  )}
-                  {entry.deletable && (
-                    <IconButton
-                      variant="ghost"
-                      size="icon-sm"
-                      label={`Delete ${entry.name}`}
-                      onClick={() => run(store.remove(entry.id))}
-                    >
-                      <TrashIcon />
-                    </IconButton>
-                  )}
-                </div>
-              ))}
-          </section>
-        )
-      })}
-
-      <div className="flex gap-1.5">
-        {/* Saving over a brush is offered only where there is a brush to save
-            over: a built-in has no row, so the one door out of it is a copy. */}
-        {selected && (
-          <Button
-            size="sm"
-            className="flex-1"
-            disabled={!edited}
-            onClick={() => run(store.update(selected.id, brush))}
-          >
-            Save
-          </Button>
-        )}
-        <Button
-          variant={selected ? "outline" : "default"}
-          size="sm"
-          className="flex-1"
-          onClick={() =>
-            run(
-              store
-                .save(brush.name, setForNewBrush(selected), brush)
-                .then((id) => onSelect({ ...brush, id }, true))
+    <>
+      {/* One element for both, so that the switch between them stays the one
+          that was pressed and keeps the focus. */}
+      {kind === "vector" ? (
+        <LibrarySheet
+          key={visit}
+          {...vector}
+          {...shared}
+          shelf={vectorShelf}
+          edit={editVector}
+          foot={
+            vector.canApply && (
+              <SelectionBar
+                onMake={(art) => {
+                  try {
+                    editVector(null, vector.makeArt(art))
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error
+                        ? error.message
+                        : `Could not make a ${art} brush.`
+                    )
+                  }
+                }}
+                onApply={() => {
+                  vector.apply(vector.current)
+                  onClose()
+                }}
+              />
             )
           }
-        >
-          Save as new
-        </Button>
-      </div>
+        />
+      ) : (
+        <LibrarySheet key={visit} {...paint} {...shared} shelf={paintShelf} />
+      )}
+      <VectorBrushEditor
+        draft={draft}
+        onChange={setDraft}
+        onSave={async ({ id, brush }) => {
+          if (id) await vector.store.update(id, brush)
+          const saved =
+            id ??
+            (await vector.store.save(brush.name, DEFAULT_BRUSH_SET, brush))
+          setDraft(null)
+          vector.pick({ ...brush, id: saved })
+          onClose()
+        }}
+      />
+    </>
+  )
+}
 
-      {onImport && (
-        <div className="space-y-2">
-          <label className="flex items-start gap-2 text-xs leading-snug">
-            <input
-              type="checkbox"
-              checked={adaptToWatercolour}
-              disabled={importing}
-              aria-describedby={adaptationHelpId}
-              className="mt-0.5 accent-primary"
-              onChange={(event) => setAdaptToWatercolour(event.target.checked)}
-            />
-            Adapt Krita presets to watercolour
-          </label>
-          <p
-            id={adaptationHelpId}
-            className="text-xs leading-snug text-muted-foreground"
+/** The sheet, for whichever kind of brush `shelf` holds. */
+function LibrarySheet<Kind extends Brush | VectorBrush>({
+  open,
+  kind,
+  onKindChange,
+  onClose,
+  opener,
+  importing,
+  importFiles,
+  dismissReport,
+  adapt,
+  setAdapt,
+  library,
+  store,
+  shelf,
+  current,
+  pick,
+  hold,
+  edit,
+  foot,
+}: Hand<Kind> & {
+  open: boolean
+  kind: LibraryKind
+  onKindChange(kind: LibraryKind): void
+  onClose(): void
+  opener: RefObject<HTMLElement | null>
+  importing: Importing | null
+  /** Resolves with whether the set for imported brushes holds any. */
+  importFiles(files: readonly File[]): Promise<boolean>
+  dismissReport(): void
+  adapt: boolean
+  setAdapt(adapt: boolean): void
+  library: LibraryState<Kind>
+  store: LibraryStore<Kind>
+  shelf: readonly BrushSet<Kind>[]
+  edit?: (id: string, brush: Kind) => void
+  /** Under the cards, whichever set is open. */
+  foot?: ReactNode
+}) {
+  const [query, setQuery] = useState("")
+  /** The set each library is open on, once it is not the current brush's. */
+  const [chosen, setChosen] = useState<Partial<Record<LibraryKind, string>>>({})
+  /** Sets made here that may have no brush in them yet. */
+  const [made, setMade] = useState<Partial<Record<LibraryKind, string[]>>>({})
+  const [naming, setNaming] = useState(false)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<LibraryBrush<Kind> | null>(null)
+  const [dragging, setDragging] = useState<LibraryBrush<Kind> | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const makers = useRef<HTMLDetailsElement>(null)
+
+  const wanted = query.trim()
+  const searching = wanted !== ""
+  const busy = importing !== null && importing.report === null
+  const compact = !!importing?.report?.sections.some(({ heading }) => heading)
+
+  const sets = useMemo(() => {
+    // The set being looked at stays, though its last brush has just left it.
+    const looking = ownSetName(chosen[kind] ?? "")
+    return librarySets(shelf, library.favourites, [
+      ...(made[kind] ?? []),
+      ...(looking === null ? [] : [looking]),
+    ])
+  }, [shelf, library.favourites, made, chosen, kind])
+  const shown =
+    sets.find(({ key }) => key === chosen[kind]) ?? setHolding(sets, current.id)
+  const found = searching
+    ? searchShelf(shelf, wanted).flatMap(({ brushes }) => brushes)
+    : []
+
+  const show = (key: string, of = kind) =>
+    setChosen((was) => ({ ...was, [of]: key }))
+  /**
+   * Stays on the set on show, whatever leaves it: until one is chosen it is
+   * the set of the brush in the hand, wherever that goes.
+   */
+  const stay = () => show(shown.key)
+  /** Closes what a press elsewhere, or Escape, leaves behind. */
+  const settle = () => {
+    setNaming(false)
+    setRenaming(null)
+  }
+
+  // What to go to once it is on screen: a brush just copied, a set just made.
+  const reveal = useRef<string | null>(null)
+  useEffect(() => {
+    if (!reveal.current) return
+    const target = document.querySelector<HTMLElement>(reveal.current)
+    if (!target) return
+    reveal.current = null
+    target.scrollIntoView({ block: "nearest" })
+    if (target instanceof HTMLButtonElement) target.focus()
+  })
+  const revealing = (testId: string) => {
+    reveal.current = `[data-testid="${CSS.escape(testId)}"]`
+  }
+
+  const start = async (files: readonly File[]) => {
+    const before = chosen.paint
+    settle()
+    setQuery("")
+    onKindChange("paint")
+    show(ownSetKey(IMPORT_SET), "paint")
+    if (await importFiles(files)) return
+    // Nothing came of it, so nothing is left of it but the report. The artist
+    // may have gone to another set by now, and stays there.
+    setChosen((was) =>
+      was.paint === ownSetKey(IMPORT_SET) ? { ...was, paint: before } : was
+    )
+  }
+
+  const card = (entry: LibraryBrush<Kind>, at?: number) => (
+    <LibraryCard
+      key={entry.id}
+      entry={entry}
+      current={entry.id === current.id}
+      favourite={library.favourites.includes(entry.id)}
+      targets={moveTargets(sets, entry.set).map(({ name }) => name)}
+      renaming={renaming === entry.id}
+      onPick={() => {
+        pick(entry.brush)
+        onClose()
+      }}
+      actions={{
+        star: (favourite) =>
+          void attempt(() => store.setFavourite(entry.id, favourite)),
+        duplicate: () =>
+          void attempt(async () => {
+            const copy = duplicateOf(entry, library.brushes)
+            const id = await store.save(copy.name, copy.set, copy.brush)
+            setQuery("")
+            show(ownSetKey(copy.set))
+            revealing(`brush-${id}`)
+            hold({ ...copy.brush, id, name: copy.name })
+          }),
+        startRename: () => {
+          settle()
+          setRenaming(entry.id)
+        },
+        rename: (name) => {
+          setRenaming(null)
+          if (name) void attempt(() => store.rename(entry.id, name))
+        },
+        move: (set) => {
+          stay()
+          void attempt(() => store.move(entry.id, set, library.brushes.length))
+        },
+        remove: () => setDeleting(entry),
+        ...(edit && { edit: () => edit(entry.id, entry.brush) }),
+      }}
+      // A place among what a search found, or among favourites, is none in
+      // the set.
+      drag={
+        entry.builtin || searching
+          ? undefined
+          : {
+              onDragStart: () => setDragging(entry),
+              onDragEnd: () => setDragging(null),
+              onDrop: (event) => {
+                event.preventDefault()
+                if (!dragging || !shown.own || at === undefined) return
+                const { id } = dragging
+                setDragging(null)
+                void attempt(() => store.move(id, shown.name, at))
+              },
+            }
+      }
+    />
+  )
+
+  /** Only paint brushes are made of textures somebody else made. */
+  const credited = kind === "paint"
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose()
+      }}
+    >
+      <DialogContent
+        data-testid="brush-library"
+        aria-describedby={undefined}
+        showCloseButton={false}
+        // The sheet itself: a field would bring up a tablet's keyboard, and a
+        // card its tooltip.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          // The row it was opened from has gone.
+          event.preventDefault()
+          if (!lastInputWasPointer()) opener.current?.focus()
+        }}
+        onEscapeKeyDown={(event) => {
+          // One Escape does one thing.
+          if (renaming) setRenaming(null)
+          else if (naming) {
+            setNaming(false)
+            reveal.current = "[data-new-set]"
+          } else if (query) setQuery("")
+          else if (importing?.report) dismissReport()
+          else return
+          event.preventDefault()
+        }}
+        className="flex h-[min(42.5rem,calc(100dvh-2rem))] w-[min(62.5rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none sm:flex-row"
+      >
+        <div className="flex max-h-1/2 shrink-0 flex-col bg-paper px-3 pb-3 [--field:var(--paper-raised)] sm:max-h-none sm:w-55">
+          <DialogTitle className={compact ? "pt-4" : "pt-6"}>
+            Brushes
+          </DialogTitle>
+          <Segmented
+            aria-label="Kind of brush"
+            value={kind}
+            options={KINDS}
+            onChange={(next) => {
+              settle()
+              onKindChange(next)
+            }}
+            className={compact ? "mt-1.5 shrink-0" : "mt-5 shrink-0"}
+          />
+          <div
+            className={`scroll-rounded -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-3 ${compact ? "pt-1.5" : "pt-4"}`}
           >
-            Uses Velura fluid defaults, not the source simulation. Krita presets
-            only.
-          </p>
-          {/* The browser's own picker is the only way to a file. Cancelling it
-            leaves the option alone; only a nonempty selection starts a batch. */}
-          <label className="flex h-8 cursor-pointer items-center justify-center rounded-sm border border-hairline text-label focus-ring-within hover:bg-ink/6 active:bg-ink/10">
-            {importing ? "Importing…" : "Import brush…"}
+            <LibrarySets
+              sets={sets}
+              open={shown.key}
+              searching={searching}
+              compact={compact}
+              onOpen={(key) => {
+                settle()
+                show(key)
+              }}
+              onDrop={
+                dragging
+                  ? (set) => {
+                      setDragging(null)
+                      stay()
+                      void attempt(() =>
+                        store.move(dragging.id, set.name, set.count)
+                      )
+                    }
+                  : undefined
+              }
+            >
+              <NewSet
+                naming={naming}
+                compact={compact}
+                taken={(name) => isShippedSetName(shelf, name)}
+                onNaming={() => {
+                  settle()
+                  setNaming(true)
+                }}
+                onAdd={(typed) => {
+                  const name = normaliseSetName(typed)
+                  const key = ownSetKey(name)
+                  setMade((was) => ({
+                    ...was,
+                    [kind]: [...(was[kind] ?? []), name],
+                  }))
+                  setNaming(false)
+                  setQuery("")
+                  show(key)
+                  revealing(`brush-set-${key}`)
+                }}
+              />
+            </LibrarySets>
+            {searching && (
+              <p className="mt-3.5 px-3 text-meta leading-4.5 text-ink-2">
+                Searching all sets
+              </p>
+            )}
+            {!library.loaded && (
+              <p
+                role="status"
+                className="mt-3.5 px-3 text-meta leading-4.5 text-ink-2"
+              >
+                Fetching your brushes…
+              </p>
+            )}
+            <div className={compact ? "mt-3" : "mt-4.25"}>
+              <AdaptOption
+                checked={adapt}
+                disabled={busy}
+                onChange={setAdapt}
+              />
+            </div>
+          </div>
+          {importing &&
+            (importing.report ? (
+              <ImportReport
+                report={importing.report}
+                onDismiss={dismissReport}
+                onRetry={() => picker.current?.click()}
+              />
+            ) : (
+              <ImportProgress files={importing.files} />
+            ))}
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex shrink-0 gap-2 px-6 pt-6 pb-4">
+            <div className="relative min-w-0 flex-1">
+              <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2" />
+              <Input
+                type="search"
+                value={query}
+                aria-label="Search brushes"
+                placeholder="Search brushes"
+                className="h-9 pr-9 pl-9.5 [&::-webkit-search-cancel-button]:hidden"
+                onChange={(event) => {
+                  settle()
+                  setQuery(event.target.value)
+                }}
+              />
+              {query && (
+                <IconButton
+                  label="Clear search"
+                  shortcut={<Kbd>Esc</Kbd>}
+                  size="icon-xs"
+                  className="absolute top-1.5 right-1.5"
+                  onClick={(event) => {
+                    event.currentTarget.parentElement
+                      ?.querySelector("input")
+                      ?.focus()
+                    setQuery("")
+                  }}
+                >
+                  <XIcon />
+                </IconButton>
+              )}
+            </div>
+            <IconButton
+              size="icon-lg"
+              label="Import brush"
+              disabled={busy}
+              reason="Wait for this import to finish"
+              onClick={() => picker.current?.click()}
+            >
+              {busy ? (
+                <Spinner aria-hidden className="size-5" />
+              ) : (
+                <DownloadSimpleIcon className="size-5" />
+              )}
+            </IconButton>
+            {/* The browser's own picker is the only way to a file. Cancelling
+                it changes nothing; only a selection starts an import. */}
             <input
+              ref={picker}
               type="file"
               multiple
+              hidden
               accept=".kpp,.gbr,.gih,.png"
-              aria-label="Import brush"
-              className="sr-only"
-              disabled={importing}
+              disabled={busy}
               onChange={(event) => {
                 const files = [...(event.target.files ?? [])]
                 event.target.value = ""
-                if (files.length) importFiles(files)
+                if (files.length) void start(files)
               }}
             />
-          </label>
+            <DialogClose asChild>
+              <IconButton
+                size="icon-lg"
+                label="Close"
+                shortcut={<Kbd>Esc</Kbd>}
+              >
+                <XIcon className="size-5" />
+              </IconButton>
+            </DialogClose>
+          </div>
+          <div
+            // Another set, or a search, begins at its own place.
+            key={searching ? "search" : `${kind}:${shown.key}`}
+            ref={showCurrent}
+            role="group"
+            aria-label={searching ? "Brushes found" : shown.name}
+            className="scroll-rounded relative min-h-0 flex-1 overflow-y-auto pt-1 pr-3.5 pb-6 pl-6 [scrollbar-gutter:stable]"
+          >
+            {searching ? (
+              found.length > 0 ? (
+                <Cards>{found.map((entry) => card(entry))}</Cards>
+              ) : (
+                <Nothing
+                  title={`No brushes match “${wanted}”`}
+                  hint="Search looks in every set. Try a shorter name."
+                />
+              )
+            ) : (
+              <>
+                {shown.groups.map(({ name, brushes }, at) => (
+                  <section key={name} className="not-first:mt-6">
+                    {name && (
+                      <div className="mb-3 flex justify-between text-meta text-ink-2">
+                        <h3 className="font-medium">{name}</h3>
+                        {/* The credits are under every shipped brush there is,
+                            where few would come across them. */}
+                        {credited && at === 1 && (
+                          <button
+                            type="button"
+                            className="rounded-sm underline-offset-2 hover:text-ink hover:underline"
+                            onClick={() => {
+                              if (!makers.current) return
+                              makers.current.open = true
+                              makers.current.scrollIntoView({ block: "end" })
+                            }}
+                          >
+                            Show credits
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <Cards>{brushes.map(card)}</Cards>
+                  </section>
+                ))}
+                {shown.count === 0 && !busy && (
+                  <Nothing
+                    {...(shown.key === FAVOURITES_KEY
+                      ? {
+                          title: "No favourites yet",
+                          hint: "Press the star on a brush to keep it here.",
+                        }
+                      : {
+                          title: `Nothing in “${shown.name}” yet`,
+                          hint: "Move a brush here from its menu, or drag it onto the set’s name. An empty set isn’t kept.",
+                        })}
+                  />
+                )}
+                {credited && shown.key === BUILTIN_KEY && (
+                  <TextureCredits ref={makers} />
+                )}
+              </>
+            )}
+          </div>
+          {foot}
         </div>
-      )}
-
-      <div className="flex gap-1.5">
-        <Input
-          value={newSet}
-          aria-label="New set name"
-          placeholder="New set"
-          className="h-7 flex-1 text-xs"
-          onChange={(event) => setNewSet(event.target.value)}
-        />
-        <IconButton
-          variant="outline"
-          size="icon-sm"
-          label="Add set"
-          disabled={!newSet.trim() || BUILTIN_SET_NAMES.includes(newSet.trim())}
-          reason={newSet.trim() ? "That name is taken" : "Name it first"}
-          onClick={() => {
-            setPendingSets((existing) => [...existing, newSet.trim()])
-            // Opened, so the place to drag a brush into is in view.
-            setChosenKey(setKey({ name: newSet.trim(), builtin: false }))
-            setNewSet("")
+        <ConfirmDelete
+          brush={deleting}
+          onClose={() => setDeleting(null)}
+          onConfirm={({ id }) => {
+            stay()
+            void attempt(() => store.remove(id))
           }}
-        >
-          <FolderPlusIcon />
-        </IconButton>
-      </div>
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
 
-      <TextureCredits ref={credits} />
+/** Scrolls the cards to the brush in the hand, where it is out of sight. */
+function showCurrent(list: HTMLElement | null) {
+  const card = list?.querySelector('[aria-pressed="true"]')?.parentElement
+  if (!list || !card) return
+  const bottom =
+    card.getBoundingClientRect().bottom - list.getBoundingClientRect().top
+  if (bottom > list.clientHeight)
+    list.scrollTop = bottom - (list.clientHeight + card.clientHeight) / 2
+}
+
+/** Four to a row in the full sheet, and as many as fit in a narrower one. */
+function Cards({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
+      {children}
     </div>
   )
 }
 
-/**
- * What an import did. A translated preset is a draft, so what it lost is
- * listed under it rather than left for the artist to discover stroke by
- * stroke; a file that was refused says why.
- */
-function ImportReport({
-  report,
-  onDismiss,
-}: {
-  report: ImportOutcome
-  onDismiss(): void
-}) {
+function Nothing({ title, hint }: { title: string; hint: string }) {
   return (
-    <section
-      aria-label="Import report"
-      className="space-y-1.5 rounded-lg border border-border/70 p-2 text-xs"
-    >
-      <div className="flex items-center justify-between">
-        <h3 className="font-medium">
-          {report.imported.length === 1
-            ? "Imported 1 brush"
-            : `Imported ${report.imported.length} brushes`}
-        </h3>
-        <IconButton
-          variant="ghost"
-          size="icon-xs"
-          label="Dismiss import report"
-          onClick={onDismiss}
-        >
-          <XIcon />
-        </IconButton>
-      </div>
-      {report.imported.map(({ brush, dropped, notes }) => (
-        <div key={brush.id}>
-          <p className="font-medium">{brush.name}</p>
-          {notes?.map((note) => (
-            <p key={note} className="text-muted-foreground">
-              {note}
-            </p>
-          ))}
-          {dropped.length > 0 ? (
-            <>
-              <p className="text-muted-foreground">Not carried over:</p>
-              <ul className="list-disc pl-4 text-muted-foreground">
-                {dropped.map((line, index) => (
-                  <li key={index}>{line}</li>
-                ))}
-              </ul>
-            </>
-          ) : !notes?.length ? (
-            <p className="text-muted-foreground">Everything carried over.</p>
-          ) : null}
-        </div>
-      ))}
-      {report.failed.length > 0 && (
-        <ul role="alert" className="space-y-1 text-destructive">
-          {report.failed.map(({ file, reason }, index) => (
-            <li key={index}>
-              {file}: {reason}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div role="status" className="px-6 pt-29 text-center">
+      <p className="text-body leading-4.5 break-words">{title}</p>
+      <p className="mt-1.5 text-label text-ink-2">{hint}</p>
+    </div>
   )
 }
 
-/** A set's identity: a stored set may share no name with a shipped one, but the key says which it is anyway. */
-function setKey(set: Pick<BrushSet, "name" | "builtin">) {
-  return `${set.builtin}:${set.name}`
+/** What the selected shapes can be used for, while there are any. */
+function SelectionBar({
+  onMake,
+  onApply,
+}: {
+  onMake(kind: ArtBrushKind): void
+  onApply(): void
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Selected shapes"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline px-6 py-3"
+    >
+      {ART_BRUSH_KINDS.map((art) => (
+        <Button key={art} variant="outline" onClick={() => onMake(art)}>
+          Make {art} brush
+        </Button>
+      ))}
+      <Button className="ml-auto" onClick={onApply}>
+        Apply brush
+      </Button>
+    </div>
+  )
+}
+
+/** Asks before a brush is deleted: there is no undo for it. */
+function ConfirmDelete<Kind>({
+  brush,
+  onClose,
+  onConfirm,
+}: {
+  brush: LibraryBrush<Kind> | null
+  onClose(): void
+  onConfirm(brush: LibraryBrush<Kind>): void
+}) {
+  return (
+    <AlertDialog open={!!brush} onOpenChange={onClose}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {brush?.name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            What you have made with it stays. This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
+            onClick={() => brush && onConfirm(brush)}
+          >
+            Delete brush
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
 }
 
 /**
@@ -553,9 +818,11 @@ function setKey(set: Pick<BrushSet, "name" | "builtin">) {
 function TextureCredits({ ref }: { ref: Ref<HTMLDetailsElement> }) {
   const { source, textures } = KRITA_TEXTURES.manifest
   return (
-    <details ref={ref} className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none">Credits</summary>
-      <p className="mt-1.5 leading-relaxed">
+    <details ref={ref} className="mt-6 text-meta text-ink-2">
+      <summary className="w-fit cursor-pointer rounded-sm select-none">
+        Credits
+      </summary>
+      <p className="mt-1.5 max-w-prose leading-relaxed">
         {textures.length} tips and papers from the{" "}
         <a
           href={`${source.repository}/-/tree/${source.commit}/krita/data/bundles`}

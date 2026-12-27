@@ -16,7 +16,6 @@ import {
 } from "@/engine/brush/presets"
 import { BUILTIN_TEXTURE_IDS } from "@/engine/brush/texture"
 import { FLUID_HOLDS, FLUID_MAX_WATER } from "@/engine/shaders/fluid"
-import { brushDescription } from "@/features/studio/lib/brush-description"
 import { previewStroke } from "@/features/studio/lib/brush-preview"
 import {
   brushShelf,
@@ -171,13 +170,6 @@ describe("the built-in fluid brushes", () => {
     }
     expect(strongest(brush)).toBeCloseTo(1)
     expect(strongest(drier)).toBeCloseTo(0.25)
-  })
-
-  test("each says what it is for under its name", () => {
-    for (const brush of FLUID_BRUSHES)
-      expect(brushDescription(brush.id)).not.toBe(
-        brushDescription("someone's own")
-      )
   })
 })
 

@@ -30,6 +30,7 @@ export function useConvexBrushStore(): BrushStore {
         // "not yet" without changing the shape of the render.
         const brushes = useQuery(api.brushes.list)
         const textures = useQuery(api.brushes.listTextures)
+        const favourites = useQuery(api.brushes.favourites)
         const lastUsed = useQuery(
           api.brushes.lastUsed,
           documentId ? { documentId: documentId as Id<"documents"> } : "skip"
@@ -67,13 +68,15 @@ export function useConvexBrushStore(): BrushStore {
                 data: new Uint8Array(row.data),
               },
             })),
+            favourites: favourites ?? [],
             lastUsed: lastUsed ?? null,
             loaded:
               brushes !== undefined &&
               textures !== undefined &&
+              favourites !== undefined &&
               (!documentId || lastUsed !== undefined),
           }),
-          [brushes, textures, lastUsed, documentId]
+          [brushes, textures, favourites, lastUsed, documentId]
         )
       },
       save: (name, set, brush) =>
@@ -96,6 +99,8 @@ export function useConvexBrushStore(): BrushStore {
           set,
           index,
         }),
+      setFavourite: (brushId, favourite) =>
+        convex.mutation(api.brushes.setFavourite, { brushId, favourite }),
       saveTexture: (name, texture) =>
         convex.mutation(api.brushes.saveTexture, {
           name,

@@ -1132,7 +1132,6 @@ export function CanvasHost({
             onToggleColour={() => setPanelOpen("color", (was) => !was)}
             library={library}
             brushStore={brushStore}
-            savedBrush={saved}
             onSavedBrush={setSavedBrush}
             vectorBrushLibrary={vectorBrushLibrary}
             vectorBrushStore={vectorBrushStore}

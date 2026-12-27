@@ -169,6 +169,23 @@ describe("brushes kept in this browser", () => {
     expect(reopened.brushes[0].brush.grain?.textureId).toBe(id)
   })
 
+  test("favourites survive a reload, and a deleted brush takes its star with it", async () => {
+    const storage = fakeStorage()
+    const store = createLocalBrushes(storage)
+    const mine = await store.save("Mine", "", pencil)
+    await store.setFavourite(pencil.id, true)
+    await store.setFavourite(mine, true)
+    await store.setFavourite(mine, true)
+    expect(createLocalBrushes(storage).read().favourites).toEqual([
+      pencil.id,
+      mine,
+    ])
+
+    await store.setFavourite(pencil.id, false)
+    await store.remove(mine)
+    expect(createLocalBrushes(storage).read().favourites).toEqual([])
+  })
+
   test("remembers the brush and size each document was left with", async () => {
     const storage = fakeStorage()
     const store = createLocalBrushes(storage)
@@ -225,7 +242,8 @@ describe("brushes kept in this browser", () => {
     const stranded = await store.save("Stranded", "Inks", pencil)
     await store.save("Migrated", "Inks", pencil)
     store.keepOnly(
-      store.read().brushes.filter((brush) => brush.id === stranded)
+      store.read().brushes.filter((brush) => brush.id === stranded),
+      []
     )
     expect(store.read().brushes.map((brush) => brush.name)).toEqual([
       "Stranded",

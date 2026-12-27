@@ -1,36 +1,98 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
+
+import {
+  DEFAULT_BRUSH_SET,
+  nextOrderIn,
+  normaliseSetName,
+} from "@/convex/lib/brush"
 import { parseVectorBrush, type VectorBrush } from "@/engine/brush/vector-brush"
+
+import type { StoredBrush } from "./brush-store"
+import { byOrder, moved, readFavourites, starred } from "./local-shelf"
 import type { VectorBrushLibrary, VectorBrushStore } from "./vector-brush-store"
 
 const KEY = "velura.vector-brushes"
+const MAX_VECTOR_BRUSHES = 500
+
 type KeyValueStorage = Pick<Storage, "getItem" | "setItem">
-export function createLocalVectorBrushes(storage?: KeyValueStorage) {
-  let brushes: VectorBrush[] = []
+type Stored = StoredBrush<VectorBrush>
+
+/** `brush` on the shelf: the row and the definition say one id and one name. */
+function shelved(
+  brush: VectorBrush,
+  { id, set, order }: Pick<Stored, "id" | "set" | "order">
+): Stored {
+  const own = parseVectorBrush({ ...brush, id })
+  return { id, name: own.name, set, order, brush: own }
+}
+
+function read(storage: KeyValueStorage | undefined): VectorBrushLibrary {
+  let saved: unknown
   try {
-    const saved: unknown = JSON.parse(storage?.getItem(KEY) ?? "[]")
-    if (Array.isArray(saved))
-      brushes = saved.flatMap((value) => {
-        try {
-          return [parseVectorBrush(value)]
-        } catch {
-          return []
-        }
-      })
+    saved = JSON.parse(storage?.getItem(KEY) ?? "null")
   } catch {
     /* Unreadable browser storage is an empty library. */
   }
-  let state: VectorBrushLibrary = { brushes, loaded: true }
-  const listeners = new Set<() => void>()
-  function commit(brushes: readonly VectorBrush[]) {
-    state = { brushes, loaded: true }
+  // Before vector brushes had sets the key held the brushes themselves, in a
+  // list: they are in the artist's default set, in that order.
+  const rows: unknown = Array.isArray(saved)
+    ? saved.map((brush: VectorBrush, order) => ({
+        id: brush?.id,
+        set: DEFAULT_BRUSH_SET,
+        order,
+        brush,
+      }))
+    : (saved as { brushes?: unknown } | null)?.brushes
+  const brushes = (Array.isArray(rows) ? rows : []).flatMap((row: Stored) => {
     try {
-      storage?.setItem(KEY, JSON.stringify(brushes))
+      return [
+        shelved(row.brush, {
+          id: row.id,
+          set: normaliseSetName(row.set),
+          order: Number.isFinite(row.order) ? Number(row.order) : 0,
+        }),
+      ]
+    } catch {
+      return []
+    }
+  })
+  return {
+    brushes: byOrder(brushes),
+    favourites: readFavourites(
+      (saved as { favourites?: unknown } | null)?.favourites
+    ),
+    loaded: true,
+  }
+}
+
+export function createLocalVectorBrushes(storage?: KeyValueStorage) {
+  let state = read(storage)
+  const listeners = new Set<() => void>()
+  function commit(next: Partial<VectorBrushLibrary>) {
+    state = {
+      ...state,
+      ...next,
+      brushes: byOrder(next.brushes ?? state.brushes),
+    }
+    try {
+      storage?.setItem(
+        KEY,
+        JSON.stringify({ brushes: state.brushes, favourites: state.favourites })
+      )
     } catch {
       /* Keep session edits if storage is full. */
     }
     for (const listener of listeners) listener()
+  }
+  /** Puts another definition in a brush's place. */
+  function redefine(id: string, define: (was: VectorBrush) => VectorBrush) {
+    commit({
+      brushes: state.brushes.map((stored) =>
+        stored.id === id ? shelved(define(stored.brush), stored) : stored
+      ),
+    })
   }
   return {
     read: () => state,
@@ -40,29 +102,43 @@ export function createLocalVectorBrushes(storage?: KeyValueStorage) {
         listeners.delete(listener)
       }
     },
-    async save(brush: VectorBrush) {
-      if (state.brushes.length >= 500)
-        throw new Error("A library holds at most 500 vector brushes.")
+    async save(name: string, set: string, brush: VectorBrush) {
+      if (state.brushes.length >= MAX_VECTOR_BRUSHES)
+        throw new Error(
+          `A library holds at most ${MAX_VECTOR_BRUSHES} vector brushes.`
+        )
       const id = crypto.randomUUID()
-      commit([...state.brushes, parseVectorBrush({ ...brush, id })])
+      const shelf = normaliseSetName(set)
+      const order = nextOrderIn(state.brushes, shelf)
+      commit({
+        brushes: [
+          ...state.brushes,
+          shelved({ ...brush, name }, { id, set: shelf, order }),
+        ],
+      })
       return id
     },
     async update(id: string, brush: VectorBrush) {
-      const next = parseVectorBrush({ ...brush, id })
-      commit(state.brushes.map((b) => (b.id === id ? next : b)))
+      redefine(id, () => brush)
     },
     async rename(id: string, name: string) {
-      const brush = state.brushes.find((b) => b.id === id)
-      if (brush) {
-        const renamed = parseVectorBrush({ ...brush, name })
-        commit(state.brushes.map((b) => (b.id === id ? renamed : b)))
-      }
+      redefine(id, (brush) => ({ ...brush, name }))
     },
     async remove(id: string) {
-      commit(state.brushes.filter((b) => b.id !== id))
+      commit({
+        brushes: state.brushes.filter((stored) => stored.id !== id),
+        favourites: starred(state.favourites, id, false),
+      })
+    },
+    async move(id: string, set: string, index: number) {
+      commit({ brushes: moved(state.brushes, id, set, index) })
+    },
+    async setFavourite(id: string, favourite: boolean) {
+      commit({ favourites: starred(state.favourites, id, favourite) })
     },
   }
 }
+
 export function createLocalVectorBrushStore(
   storage?: KeyValueStorage
 ): VectorBrushStore {

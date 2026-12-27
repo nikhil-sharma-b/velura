@@ -4,8 +4,8 @@ import {
   type VectorBrushKind,
 } from "@/engine/brush/vector-brush"
 
-/** The set the artist's own vector brushes are in. */
-export const OWN_VECTOR_SET = "My brushes"
+import { type BrushSet, ownSets, shippedSets } from "./brush-shelf"
+import type { StoredBrush } from "./brush-store"
 
 /** The shipped brushes' sets, by the mark each kind makes. */
 const SHIPPED: readonly { name: string; kind: VectorBrushKind }[] = [
@@ -15,21 +15,18 @@ const SHIPPED: readonly { name: string; kind: VectorBrushKind }[] = [
   { name: "Scatter", kind: "scatter" },
 ]
 
-export type VectorBrushSet = Readonly<{
-  name: string
-  brushes: readonly VectorBrush[]
-}>
-
 /** Every vector brush in its set: the artist's own first, if there are any. */
 export function vectorBrushShelf(
-  own: readonly VectorBrush[]
-): VectorBrushSet[] {
+  stored: readonly StoredBrush<VectorBrush>[]
+): BrushSet<VectorBrush>[] {
   return [
-    ...(own.length > 0 ? [{ name: OWN_VECTOR_SET, brushes: own }] : []),
-    ...SHIPPED.map(({ name, kind }) => ({
-      name,
-      brushes: BUILTIN_VECTOR_BRUSHES.filter((brush) => brush.kind === kind),
-    })),
+    ...ownSets(stored),
+    ...shippedSets(
+      SHIPPED.map(({ name, kind }) => ({
+        name,
+        brushes: BUILTIN_VECTOR_BRUSHES.filter((brush) => brush.kind === kind),
+      }))
+    ),
   ]
 }
 
@@ -37,12 +34,10 @@ export function vectorBrushShelf(
  * The set `brush` belongs to. One that is in none, as it was made from another and
  * never saved or has since been deleted, is looked for among its own kind.
  */
-export function homeSet<
-  Shelved extends Readonly<{
-    name: string
-    brushes: readonly Readonly<{ id: string }>[]
-  }>,
->(shelf: readonly Shelved[], brush: VectorBrush): Shelved {
+export function homeSet(
+  shelf: readonly BrushSet<VectorBrush>[],
+  brush: VectorBrush
+): BrushSet<VectorBrush> {
   const kin = SHIPPED.find(({ kind }) => kind === brush.kind)
   return (
     shelf.find(({ brushes }) => brushes.some(({ id }) => id === brush.id)) ??
