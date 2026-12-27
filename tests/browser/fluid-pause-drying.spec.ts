@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 
+declare global {
+  interface Window {
+    /** Brings the idle flush due, where a test holds its timer. */
+    idleTimer: () => void
+  }
+}
+
 /**
  * Pausing drying (fluid brushes 18), through the engine's command seam and
  * the pixels it presents. While drying is paused nothing evaporates, and a
@@ -358,9 +365,6 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
   page,
 }) => {
   const IDLE_MS = 60_000
-  // The idle flush is brought due by this clock and never by waiting: on a
-  // slow machine one that came due by itself went before the wash was laid.
-  await page.clock.install()
   /** Whether paint is still wet once the idle flush has gone. */
   const wetAfterIdleFlush = async (paused: boolean) => {
     await page.goto(
@@ -369,6 +373,15 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
     await page.waitForFunction(() => !!window.engine)
     await page.evaluate(
       async ([width, height, colour, id, idleMs]) => {
+        // The idle timer is held for the test to bring due. Left to run, it
+        // went before the wash was laid on a slow machine; and Playwright's
+        // clock, which drives the frames too, leaves no time there for a stroke.
+        const { setTimeout } = window
+        window.setTimeout = ((run: () => void, ms?: number) => {
+          if (ms !== idleMs) return setTimeout(run, ms)
+          window.idleTimer = run
+          return 0
+        }) as typeof window.setTimeout
         window.fakeCloud = window.createFakeCloud({ width, height })
         window.remountEngine({
           manualFluidClock: true,
@@ -408,7 +421,7 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
       await page.evaluate(() => window.fakeCloud.remote.tileIndex())
     ).toEqual([])
     expect(await isWet(page)).toBe(true)
-    await page.clock.fastForward(IDLE_MS)
+    await page.evaluate(() => window.idleTimer())
     await expect
       .poll(() => page.evaluate(() => window.fakeCloud.remote.tileIndex()), {
         timeout: 15_000,
