@@ -189,14 +189,22 @@ export function copyName(name: string, taken: readonly string[]): string {
 }
 
 /**
- * The set a brush saved from the hand goes into: the one the brush it came
- * from is shelved in, or the artist's default when it came from a built-in or
- * from nothing. One definition, because the editor's Save and the library's
- * "Save as new" are the same act and an artist would not expect them to shelve
- * a brush in two different places.
+ * What the brush in the hand is called, and where it is shelved, when it is
+ * saved as a new one: beside the brush it came from, or among the artist's own
+ * when that is a built-in or is gone.
  */
-export function setForNewBrush(from: StoredBrush | undefined): string {
-  return from?.set ?? DEFAULT_BRUSH_SET
+export function newBrushFrom(
+  working: Brush,
+  stored: readonly StoredBrush[]
+): { name: string; set: string } {
+  return {
+    name: copyName(
+      working.name,
+      stored.map((brush) => brush.name)
+    ),
+    set:
+      stored.find((brush) => brush.id === working.id)?.set ?? DEFAULT_BRUSH_SET,
+  }
 }
 
 /**

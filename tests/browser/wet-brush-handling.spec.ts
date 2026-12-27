@@ -678,9 +678,10 @@ test("on a vector layer a wet brush says the layer holds shapes", async ({
     "aria-checked",
     "true"
   )
-  // The layers take the editor's place.
-  await showLayers(page)
+  // The sheet lies over the layers, so they are reached once it is closed.
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   await expect(editor).toHaveCount(0)
+  await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
 
   const canvas = page.getByRole("img", { name: "Drawing canvas" })

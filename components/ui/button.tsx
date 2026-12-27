@@ -137,11 +137,13 @@ function Button({
     </Comp>
   )
 
-  if (!why) return button
+  if (!reason) return button
+  // There whether or not it has anything to say: a button that turns off as it
+  // is pressed would be a new one otherwise, and lose the focus.
   return (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent>{why}</TooltipContent>
+      {why && <TooltipContent>{why}</TooltipContent>}
     </Tooltip>
   )
 }

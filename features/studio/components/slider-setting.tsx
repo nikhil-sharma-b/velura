@@ -199,7 +199,7 @@ export function SliderSetting({
           <Label id={id} className="text-ink-2">
             {label}
           </Label>
-          {changed && <ChangedDot />}
+          {changed && <ChangedDot label={`${label} changed`} />}
         </span>
         <NumberField
           value={value * scale}

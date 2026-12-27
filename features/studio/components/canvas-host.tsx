@@ -268,8 +268,8 @@ export function CanvasHost({
   }
   /**
    * The brush editor and the open layers stand in the same place, so one
-   * gives way to the other: the layers go back to their thumbnails, which are
-   * still there beside the editor.
+   * gives way to the other: the layers are their thumbnails again when the
+   * editor goes.
    */
   function openBrushEditor() {
     setPanelOpen("brushCard", false)
@@ -282,7 +282,7 @@ export function CanvasHost({
   }
   /** What the brush editor was opened from, by way of its card. */
   const brushDot = useRef<HTMLButtonElement>(null)
-  /** The docked editor's panel, whose strip fitting the view has to avoid. */
+  /** The editor's sheet, whose strip fitting the view has to avoid. */
   const brushPanel = useRef<HTMLElement>(null)
   function closeBrushEditor() {
     setPanelOpen("brushEditor", false)
@@ -303,8 +303,6 @@ export function CanvasHost({
    * outlive the session.
    */
   const [savedBrush, setSavedBrush] = useState<Brush | null>(null)
-  /** Why the last attempt to keep a brush failed, if it did. */
-  const [brushProblem, setBrushProblem] = useState<string | null>(null)
   /** Why the last dropped or pasted image did not come in, if it did not. */
   const [imageProblem, setImageProblem] = useState<string | null>(null)
   /** An image is over the canvas and would land if let go of. */
@@ -359,6 +357,11 @@ export function CanvasHost({
     engine?.getSnapshot ?? getInitialSnapshot,
     getInitialSnapshot
   )
+  /**
+   * The editor steps aside for a tool that has no use for the brush it shapes:
+   * the next stroke would not show the change.
+   */
+  const editingBrush = openPanels.brushEditor && !editorRefusal(snapshot.tool)
   const sync = syncState(snapshot.syncStatus, useOnline())
   /**
    * That syncs fail, from the first to the one that lands: the attempts in
@@ -588,7 +591,7 @@ export function CanvasHost({
 
   /**
    * How much of the right of the window fitting and resetting should leave
-   * clear. Only the docked brush editor counts: the artist is testing strokes
+   * clear. Only the brush editor counts: the artist is testing strokes
    * beside it, so the piece must not sit under it. The other floating controls
    * are small enough that the artwork keeps the full window beneath them.
    */
@@ -684,6 +687,12 @@ export function CanvasHost({
     setZen(false)
     return true
   }, zen)
+  // From the canvas too, after a stroke to try the brush. Not in zen, where
+  // the editor is out of sight and Escape is the way back to it.
+  useUnclaimedEscape(() => {
+    closeBrushEditor()
+    return true
+  }, editingBrush && !zen)
 
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
@@ -1110,6 +1119,7 @@ export function CanvasHost({
             snapshot={snapshot}
             layersOpen={openPanels.layers}
             onLayersOpen={openLayers}
+            covered={editingBrush}
             edges={edges}
             runCommand={runCommand}
           />
@@ -1154,6 +1164,7 @@ export function CanvasHost({
               void engine.sync()
             }}
             onSyncFailureSeen={() => setFailure("seen")}
+            covered={editingBrush}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
@@ -1179,12 +1190,12 @@ export function CanvasHost({
             }
           />
           {/* No edge's, and so there while they hide: a brush is shaped by
-              painting beside it. It steps aside for a tool that has no use
-              for that brush: the next stroke would not show the change. */}
-          {openPanels.brushEditor && !editorRefusal(snapshot.tool) && (
+              painting beside it. It lies over the right edge and is clear of
+              the bottom one, and leaves half of a narrow window to paint on. */}
+          {editingBrush && (
             <aside
               ref={brushPanel}
-              className="scroll-rounded pointer-events-auto absolute top-19 right-21 flex max-h-[calc(100%-10.5rem)] w-80 max-w-[max(16rem,calc(50vw-5.5rem))] flex-col overflow-y-auto rounded-xl raised"
+              className="pointer-events-auto absolute top-7 right-7 bottom-23 flex w-90 max-w-[calc(50vw-2.5rem)] animate-in flex-col rounded-xl raised duration-popover-in ease-appear fade-in-0 slide-in-from-bottom-2"
             >
               <BrushEditorPanel
                 engine={engine}
@@ -1193,8 +1204,6 @@ export function CanvasHost({
                 brushStore={brushStore}
                 savedBrush={saved}
                 onSavedBrush={setSavedBrush}
-                problem={brushProblem}
-                onProblem={setBrushProblem}
                 onClose={closeBrushEditor}
               />
             </aside>
