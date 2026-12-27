@@ -1,10 +1,14 @@
 "use client"
 
-import type { ComponentProps, ReactNode } from "react"
+import { type ComponentProps, type ReactNode, useState } from "react"
 
+import { Kbd } from "@/components/ui/kbd"
+import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
+import { useKeybindLabel } from "@/features/commands/hooks/use-keybinds"
+
+import { studioCommands } from "../lib/studio-commands"
 import { EDGES } from "../lib/studio-edges"
 import type { StudioEdges } from "../lib/use-studio-edges"
-import { IconButton } from "./icon-button"
 import { RULER_SIZE } from "./rulers-and-guides"
 import { EdgeVeil } from "./studio-edge"
 
@@ -62,26 +66,33 @@ export function StudioChrome({
 }
 
 /**
- * Zen's one mark: says the controls are put away, not broken, and brings them
- * back.
+ * How to leave zen, for the two seconds after it begins, or until the tools
+ * are `back`. A stroke goes through it. Ink in either theme, rather than the
+ * theme's own: what it lies on is the painting, which has none.
  */
-export function ZenMark({ onLeave }: { onLeave(): void }) {
+export function ZenHint({ back }: { back: boolean }) {
+  const [read, setRead] = useState(false)
+  if (back && !read) setRead(true)
+  const zenKey = useKeybindLabel(useBoundRegistry(studioCommands), "view.zen")
+  if (read) return null
+  const cap = "border-[#5e5950] bg-[#f4f0e8]/10 text-current"
   return (
-    <IconButton
-      label="Leave zen mode"
-      command="view.zen"
-      side="right"
-      variant="ghost"
-      // A white dot that subtracts itself from whatever is beneath: dark on
-      // light paint, light on dark. The blend sits on the button, not the dot,
-      // as opacity on the button would blend the dot only with the button.
-      className="group absolute top-2 left-2 size-6 rounded-full mix-blend-difference not-aria-disabled:hover:bg-transparent not-aria-disabled:active:bg-transparent"
-      onClick={onLeave}
+    <p
+      role="status"
+      onAnimationEnd={() => setRead(true)}
+      className="pointer-events-none absolute bottom-7 left-1/2 flex h-8 -translate-x-1/2 animate-out items-center gap-2 rounded-full bg-[#1e1c19]/90 px-3.5 text-meta whitespace-nowrap text-[#f4f0e8] delay-2000 duration-tooltip ease-appear fade-out-0 fill-mode-both"
     >
-      <span
-        aria-hidden
-        className="size-1.5 shrink-0 rounded-full bg-white transition-transform group-hover:scale-150 motion-reduce:transition-none"
-      />
-    </IconButton>
+      Zen
+      <span className="flex items-center gap-1.5 text-[#a39c90]">
+        <Kbd className={cap}>Esc</Kbd>
+        {zenKey && (
+          <>
+            or
+            <Kbd className={cap}>{zenKey}</Kbd>
+          </>
+        )}
+        to return
+      </span>
+    </p>
   )
 }

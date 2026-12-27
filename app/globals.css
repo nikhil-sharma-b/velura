@@ -124,6 +124,16 @@
   --transition-duration-popover-out: 140ms;
   --transition-duration-toast: 200ms;
   --toast-stay: 4s;
+
+  /* Work on its way to the account: there and back in 1.2s. In steps, as a
+     frame drawn every refresh leaves a browser without a GPU no time to hand
+     back the pixels the sync itself is waiting for, and neither ever ends. */
+  --animate-breathe: breathe 1.2s steps(12) infinite;
+  @keyframes breathe {
+    50% {
+      opacity: 0.5;
+    }
+  }
 }
 
 :root {

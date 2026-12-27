@@ -30,8 +30,11 @@ export const toast = {
   dismiss: sonner.dismiss,
 }
 
-/** Takes down every error still standing. */
-export function dismissErrors() {
-  for (const shown of sonner.getToasts())
-    if ("type" in shown && shown.type === "error") sonner.dismiss(shown.id)
+/** Takes down every error still standing, and says whether there was one. */
+export function dismissErrors(): boolean {
+  const errors = sonner
+    .getToasts()
+    .filter((shown) => "type" in shown && shown.type === "error")
+  for (const { id } of errors) sonner.dismiss(id)
+  return errors.length > 0
 }

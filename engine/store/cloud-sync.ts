@@ -115,8 +115,11 @@ export type SyncMetrics = Readonly<{ putCount: number; mutationCount: number }>
  * once a flush has actually committed exactly what the document now looks
  * like, and a single new stroke — or a flush that fails partway — drops it
  * back to "saved-locally" until the next flush closes the gap.
+ *
+ * "failed" is that same gap after a flush that had a connection and still did
+ * not land. It holds, whatever is painted since, until one does.
  */
-export type SyncStatus = "saved-locally" | "syncing" | "fully-synced"
+export type SyncStatus = "saved-locally" | "syncing" | "fully-synced" | "failed"
 
 export interface CloudSync {
   /** Uploads whatever has changed since the last flush. Overlapping calls coalesce. */
@@ -131,6 +134,11 @@ export interface CloudSync {
    * sent from here is left alone.
    */
   seedKnown(surfaces: readonly SurfaceTiles[]): void
+  /**
+   * The document as it stands is what the cloud holds, as one just opened from
+   * there is: it counts as synced until something changes it.
+   */
+  seedSynced(): void
 }
 
 export type UploadRetryOptions = {
@@ -162,10 +170,17 @@ export function createCloudSync(options: {
   onError?: (error: unknown) => void
   /** Told whenever `status()` may have changed, so a host can re-read it. */
   onStatusChange?: () => void
+  /**
+   * Whether there is a connection to send over. A flush that fails without one
+   * has not failed, only not gone yet.
+   */
+  connected?: () => boolean
   /** Bounded upload retry policy. Overridable so tests need no real clock. */
   retry?: UploadRetryOptions
 }): CloudSync {
   const put = options.put ?? fetchPut
+  const connected =
+    options.connected ?? (() => globalThis.navigator?.onLine !== false)
   const attempts = Math.max(1, options.retry?.attempts ?? 4)
   const baseDelayMs = Math.max(0, options.retry?.baseDelayMs ?? 500)
   const sleep =
@@ -181,6 +196,8 @@ export function createCloudSync(options: {
   // an observation rather than a guess: it only holds while nothing painted
   // since has changed what a flush would upload.
   let syncedKey: string | undefined
+  /** The last flush did not land, though there was a connection for it. */
+  let failed = false
   // Slots the server has from this device, or had when it opened: what a
   // flush may name as removed. See the header on why never anything else.
   let known = new Map<string, Slot>()
@@ -350,17 +367,28 @@ export function createCloudSync(options: {
     } while (queued)
   }
 
+  async function attempt(): Promise<void> {
+    try {
+      await write()
+      failed = false
+    } catch (error) {
+      // One asked for meanwhile is still owed. It may well be the connection,
+      // back in time to be told of what it had cut off.
+      if (queued) return attempt()
+      failed = connected()
+      options.onError?.(error)
+    }
+  }
+
   function flush(): Promise<void> {
     if (running) {
       queued = true
       return running
     }
-    running = write()
-      .catch((error) => options.onError?.(error))
-      .finally(() => {
-        running = undefined
-        options.onStatusChange?.()
-      })
+    running = attempt().finally(() => {
+      running = undefined
+      options.onStatusChange?.()
+    })
     // After `running` is set, so the host reading `status()` sees "syncing".
     options.onStatusChange?.()
     return running
@@ -375,11 +403,13 @@ export function createCloudSync(options: {
     seedKnown(surfaces) {
       known = slotsOf(surfaces)
     },
+    seedSynced() {
+      syncedKey = keyOf(options.snapshot())
+    },
     status() {
       if (running) return "syncing"
-      return keyOf(options.snapshot()) === syncedKey
-        ? "fully-synced"
-        : "saved-locally"
+      if (keyOf(options.snapshot()) === syncedKey) return "fully-synced"
+      return failed ? "failed" : "saved-locally"
     },
   }
 }

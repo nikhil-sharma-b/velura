@@ -288,6 +288,8 @@ test("the studio opens a filter from the palette, previews it and applies it", a
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 80, cy, { steps: 12 })
   await page.mouse.up()
+  // Clear of the strip compared below, which the brush's ring would be in.
+  await page.mouse.move(box.x + box.width / 2, cy + 120)
   const undo = page.getByRole("button", { name: "Undo" })
   const redo = page.getByRole("button", { name: "Redo" })
   await expect(undo).toBeEnabled()

@@ -95,7 +95,7 @@ test("a flush that fails during an outage leaves the status honest, and a later 
   expect(await page.evaluate(() => window.engine.getSnapshot().status)).toBe(
     "ready"
   )
-  expect(await syncStatus(page)).toBe("saved-locally")
+  expect(await syncStatus(page)).toBe("failed")
 
   // Painting continues through the outage.
   await paint(page, origin, 60)
@@ -601,6 +601,7 @@ test("reopening an untouched, synced document uploads nothing", async ({
       // Long enough for a repair flush to have landed, were one started.
       await new Promise((resolve) => setTimeout(resolve, 500))
     }, documentId)
+    expect(await syncStatus(page)).toBe("fully-synced")
   }
 
   expect(

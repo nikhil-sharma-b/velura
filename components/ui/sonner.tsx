@@ -1,12 +1,12 @@
 "use client"
 
 import { CheckCircleIcon, InfoIcon } from "@phosphor-icons/react"
-import { useEffect } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
 import { buttonVariants } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { WarningIcon } from "@/components/ui/warning-icon"
+import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
 import { TOAST_STAY_MS, dismissErrors } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
@@ -25,19 +25,7 @@ const TOAST_BUTTON = cn(
  * `!`.
  */
 function Toaster(props: ToasterProps) {
-  useEffect(() => {
-    // A dialog or a tool in the middle of something is what Escape is for
-    // first, so this waits until everything else has heard the key, and acts
-    // only if nothing had a use for it.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      setTimeout(() => {
-        if (!event.defaultPrevented) dismissErrors()
-      })
-    }
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  useUnclaimedEscape(dismissErrors)
 
   return (
     <Sonner

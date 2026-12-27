@@ -3,16 +3,15 @@
 import {
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
-  CloudArrowUpIcon,
-  CloudCheckIcon,
   SquaresFourIcon,
 } from "@phosphor-icons/react"
 import Link from "next/link"
 
 import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
-import type { Engine, EngineSnapshot, SyncStatus } from "@/engine"
+import type { Engine, EngineSnapshot } from "@/engine"
 
 import type { RunCommand } from "../lib/studio-commands"
+import type { SyncState } from "../lib/sync-state"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { BoardControl } from "./board-control"
 import { ExportDialog } from "./export-dialog"
@@ -20,21 +19,8 @@ import { IconButton } from "./icon-button"
 import { NewArtworkButton } from "./new-artwork-button"
 import { PaperPicker } from "./paper-picker"
 import { EdgePin, StudioEdge } from "./studio-edge"
+import { SyncButton } from "./sync-button"
 import { VersionPanel, type VersionPreviewState } from "./version-panel"
-
-/** What the sync slot says, from genuine upload state — never a guess. */
-function syncStatusLabel(status: SyncStatus | null): string {
-  switch (status) {
-    case "syncing":
-      return "Syncing…"
-    case "fully-synced":
-      return "Synced"
-    case "saved-locally":
-      return "Saved on this device"
-    default:
-      return ""
-  }
-}
 
 /**
  * The top edge: the way back to the library, what the document is called and
@@ -46,6 +32,9 @@ export function TopEdge({
   documentName,
   storedIn,
   libraryHref,
+  sync,
+  onRetrySync,
+  onSyncFailureSeen,
   historyOpen,
   historyBusy,
   onToggleHistory,
@@ -57,13 +46,7 @@ export function TopEdge({
   engine: Engine
   snapshot: Pick<
     EngineSnapshot,
-    | "board"
-    | "canRedo"
-    | "canUndo"
-    | "dryingPaused"
-    | "loading"
-    | "paper"
-    | "syncStatus"
+    "board" | "canRedo" | "canUndo" | "dryingPaused" | "loading" | "paper"
   >
   /** The document's title; one with none is called `DEFAULT_DOCUMENT_NAME`. */
   documentName?: string
@@ -71,6 +54,10 @@ export function TopEdge({
   storedIn: "cloud" | "device" | null
   /** Where "Back to documents" goes; a studio with no library has none. */
   libraryHref?: string
+  sync: SyncState
+  onRetrySync(): void
+  /** The artist has been to the icon of a sync that failed. */
+  onSyncFailureSeen(): void
   historyOpen: boolean
   /** A version is being opened or taken back, so the document must hold still. */
   historyBusy: boolean
@@ -80,7 +67,6 @@ export function TopEdge({
   edges: StudioEdges
   runCommand: RunCommand
 }) {
-  const synced = snapshot.syncStatus === "fully-synced"
   return (
     <StudioEdge edge="top" edges={edges}>
       <div className="absolute top-5.5 left-5.5 flex h-9 items-center">
@@ -123,34 +109,22 @@ export function TopEdge({
             has neither. */}
         {storedIn === "cloud" && (
           <div className="relative ml-3.5">
-            <IconButton
-              label="Version history"
-              detail={syncStatusLabel(snapshot.syncStatus) || undefined}
-              side="bottom"
-              size="icon-lg"
-              aria-pressed={historyOpen}
-              aria-expanded={historyOpen}
+            <SyncButton
+              state={sync}
+              historyOpen={historyOpen}
+              onToggleHistory={onToggleHistory}
+              onRetry={onRetrySync}
+              onFailureSeen={(byPointer) => {
+                onSyncFailureSeen()
+                if (byPointer) edges.linger("top")
+              }}
               // Closing while a version is still being opened would let it land
               // after the panel had gone, with nothing left to take it back —
               // the same reason the panel's own close waits. Nor while tiles
               // are still loading: they would land on top of a version
               // previewed now, and restoring it would keep that mix.
               disabled={historyBusy || (snapshot.loading && !historyOpen)}
-              onClick={onToggleHistory}
-            >
-              {synced ? (
-                <CloudCheckIcon className="opacity-50" />
-              ) : (
-                <CloudArrowUpIcon />
-              )}
-            </IconButton>
-            <span
-              className="sr-only"
-              data-testid="sync-status"
-              data-sync-status={snapshot.syncStatus ?? undefined}
-            >
-              {syncStatusLabel(snapshot.syncStatus)}
-            </span>
+            />
             {historyOpen && (
               <div
                 data-takes-pointer
