@@ -84,6 +84,9 @@ test("on a vector layer the brush card says what the eraser takes, and E swaps i
   // With the card open too, which shows it.
   await page.keyboard.press("e")
   await expect(shapes).toBeChecked()
+  // Which a hand on the keyboard is told as well as one on the mouse.
+  await shapes.focus()
+  await expect(page.getByRole("tooltip")).toHaveText("Pixels or shapesE")
   await page.keyboard.press("Escape")
   // A second press of the button is not one of them.
   await eraser.click()

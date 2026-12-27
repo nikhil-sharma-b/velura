@@ -40,6 +40,8 @@ export async function openBrushEditor(page: Page) {
   await card.getByRole("button", { name: "Edit brush…" }).click()
   const editor = page.getByRole("region", { name: "Brush editor" })
   await expect(editor).toBeVisible()
+  // Its sliders share their names with the editor's until it has faded.
+  await expect(card).toHaveCount(0)
   return editor
 }
 

@@ -7,6 +7,8 @@ import {
   toolShapeStyle,
 } from "@/engine"
 
+import { findSummary } from "./layer-tree"
+
 /** One press of a size key. */
 const SIZE_STEP = 1.15
 /** How far along the brush dot, in CSS px, a drag goes for one such step. */
@@ -33,22 +35,36 @@ export type ToolNumber = Range &
     set(value: number): EngineCommand
   }>
 
-type SizedBy = Pick<
+type HandSettings = Pick<
   EngineSnapshot,
   "brush" | "eraser" | "selectionStyle" | "shapeStyle" | "smudge" | "tool"
 >
 
-/** The selected objects' style, or with none selected what the tool gives. */
-const shapeStyleOf = (
-  snapshot: Pick<SizedBy, "selectionStyle" | "shapeStyle" | "tool">
+/**
+ * The selected objects' style, or with none selected what the tool gives: a
+ * line or a brush stroke is outlined whatever the style says.
+ */
+export const shapeStyleOf = (
+  snapshot: Pick<HandSettings, "selectionStyle" | "shapeStyle" | "tool">
 ): ShapeStyle =>
   snapshot.selectionStyle ?? toolShapeStyle(snapshot.tool, snapshot.shapeStyle)
+
+/** What a mark lands in: the active layer's mask, its shapes, or its paint. */
+export function markTarget({
+  activeLayerId,
+  layers,
+  paintingMask,
+}: Pick<EngineSnapshot, "activeLayerId" | "layers" | "paintingMask">) {
+  const layer = findSummary(layers, activeLayerId)
+  const intoMask = paintingMask && !!layer?.mask
+  return { intoMask, onVectorLayer: layer?.kind === "vector" && !intoMask }
+}
 
 /**
  * How large the tool in the hand marks: across its tip, or for a vector tool
  * the width of the outline it gives.
  */
-export function toolSize(snapshot: SizedBy): ToolNumber {
+export function toolSize(snapshot: HandSettings): ToolNumber {
   if (isVectorTool(snapshot.tool)) {
     const { stroke, strokeWidth } = shapeStyleOf(snapshot)
     return {
@@ -79,7 +95,7 @@ export function toolSize(snapshot: SizedBy): ToolNumber {
  * How much of what is beneath the tool's mark it covers, from 0 to 1. Smudge
  * lays nothing down, so for it this is how hard it drags what is there.
  */
-export function toolOpacity(snapshot: SizedBy): ToolNumber {
+export function toolOpacity(snapshot: HandSettings): ToolNumber {
   const share = { min: 0, max: 1, step: 0.01, disabled: false } as const
   if (isVectorTool(snapshot.tool)) {
     const { fill, stroke, opacity } = shapeStyleOf(snapshot)
@@ -142,7 +158,7 @@ export function draggedSize(
  * What stands in the way of the brush editor for the tool in the hand, in a
  * word or two, or nothing: it shapes the paint brush, which these do not use.
  */
-export const editorRefuses = (tool: Tool): string | null =>
+export const editorRefusal = (tool: Tool): string | null =>
   tool === "eraser"
     ? "Eraser"
     : tool === "pressure"

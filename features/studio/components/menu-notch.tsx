@@ -1,7 +1,6 @@
 /**
- * The corner mark of a button that opens a panel beside it, as against the
- * dots on a slot whose second press swaps the tool. It takes the top corner,
- * clear of a setting's value underneath. Its button is `relative`.
+ * The corner mark of a button that opens a panel beside it. It takes the top
+ * corner, clear of a setting's value underneath. Its button is `relative`.
  */
 export function MenuNotch() {
   return (

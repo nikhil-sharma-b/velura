@@ -14,7 +14,7 @@ import { createRegistry, type Command } from "@/features/commands/lib/registry"
 
 import { findSummary, leafCount } from "./layer-tree"
 import { writeRulersVisible } from "./ruler-preference"
-import { steppedSize, toolSize } from "./tool-settings"
+import { markTarget, steppedSize, toolSize } from "./tool-settings"
 
 /** One press of a zoom key or button, which is a comfortable step by eye. */
 export const ZOOM_STEP = 1.25
@@ -348,13 +348,8 @@ function resize(direction: 1 | -1): Pick<StudioCommand, "run" | "available"> {
 
 /** The eraser is in the hand over shapes, which it can take whole. */
 function erasingShapes(engine: Engine): boolean {
-  const { tool, layers, activeLayerId, paintingMask } = engine.getSnapshot()
-  const layer = findSummary(layers, activeLayerId)
-  return (
-    tool === "eraser" &&
-    layer?.kind === "vector" &&
-    !(paintingMask && layer.mask)
-  )
+  const snapshot = engine.getSnapshot()
+  return snapshot.tool === "eraser" && markTarget(snapshot).onVectorLayer
 }
 
 /**

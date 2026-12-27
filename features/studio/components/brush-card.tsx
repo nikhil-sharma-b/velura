@@ -21,7 +21,7 @@ import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-override
 
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import {
-  editorRefuses,
+  editorRefusal,
   type ToolNumber,
   toolOpacity,
   toolSize,
@@ -39,7 +39,7 @@ const ERASES = [
 ] as const
 
 /** A setting that is not a slider: its name, and its state at the row's end. */
-function Named({
+function LabelledSetting({
   id,
   label,
   state,
@@ -105,7 +105,7 @@ export function BrushCard({
   const commands = useBoundRegistry(studioCommands)
   const { tool } = snapshot
   const wet = tool === "brush" && snapshot.brush.rendering.wet
-  const refusal = editorRefuses(tool)
+  const refusal = editorRefusal(tool)
   const send = (command: EngineCommand) =>
     void engine.dispatch(command).catch(() => {
       // A setting the engine will not take is simply not applied.
@@ -131,7 +131,7 @@ export function BrushCard({
       />
       {wet && (
         <>
-          <Named
+          <LabelledSetting
             id={`${id}-load`}
             label="Brush load"
             state={snapshot.brushDirty ? "Dirty" : "Clean"}
@@ -151,7 +151,7 @@ export function BrushCard({
                 Undo leaves the brush load as it is
               </TooltipContent>
             </Tooltip>
-          </Named>
+          </LabelledSetting>
           <div className="flex h-5 items-center justify-between text-label">
             <label htmlFor={`${id}-after`}>Clean after each stroke</label>
             <Switch
@@ -165,7 +165,7 @@ export function BrushCard({
         </>
       )}
       {(wet || tool === "smudge") && !intoMask && (
-        <Named id={`${id}-sample`} label="Sample">
+        <LabelledSetting id={`${id}-sample`} label="Sample">
           <Segmented
             aria-labelledby={`${id}-sample`}
             options={SAMPLES}
@@ -174,7 +174,7 @@ export function BrushCard({
               send({ type: "setSampleAllLayers", enabled: sample === "all" })
             }
           />
-        </Named>
+        </LabelledSetting>
       )}
       {tool === "pressure" && (
         <Tapers
@@ -184,7 +184,7 @@ export function BrushCard({
         />
       )}
       {tool === "eraser" && onVectorLayer && (
-        <Named id={`${id}-erases`} label="Erases">
+        <LabelledSetting id={`${id}-erases`} label="Erases">
           <Tooltip>
             <TooltipTrigger asChild>
               <Segmented
@@ -199,7 +199,7 @@ export function BrushCard({
               <KeybindHint registry={commands} id="tool.eraser" />
             </TooltipContent>
           </Tooltip>
-        </Named>
+        </LabelledSetting>
       )}
       <div className="mt-0.5 border-t border-hairline pt-1">
         <Button

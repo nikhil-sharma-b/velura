@@ -93,7 +93,9 @@ export function BrushDot({
             onSizing(false)
           }}
           onClick={(event) => {
-            if (dragged.current) event.preventDefault()
+            // The click a drag ends in, where it ends in one: a finger's does
+            // not, and the next may be a key's, which counts no presses.
+            if (dragged.current && event.detail > 0) event.preventDefault()
             dragged.current = false
           }}
           className="size-7 touch-none rounded-full border-ink/30 aria-expanded:border-ink aria-expanded:bg-transparent"

@@ -18,7 +18,6 @@ import {
   isVectorTool,
   type RemoteIndex,
   type Tool,
-  toolShapeStyle,
 } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
 import { DEFAULT_LIBRARY_BRUSH_ID } from "@/engine/brush/presets"
@@ -63,7 +62,12 @@ import {
   TOOL_CURSOR,
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
-import { editorRefuses, toolSize } from "../lib/tool-settings"
+import {
+  editorRefusal,
+  markTarget,
+  shapeStyleOf,
+  toolSize,
+} from "../lib/tool-settings"
 import { useStudioEdges } from "../lib/use-studio-edges"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
 import { BottomEdge } from "./bottom-edge"
@@ -672,16 +676,13 @@ export function CanvasHost({
       runStudioCommand(id, { ...latestContext.current, layerId }),
     []
   )
-  /** The selection's style while there is one, else what the tool in the
-   * hand gives: a line or a brush stroke is outlined whatever the style says. */
-  const toolStyle = useMemo(
-    () => toolShapeStyle(snapshot.tool, snapshot.shapeStyle),
-    [snapshot.tool, snapshot.shapeStyle]
+  const { selectionStyle, shapeStyle, tool } = snapshot
+  const shapeOptions = useMemo(
+    () => shapeStyleOf({ selectionStyle, shapeStyle, tool }),
+    [selectionStyle, shapeStyle, tool]
   )
-  const shapeOptions = snapshot.selectionStyle ?? toolStyle
   const handLayer = findSummary(snapshot.layers, snapshot.activeLayerId)
-  const intoMask = snapshot.paintingMask && !!handLayer?.mask
-  const onVectorLayer = handLayer?.kind === "vector" && !intoMask
+  const { intoMask, onVectorLayer } = markTarget(snapshot)
   // The artist's own keybinds over the defaults. While preferences are open
   // the keys are being rebound, not used.
   const commands = useBoundRegistry(studioCommands)
@@ -869,6 +870,12 @@ export function CanvasHost({
         ref={attach}
         role="img"
         aria-label="Drawing canvas"
+        onPointerDownCapture={() => {
+          // A number still being typed is set now, before the engine hears of
+          // the press: set after, it would cancel the stroke that began.
+          const typing = document.activeElement
+          if (typing instanceof HTMLInputElement) typing.blur()
+        }}
         onPointerDown={(event) => {
           // Only input that would have painted is worth a refusal.
           if (!paints(event)) return
@@ -1131,7 +1138,7 @@ export function CanvasHost({
           {/* No edge's, and so there while they hide: a brush is shaped by
               painting beside it. It steps aside for a tool that has no use
               for that brush: the next stroke would not show the change. */}
-          {openPanels.brushEditor && !editorRefuses(snapshot.tool) && (
+          {openPanels.brushEditor && !editorRefusal(snapshot.tool) && (
             <aside
               ref={brushPanel}
               className="scroll-rounded pointer-events-auto absolute top-19 right-21 flex max-h-[calc(100%-10.5rem)] w-80 max-w-[max(16rem,calc(50vw-5.5rem))] flex-col overflow-y-auto rounded-xl raised"

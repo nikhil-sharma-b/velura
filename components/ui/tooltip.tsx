@@ -94,9 +94,9 @@ function TooltipTrigger({
       onFocus={(event) => {
         onFocus?.(event)
         // Focus the keyboard did not move, as when a closing dialog hands it
-        // back after a click, is nobody asking what this is.
-        if (!event.currentTarget.matches(":focus-visible"))
-          event.preventDefault()
+        // back after a click, is nobody asking what this is. It may land on
+        // one of several controls the trigger holds, as in a segmented one.
+        if (!event.target.matches(":focus-visible")) event.preventDefault()
       }}
     />
   )

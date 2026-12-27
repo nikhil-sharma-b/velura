@@ -191,9 +191,9 @@ test("an edit paints immediately and is kept only when it is saved", async ({
   await size.focus()
   await size.press("ArrowRight")
   await expect(field(page, "Size")).toHaveValue(wider)
-  await expect(
-    page.locator(`button[aria-label="Size: ${wider} px"]`)
-  ).toHaveCount(1)
+  await expect(brushDot(page)).toHaveAccessibleName(
+    new RegExp(`: size ${wider} px`)
+  )
 
   const hardness = panel.getByRole("slider", { name: "Hardness" })
   await hardness.focus()
@@ -205,9 +205,9 @@ test("an edit paints immediately and is kept only when it is saved", async ({
   await panel.getByRole("button", { name: "Revert" }).click()
   await expect(panel.getByText("No changes")).toBeVisible()
   await expect(field(page, "Size")).toHaveValue(started)
-  await expect(
-    page.locator(`button[aria-label="Size: ${started} px"]`)
-  ).toHaveCount(1)
+  await expect(brushDot(page)).toHaveAccessibleName(
+    new RegExp(`: size ${started} px`)
+  )
 
   await hardness.focus()
   await hardness.press("ArrowLeft")

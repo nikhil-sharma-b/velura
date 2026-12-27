@@ -13,15 +13,12 @@ export function QuickSetting({
   value,
   readout,
   icon,
-  side = "top",
   children,
 }: {
   label: string
   value: string
   readout: string
   icon: ReactNode
-  /** Which side its tooltip and its card open on: in from where it sits. */
-  side?: "top" | "bottom"
   children: ReactNode
 }) {
   // The value sits under the icon rather than beside it: a readout is what
@@ -31,7 +28,7 @@ export function QuickSetting({
       <Popover.Trigger asChild>
         <IconButton
           label={`${label}: ${value}`}
-          side={side}
+          side="bottom"
           className="h-auto flex-col gap-0.5 py-1"
         >
           {icon}
@@ -43,7 +40,7 @@ export function QuickSetting({
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          side={side}
+          side="bottom"
           align="center"
           aria-label={`${label} adjustment`}
           className="w-56"

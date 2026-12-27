@@ -103,7 +103,6 @@ export function ToolOptions({
           hand: filled, outlined, or both, in the current colour. */}
       {isVectorTool(snapshot.tool) && (
         <QuickSetting
-          side="bottom"
           label="Shape"
           value={shapeSummary(shapeOptions)}
           readout={shapeReadout(shapeOptions)}
@@ -142,7 +141,6 @@ export function ToolOptions({
           whole. */}
       {snapshot.tool === "magicWand" && (
         <QuickSetting
-          side="bottom"
           label="Tolerance"
           value={`${snapshot.wand.tolerance}, ${snapshot.wand.sample === "layer" ? "active layer" : "all layers"}`}
           readout={`${snapshot.wand.tolerance}`}
@@ -179,7 +177,6 @@ export function ToolOptions({
           softened, and what it covers lifted to a layer. */}
       {snapshot.selection && (
         <QuickSetting
-          side="bottom"
           label="Feather"
           value={`${featherRadius} px`}
           readout={`${featherRadius}`}

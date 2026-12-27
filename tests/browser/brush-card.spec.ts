@@ -145,6 +145,53 @@ test("Escape closes the card, and so does a stroke, which lands", async ({
   await expect(undo(page)).toBeEnabled()
 })
 
+test("a stroke sets what is still being typed in the card, and lands whole", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await openBrushCard(page)
+  await field(page, "Size").fill("48")
+  await stroke(page)
+  await expect(brushDot(page)).toHaveAccessibleName(/size 48 px/)
+  await expect(undo(page)).toBeEnabled()
+})
+
+test("Escape drops what is half typed in the card", async ({ page }) => {
+  await openStudio(page)
+  await openBrushCard(page)
+  await field(page, "Size").fill("48")
+  await field(page, "Size").press("Enter")
+  await field(page, "Size").fill("9")
+  await page.keyboard.press("Escape")
+  await expect(brushCard(page)).toHaveCount(0)
+  await expect(brushDot(page)).toHaveAccessibleName(/size 48 px/)
+})
+
+test("a finger drags the dot, and a key opens the card after it", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const before = (await brushDot(page).getAttribute("aria-label"))!
+  const dot = (await brushDot(page).boundingBox())!
+  const y = dot.y + dot.height / 2
+  const touch = await page.context().newCDPSession(page)
+  const send = (type: "touchStart" | "touchMove" | "touchEnd", x?: number) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y }],
+    })
+  const x = dot.x + dot.width / 2
+  await send("touchStart", x)
+  for (let step = 1; step <= 6; step++) await send("touchMove", x + step * 10)
+  await send("touchEnd")
+  await expect(brushDot(page)).not.toHaveAccessibleName(before)
+  await expect(brushCard(page)).toHaveCount(0)
+
+  await brushDot(page).focus()
+  await page.keyboard.press("Enter")
+  await expect(brushCard(page)).toBeVisible()
+})
+
 test("the card goes with its edge, and does not come back with it", async ({
   page,
 }) => {

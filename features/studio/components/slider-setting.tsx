@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -89,6 +89,20 @@ export function NumberField({
     if (clamped !== value) onCommit(clamped)
   }
 
+  // Escape abandons the entry before anything else hears of it: what the field
+  // is in may close on the same key, and the blur that follows would commit it.
+  const typing = draft !== null
+  useEffect(() => {
+    if (!typing) return
+    const abandon = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      pending.current = null
+      setDraft(null)
+    }
+    window.addEventListener("keydown", abandon, true)
+    return () => window.removeEventListener("keydown", abandon, true)
+  }, [typing])
+
   return (
     // A label, so that a press on the unit is one on the number.
     <label
@@ -117,7 +131,6 @@ export function NumberField({
             commit()
             event.currentTarget.blur()
           } else if (event.key === "Escape") {
-            edit(null)
             event.currentTarget.blur()
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             // Ours rather than the caret's: in a field holding one number
@@ -177,13 +190,13 @@ export function SliderSetting({
   onChange(value: number): void
 }) {
   // Generated, because the same setting can appear twice on one page: the
-  // canvas's size slider and the editor's are two controls over one value.
+  // brush card's size slider and the editor's are two controls over one value.
   const id = useId()
   return (
-    <div className="space-y-1">
+    <div data-disabled={disabled || undefined} className="group space-y-1">
       <div className="flex h-5 items-center justify-between gap-2">
         <span className="flex items-center gap-1.5">
-          <Label id={id} className={cn("text-ink-2", disabled && "text-ink-3")}>
+          <Label id={id} className="text-ink-2">
             {label}
           </Label>
           {changed && <ChangedDot />}

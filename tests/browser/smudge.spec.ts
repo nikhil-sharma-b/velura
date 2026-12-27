@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import {
+  expect,
+  test,
+  showLayers,
+  brushDot,
+  openBrushCard,
+} from "./studio-test"
 
 /**
  * Smudge (smudge 01), through the engine's command seam and the pixels it
@@ -617,67 +623,64 @@ test("on a vector layer the smudge tool stays in the hand and says the layer hol
   await expect(smudge).toHaveAttribute("aria-pressed", "true")
 })
 
-const quick = (page: Page, label: string) =>
-  page.getByRole("button", { name: new RegExp(`^${label}:`) })
-
-/** Types a value into the setting whose popover is opened from an edge. */
-async function setQuick(page: Page, label: string, value: string) {
-  await quick(page, label).click()
-  const field = page.getByRole("textbox", { name: label, exact: true })
+/** Types a value into the brush card, and puts it away. */
+async function setOnCard(page: Page, label: string, value: string) {
+  const card = await openBrushCard(page)
+  const field = card.getByRole("textbox", { name: label, exact: true })
   await field.fill(value)
   await field.press("Enter")
   await page.keyboard.press("Escape")
+  await expect(card).toHaveCount(0)
 }
 
 test("with smudge in the hand the options are its size and strength, kept apart from the brush's", async ({
   page,
 }) => {
   await openStudio(page)
-  const brushSize = await quick(page, "Size").getAttribute("aria-label")
-  await expect(quick(page, "Opacity")).toBeVisible()
-  await expect(quick(page, "Strength")).toHaveCount(0)
+  const dot = brushDot(page)
+  await expect(dot).toHaveAccessibleName(/, opacity \d+%$/)
+  const brush = (await dot.getAttribute("aria-label"))!
 
   await page.keyboard.press("s")
-  await expect(quick(page, "Size")).toHaveAccessibleName("Size: 32.0 px")
-  await expect(quick(page, "Strength")).toHaveAccessibleName("Strength: 90%")
-  await expect(quick(page, "Opacity")).toHaveCount(0)
-
-  await setQuick(page, "Size", "60")
-  await setQuick(page, "Strength", "45")
-  await expect(quick(page, "Size")).toHaveAccessibleName("Size: 60.0 px")
-  await expect(quick(page, "Strength")).toHaveAccessibleName("Strength: 45%")
+  await expect(dot).toHaveAccessibleName(
+    "Brush settings: size 32 px, strength 90%"
+  )
+  await setOnCard(page, "Size", "60")
+  await setOnCard(page, "Strength", "45")
+  const smudge = "Brush settings: size 60 px, strength 45%"
+  await expect(dot).toHaveAccessibleName(smudge)
 
   // The brush's size is where it was, and changing it leaves the smudge's.
   await page.keyboard.press("b")
-  await expect(quick(page, "Size")).toHaveAccessibleName(brushSize!)
-  await setQuick(page, "Size", "9")
+  await expect(dot).toHaveAccessibleName(brush)
+  await setOnCard(page, "Size", "9")
+  await expect(dot).toHaveAccessibleName(/size 9 px/)
   await page.keyboard.press("s")
-  await expect(quick(page, "Size")).toHaveAccessibleName("Size: 60.0 px")
-  await expect(quick(page, "Strength")).toHaveAccessibleName("Strength: 45%")
+  await expect(dot).toHaveAccessibleName(smudge)
 })
 
 test("the size keys change the smudge's size while it is in the hand, and not the brush's", async ({
   page,
 }) => {
   await openStudio(page)
-  const brushSize = await quick(page, "Size").getAttribute("aria-label")
+  const dot = brushDot(page)
+  const brush = (await dot.getAttribute("aria-label"))!
   await page.keyboard.press("s")
+  await expect(dot).toHaveAccessibleName(/size 32 px/)
   await page.keyboard.press("]")
-  await expect(quick(page, "Size")).not.toHaveAccessibleName("Size: 32.0 px")
-  const grown = await quick(page, "Size").getAttribute("aria-label")
-  expect(Number.parseFloat(grown!.slice("Size: ".length))).toBeGreaterThan(32)
+  await expect(dot).toHaveAccessibleName(/size 36\.8 px/)
   await page.keyboard.press("[")
-  await expect(quick(page, "Size")).toHaveAccessibleName("Size: 32.0 px")
+  await expect(dot).toHaveAccessibleName(/size 32 px/)
 
   await page.keyboard.press("b")
-  await expect(quick(page, "Size")).toHaveAccessibleName(brushSize!)
+  await expect(dot).toHaveAccessibleName(brush)
 })
 
 test("smudge size and strength come back after a reload", async ({ page }) => {
   await openStudio(page)
   await page.keyboard.press("s")
-  await setQuick(page, "Size", "60")
-  await setQuick(page, "Strength", "45")
+  await setOnCard(page, "Size", "60")
+  await setOnCard(page, "Strength", "45")
   // Remembered once the hand has settled, as the brush's size is.
   await expect
     .poll(() =>
@@ -688,8 +691,9 @@ test("smudge size and strength come back after a reload", async ({ page }) => {
   await page.reload()
   await openStudio(page)
   await page.keyboard.press("s")
-  await expect(quick(page, "Size")).toHaveAccessibleName("Size: 60.0 px")
-  await expect(quick(page, "Strength")).toHaveAccessibleName("Strength: 45%")
+  await expect(brushDot(page)).toHaveAccessibleName(
+    "Brush settings: size 60 px, strength 45%"
+  )
 })
 
 test("the canvas cursor shows the smudge's size while smudge is in the hand", async ({
@@ -713,7 +717,7 @@ test("the canvas cursor shows the smudge's size while smudge is in the hand", as
   expect(first.y + first.height / 2).toBeCloseTo(at.y, 0)
 
   // Twice the size, twice the ring.
-  await setQuick(page, "Size", "64")
+  await setOnCard(page, "Size", "64")
   await page.mouse.move(at.x, at.y)
   await expect
     .poll(async () => (await ring.boundingBox())!.width / first.width)
