@@ -4936,6 +4936,12 @@ export function createEngine(
   let antsPhase = 0
   let antsTimer: ReturnType<typeof setInterval> | undefined
   const ANTS_INTERVAL_MS = 120
+  /**
+   * The GPU is still at the ants' last frame. On one that takes longer over a
+   * frame than they do over a step, frames sent regardless would pile up, and
+   * everything else would wait behind them.
+   */
+  let antsDrawing = false
   /** The feather whose fade is shown on the selection's edge, if one is. */
   let featherPreview: number | null = null
 
@@ -4967,17 +4973,27 @@ export function createEngine(
     publish({
       selection: mask ? Object.freeze({ bounds: mask.bounds }) : null,
     })
-    if (mask && !antsTimer && !disposed)
+    if (mask && !antsTimer && !disposed) {
+      antsDrawing = false
       antsTimer = setInterval(() => {
         antsPhase = (antsPhase + 1) % 8
         // A frame of drawing already presents the ants where they are now.
         if (frame !== undefined || snapshot.status !== "ready") return
+        if (antsDrawing) return
         try {
           render()
+          antsDrawing = true
+          void device?.queue
+            .onSubmittedWorkDone()
+            .catch(ignoreLostDevice)
+            .then(() => {
+              antsDrawing = false
+            })
         } catch (error) {
           fail(error)
         }
       }, ANTS_INTERVAL_MS)
+    }
     if (!mask && antsTimer) {
       clearInterval(antsTimer)
       antsTimer = undefined

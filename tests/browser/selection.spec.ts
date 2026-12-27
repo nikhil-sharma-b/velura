@@ -290,6 +290,49 @@ test("marching ants reach the screen and never the layers", async ({
   expect(stray).toBe(0)
 })
 
+test("the ants wait for a slow GPU rather than queueing frames on it", async ({
+  page,
+}) => {
+  await openCanvas(page)
+  await page.evaluate(() =>
+    window.engine.dispatch({
+      type: "selectShape",
+      shape: "rect",
+      x: 20,
+      y: 20,
+      width: 60,
+      height: 60,
+    })
+  )
+  const frames = await page.evaluate(async () => {
+    const wait = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms))
+    let drawn = 0
+    const next = GPUCanvasContext.prototype.getCurrentTexture
+    GPUCanvasContext.prototype.getCurrentTexture = function () {
+      drawn++
+      return next.call(this)
+    }
+    // A GPU that finishes only when it is told to.
+    const native = GPUQueue.prototype.onSubmittedWorkDone
+    let land = () => {}
+    const landed = new Promise<undefined>(
+      (resolve) => (land = () => resolve(undefined))
+    )
+    GPUQueue.prototype.onSubmittedWorkDone = () => landed
+    await wait(1000)
+    const held = drawn
+    GPUQueue.prototype.onSubmittedWorkDone = native
+    land()
+    await wait(1000)
+    GPUCanvasContext.prototype.getCurrentTexture = next
+    return { held, after: drawn - held }
+  })
+  // One on its way before the GPU was held up, at most, and one it is still at.
+  expect(frames.held).toBeLessThanOrEqual(2)
+  expect(frames.after).toBeGreaterThan(2)
+})
+
 test("the rectangle tool drags out a selection, square with Shift", async ({
   page,
 }) => {

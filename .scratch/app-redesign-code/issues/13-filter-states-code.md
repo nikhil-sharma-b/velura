@@ -28,3 +28,4 @@
 - The tooltip is in the painting's colours, as drawn: the card's clear overlay no longer counts as dimming the page.
 - Fixed on the way: a filter opened while a large layer was still loading would have been kept without the tiles to come. It now waits for them.
 - A layer hidden only by its group can still be filtered: no frame has words for it.
+- The selection's ants wait for the GPU to finish their last frame. On a slow one they piled up, which failed the feather test on a slow CI runner.
