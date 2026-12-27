@@ -9,6 +9,7 @@ import Link from "next/link"
 
 import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
 import type { Engine, EngineSnapshot } from "@/engine"
+import { cn } from "@/lib/utils"
 
 import type { RunCommand } from "../lib/studio-commands"
 import type { SyncState } from "../lib/sync-state"
@@ -36,6 +37,7 @@ export function TopEdge({
   onRetrySync,
   onSyncFailureSeen,
   covered,
+  barUp,
   historyOpen,
   historyBusy,
   onToggleHistory,
@@ -62,6 +64,8 @@ export function TopEdge({
   onSyncFailureSeen(): void
   /** The brush editor lies over the controls at the right. */
   covered: boolean
+  /** The selection tools' bar, or a box's, is at the middle of the top. */
+  barUp: boolean
   historyOpen: boolean
   /** A version is being opened or taken back, so the document must hold still. */
   historyBusy: boolean
@@ -75,7 +79,15 @@ export function TopEdge({
 }) {
   return (
     <StudioEdge edge="top" edges={edges}>
-      <div className="absolute top-5.5 left-5.5 flex h-9 items-center">
+      {/* The bar at the middle keeps its place, so a long title is cut short
+          of it, and between 1280 and 1440 the note on where work is kept goes,
+          leaving the way to keep it. */}
+      <div
+        className={cn(
+          "absolute top-5.5 left-5.5 flex h-9 items-center",
+          barUp && "min-[1280px]:max-w-[calc(50vw-356px)]"
+        )}
+      >
         {libraryHref ? (
           // An in-app navigation: unmounting the canvas sends what has not
           // synced yet, so leaving this way loses nothing.
@@ -147,7 +159,7 @@ export function TopEdge({
           </div>
         )}
         <EdgePin edge="top" edges={edges} className="ml-1.5" />
-        <div className="ml-3 flex gap-3 text-meta text-ink-2">
+        <div className="ml-3 flex shrink-0 gap-3 text-meta whitespace-nowrap text-ink-2">
           {/* Paint left wet on purpose looks like a brush gone wrong to an
               artist who has forgotten (fluid brushes 18). */}
           {snapshot.dryingPaused && (
@@ -155,7 +167,9 @@ export function TopEdge({
           )}
           {storedIn === "device" && (
             <>
-              <span>Saved on this device</span>
+              <span className={cn(barUp && "min-[1280px]:max-[1440px]:hidden")}>
+                Saved on this device
+              </span>
               {/* A full navigation is deliberate: where OPFS is absent,
                   AnonymousStudio's beforeunload guard must get a chance to stop
                   in-memory work from being discarded. */}

@@ -30,7 +30,7 @@ export type ImagePlacement = Readonly<{
 
 export type Point = Readonly<{ x: number; y: number }>
 
-/** The eight box handles, plus the grip that turns the box. */
+/** The eight box handles. The host adds the grip that turns the box. */
 export type PlacementHandle =
   | "top-left"
   | "top"
@@ -40,7 +40,6 @@ export type PlacementHandle =
   | "bottom"
   | "bottom-left"
   | "left"
-  | "rotate"
 
 /**
  * The smallest a picture may be drawn. Below a pixel there is nothing to see
@@ -58,9 +57,6 @@ export const MAX_PLACEMENT_SIZE = 32_768
 
 /** Differences smaller than this cannot move a document pixel. */
 const EPSILON = 1e-6
-
-/** How far off the top edge the grip that turns the box sits, in doc pixels. */
-export const ROTATE_HANDLE_GAP = 24
 
 /**
  * Where an image goes when nothing else is asked for: centred, scaled down to
@@ -198,7 +194,7 @@ export function nudgedPlacement(
 
 /** Which box edges a handle moves, in the placement's own frame. */
 const HANDLE_EDGES: Record<
-  Exclude<PlacementHandle, "rotate">,
+  PlacementHandle,
   { horizontal: -1 | 0 | 1; vertical: -1 | 0 | 1 }
 > = {
   "top-left": { horizontal: -1, vertical: -1 },
@@ -225,7 +221,7 @@ function clampSize(size: number): number {
  */
 export function scaledPlacement(
   placement: ImagePlacement,
-  handle: Exclude<PlacementHandle, "rotate">,
+  handle: PlacementHandle,
   to: Point,
   options: { preserveAspect?: boolean } = {}
 ): ImagePlacement {
@@ -358,24 +354,14 @@ export function handlePoints(
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
   })
-  const top = midpoint(topLeft, topRight)
-  const centre = { x: placement.x, y: placement.y }
-  // The grip sits off the top edge along the box's own up direction, so it
-  // stays clear of the corners however the picture is turned.
-  const up = rotate(
-    { x: centre.x, y: centre.y - placement.height / 2 - ROTATE_HANDLE_GAP },
-    centre,
-    placement.rotation
-  )
   return {
     "top-left": topLeft,
-    top,
+    top: midpoint(topLeft, topRight),
     "top-right": topRight,
     right: midpoint(topRight, bottomRight),
     "bottom-right": bottomRight,
     bottom: midpoint(bottomRight, bottomLeft),
     "bottom-left": bottomLeft,
     left: midpoint(bottomLeft, topLeft),
-    rotate: up,
   }
 }

@@ -331,9 +331,10 @@ test("the edge's row stays where it is, whatever is in the hand", async ({
   for (const tool of [
     "Eraser tool",
     "Smudge tool",
-    "Select",
     "Vector brush tool",
     "Rectangle tool",
+    // Last, as its own bar takes the place of the vector tools'.
+    "Select",
   ]) {
     await page.getByRole("button", { name: tool, exact: true }).click()
     expect(await places(), tool).toEqual(brush)

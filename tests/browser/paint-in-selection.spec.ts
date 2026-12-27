@@ -186,7 +186,7 @@ test("clear with a selection empties only the selected area, one undo step", asy
   // The selection is its own step; undoing the clear left it in place.
   expect(
     await page.evaluate(() => window.engine.getSnapshot().selection)
-  ).toEqual({ bounds: BOX })
+  ).toEqual({ bounds: BOX, feather: 0 })
   await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
   expect(await painted(page)).toEqual(cleared)
 })

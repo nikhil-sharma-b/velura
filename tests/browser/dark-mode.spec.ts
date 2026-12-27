@@ -212,6 +212,16 @@ test("a paint too dark for the card has a ring in dark, and is still itself", as
   expect((await colourOf(swatch("#1e1c19"), "borderTopColor")).alpha).toBe(0)
 })
 
+/** Where the painting's left edge is on the screen, from the box's clip. */
+async function paperLeft(page: Page) {
+  const d = await page
+    .locator("svg", { has: page.getByTestId("transform-box-off-paper") })
+    .locator("clipPath path")
+    .getAttribute("d")
+  const corners = d!.split("ZM")[1]!.replace("Z", "").split("L")
+  return Math.min(...corners.map((corner) => Number(corner.split(",")[0])))
+}
+
 test("a transform box is seen on the painting and past its edge", async ({
   page,
 }) => {
@@ -231,9 +241,15 @@ test("a transform box is seen on the painting and past its edge", async ({
     .locator("polygon")
   await expect(box).toBeAttached()
   // Out over the left edge of the paper, with half of it still on the paper.
-  const x = page.getByRole("spinbutton", { name: "X", exact: true })
-  await x.fill("-150")
-  await x.press("Enter")
+  const whole = (await box.boundingBox())!
+  const middle = whole.x + whole.width / 2
+  const hold = [middle + 40, whole.y + (whole.height * 3) / 4] as const
+  await page.mouse.move(...hold)
+  await page.mouse.down()
+  await page.mouse.move(hold[0] + (await paperLeft(page)) - middle, hold[1], {
+    steps: 8,
+  })
+  await page.mouse.up()
 
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   const area = (await canvas.boundingBox())!

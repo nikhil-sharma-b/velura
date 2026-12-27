@@ -353,6 +353,7 @@ import {
   type Point,
   rectSelection,
   sameSelection,
+  SELECTION_MODES,
   type SelectionMode,
   selectAll,
   type SelectionMask,
@@ -489,6 +490,7 @@ const WET_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "fitView",
   "resetView",
   "setWandOptions",
+  "setSelectionMode",
   "previewFeather",
   "abandonSelectionGesture",
   "undo",
@@ -580,6 +582,8 @@ export {
   centeredPlacement,
   flippedPlacement,
   handlePoints,
+  MAX_PLACEMENT_SIZE,
+  MIN_PLACEMENT_SIZE,
   movedPlacement,
   nudgedPlacement,
   placementCorners,
@@ -628,7 +632,7 @@ const SELECTION_TOOLS = [
 ] as const
 export type SelectionTool = (typeof SELECTION_TOOLS)[number]
 
-export type { SelectionMode }
+export { SELECTION_MODES, type SelectionMode }
 
 /**
  * What the magic wand reads (10): the active layer's own pixels, or the
@@ -1202,6 +1206,11 @@ export type EngineCommand =
    */
   | { type: "selectWand"; x: number; y: number; mode?: SelectionMode }
   | { type: "setWandOptions"; tolerance?: number; sample?: WandSample }
+  /**
+   * What the selection tools do to the selection until told otherwise. A held
+   * modifier goes before it: Shift adds, Alt/Option subtracts, both intersect.
+   */
+  | { type: "setSelectionMode"; mode: SelectionMode }
   | { type: "selectAll" }
   | { type: "deselect" }
   /**
@@ -1382,6 +1391,10 @@ export type EngineSnapshot = Readonly<{
    */
   selection: SelectionSummary | null
   wand: WandOptions
+  /** What a new shape does to the selection, with no modifier held. */
+  selectionMode: SelectionMode
+  /** The selection tool's gesture in progress, if one is. */
+  selectionGesture: SelectionGesture | null
   /** Whether there is a step to take back, and one to put back (D21). */
   canUndo: boolean
   canRedo: boolean
@@ -1413,6 +1426,14 @@ export type EngineSnapshot = Readonly<{
 export type SelectionSummary = Readonly<{
   /** The smallest rectangle holding every selected pixel. */
   bounds: PixelRect
+  /** How far its edge was last softened, in pixels: 0 on one left sharp. */
+  feather: number
+}>
+
+/** A selection being drawn, and what it will do to the one there is. */
+export type SelectionGesture = Readonly<{
+  shape: "rect" | "ellipse" | "lasso" | "polygon"
+  mode: SelectionMode
 }>
 
 export type ImageTransformState = Readonly<{
@@ -1524,6 +1545,8 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   filter: null,
   selection: null,
   wand: DEFAULT_WAND,
+  selectionMode: "replace",
+  selectionGesture: null,
   canUndo: false,
   canRedo: false,
   wet: false,
@@ -3149,11 +3172,9 @@ export function createEngine(
               return
             }
             // The outline goes where the pixels went, in the same step.
-            const mask = transformSelection(
-              document,
+            const mask = asSoftAs(
               lifted.mask,
-              source,
-              matrix
+              transformSelection(document, lifted.mask, source, matrix)
             )
             const key = mask ? `selection-${++nextSelectionKey}` : null
             if (mask) selections.set(key!, mask)
@@ -4919,6 +4940,7 @@ export function createEngine(
   /** Shift and Alt/Option, as the pen last reported them. */
   let shiftHeld = false
   let wand: WandOptions = DEFAULT_WAND
+  let selectionMode: SelectionMode = "replace"
   let altHeld = false
   /** Ctrl, which locks a node drag to one axis. */
   let ctrlHeld = false
@@ -4942,6 +4964,14 @@ export function createEngine(
    * everything else would wait behind them.
    */
   let antsDrawing = false
+  /** How far each selection was softened, for those that were (11). */
+  const feathers = new WeakMap<SelectionMask, number>()
+  /** `made` from a selection without redrawing its edge, so as soft as it. */
+  function asSoftAs(from: SelectionMask | null, made: SelectionMask | null) {
+    const feather = from && feathers.get(from)
+    if (made && feather) feathers.set(made, feather)
+    return made
+  }
   /** The feather whose fade is shown on the selection's edge, if one is. */
   let featherPreview: number | null = null
 
@@ -4971,7 +5001,12 @@ export function createEngine(
     selection = mask
     holdSelection(mask)
     publish({
-      selection: mask ? Object.freeze({ bounds: mask.bounds }) : null,
+      selection: mask
+        ? Object.freeze({
+            bounds: mask.bounds,
+            feather: feathers.get(mask) ?? 0,
+          })
+        : null,
     })
     if (mask && !antsTimer && !disposed) {
       antsDrawing = false
@@ -5038,6 +5073,7 @@ export function createEngine(
   /** The same, with nothing drawn: for a teardown that has no frame to draw. */
   function stopSelection() {
     marquee = undefined
+    publishGesture()
     selection = null
     selectionKey = null
     // The renderer it was given to is gone, or is about to be told.
@@ -5063,11 +5099,14 @@ export function createEngine(
     if (!marquee || !doc) return null
     if (marquee.shape === "move")
       return selection
-        ? translateSelection(
-            doc,
+        ? asSoftAs(
             selection,
-            marquee.point.x - marquee.anchor.x,
-            marquee.point.y - marquee.anchor.y
+            translateSelection(
+              doc,
+              selection,
+              marquee.point.x - marquee.anchor.x,
+              marquee.point.y - marquee.anchor.y
+            )
           )
         : null
     if (marquee.shape === "lasso" || marquee.shape === "polygon")
@@ -5078,6 +5117,17 @@ export function createEngine(
       : ellipseSelection(doc, box)
   }
 
+  /** Tells the host of the shape being drawn, as one begins and ends. */
+  function publishGesture() {
+    const now = marquee && marquee.shape !== "move" ? marquee : null
+    const was = snapshot.selectionGesture
+    if (now?.shape === was?.shape && now?.mode === was?.mode) return
+    publish({
+      selectionGesture:
+        now && Object.freeze({ shape: now.shape, mode: now.mode }),
+    })
+  }
+
   /** What the selection would become were the gesture to end now. */
   function marqueeMask(): SelectionMask | null {
     if (!marquee || !doc) return null
@@ -5085,12 +5135,12 @@ export function createEngine(
     return combineSelections(doc, selection, marqueeShape(), marquee.mode)
   }
 
-  /** Shift adds, Alt/Option subtracts, both intersect (09). */
+  /** Shift adds, Alt/Option subtracts, both intersect (09), else as picked. */
   function modeFromModifiers(): SelectionMode {
     if (shiftHeld && altHeld) return "intersect"
     if (shiftHeld) return "add"
     if (altHeld) return "subtract"
-    return "replace"
+    return selectionMode
   }
 
   /**
@@ -5166,6 +5216,7 @@ export function createEngine(
     const moving = marquee?.shape === "move"
     const mask = marqueeMask()
     marquee = undefined
+    publishGesture()
     forgetGestureInput()
     // A click without a drag is how a replacing marquee lets go of the
     // selection; adding or subtracting nothing leaves it as it was, and
@@ -6017,6 +6068,7 @@ export function createEngine(
   function dropMarquee() {
     if (!marquee) return
     marquee = undefined
+    publishGesture()
     forgetGestureInput()
     showSelection(selection)
   }
@@ -6056,6 +6108,7 @@ export function createEngine(
         clickedAt: time,
       }
       shiftLatched = shiftHeld
+      publishGesture()
       scheduleFrame()
       return
     }
@@ -6295,6 +6348,7 @@ export function createEngine(
               mode,
               ended: false,
             }
+      publishGesture()
       scheduleFrame()
       return
     }
@@ -6618,7 +6672,10 @@ export function createEngine(
         if (marquee.placing) marquee.points.pop()
         marquee.placing = false
         marquee.closing = undefined
-      } else marquee = undefined
+      } else {
+        marquee = undefined
+        publishGesture()
+      }
       if (frame !== undefined) cancelAnimationFrame(frame)
       frame = undefined
       samples.clear()
@@ -6741,6 +6798,7 @@ export function createEngine(
     const texture = context.getCurrentTexture()
     renderer.render(texture.createView(), {
       ants: antsPhase,
+      density: viewport.devicePixelRatio,
       feather: featherPreview,
     })
     return texture
@@ -8457,6 +8515,12 @@ export function createEngine(
           publish({ wand })
           break
         }
+        case "setSelectionMode":
+          if (!SELECTION_MODES.includes(command.mode))
+            throw new Error(`Not a selection mode: ${command.mode}`)
+          selectionMode = command.mode
+          publish({ selectionMode })
+          break
         case "selectAll":
           // With the node tool, every node of the paths being edited.
           if (tool === "node" && snapshot.vectorPaths.length) {
@@ -8493,7 +8557,7 @@ export function createEngine(
         case "invertSelection":
           commitSelection(
             "invert selection",
-            invertSelection(requireDocument(), selection)
+            asSoftAs(selection, invertSelection(requireDocument(), selection))
           )
           break
         case "featherSelection": {
@@ -8504,7 +8568,9 @@ export function createEngine(
           // A feather that would leave nothing selected is not taken: the
           // artist asked for softer edges, not for the selection to go.
           const mask = featherSelection(document, selection, command.radius)
-          if (mask) commitSelection("feather selection", mask)
+          if (!mask) break
+          if (mask !== selection) feathers.set(mask, command.radius)
+          commitSelection("feather selection", mask)
           break
         }
         case "previewFeather":
@@ -8522,11 +8588,9 @@ export function createEngine(
             throw new Error("A selection can only be moved by a finite offset.")
           const document = requireDocument()
           if (!selection) break
-          const mask = translateSelection(
-            document,
+          const mask = asSoftAs(
             selection,
-            command.dx,
-            command.dy
+            translateSelection(document, selection, command.dx, command.dy)
           )
           commitSelection(mask ? "move selection" : "deselect", mask)
           break

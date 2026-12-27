@@ -83,6 +83,7 @@ test("rectangle, ellipse and inverted masks match their goldens", async ({
   )
   expect(await selection(page)).toEqual({
     bounds: { x: 20, y: 15, width: 90, height: 60 },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot("rect-mask.png")
 
@@ -98,12 +99,14 @@ test("rectangle, ellipse and inverted masks match their goldens", async ({
   )
   expect(await selection(page)).toEqual({
     bounds: { x: 50, y: 20, width: 120, height: 80 },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot("ellipse-mask.png")
 
   await page.evaluate(() => window.engine.dispatch({ type: "invertSelection" }))
   expect(await selection(page)).toEqual({
     bounds: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot(
     "inverted-ellipse-mask.png"
@@ -117,6 +120,7 @@ test("select all, deselect and invert", async ({ page }) => {
   expect(all.data.every((value) => value === 255)).toBe(true)
   expect(await selection(page)).toEqual({
     bounds: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
+    feather: 0,
   })
 
   // Everything inverted is nothing.

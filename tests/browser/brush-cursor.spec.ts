@@ -123,7 +123,7 @@ test("every tool with a tip has the ring, and no other", async ({ page }) => {
   }
   await page.keyboard.press("m")
   await expect(ring(page)).toBeHidden()
-  await expect(canvas(page)).toHaveCSS("cursor", "crosshair")
+  await expect(canvas(page)).toHaveCSS("cursor", /^url\(.*, crosshair$/)
   await page.keyboard.press("b")
   await expect(ring(page)).toBeVisible()
 

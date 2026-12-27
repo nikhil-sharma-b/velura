@@ -234,7 +234,8 @@ test("a placed image can be moved from the panel, and the move cancelled", async
   const box = page.getByTestId("image-transform")
   await expect(box).toBeVisible()
   // The honest readout: at the size it was placed, the picture is at its own
-  // resolution and says so.
+  // resolution and says so when asked.
+  await page.getByRole("textbox", { name: "Width" }).hover()
   await expect(page.getByTestId("transform-resolution")).toContainText("%")
 
   // Nudged with the keyboard, which is how a placement is put exactly where

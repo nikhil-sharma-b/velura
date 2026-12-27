@@ -65,7 +65,12 @@ import {
 } from "../lib/studio-commands"
 import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
-import { hasTip, NOTHING_WET_CURSOR, VECTOR_CURSORS } from "../lib/tool-cursor"
+import {
+  hasTip,
+  NOTHING_WET_CURSOR,
+  selectionCursor,
+  VECTOR_CURSORS,
+} from "../lib/tool-cursor"
 import {
   editorRefusal,
   markTarget,
@@ -73,6 +78,7 @@ import {
   toolSize,
 } from "../lib/tool-settings"
 import { useEyedropper } from "../lib/use-eyedropper"
+import { useHeldMode } from "../lib/use-held-mode"
 import { backingPoint, usePointerAt } from "../lib/use-pointer-at"
 import { useStudioEdges } from "../lib/use-studio-edges"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
@@ -334,6 +340,8 @@ export function CanvasHost({
   const [canvasElement, setCanvasElement] = useState<HTMLCanvasElement | null>(
     null
   )
+  /** Where a transform box puts its bar, in place of the tool's. */
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
   const [studio, setStudio] = useState<HTMLElement | null>(null)
   const documentWidth = documentSize?.width
   const documentHeight = documentSize?.height
@@ -612,6 +620,18 @@ export function CanvasHost({
   }, [])
 
   const eyedropper = useEyedropper(engine, canvasElement, snapshot)
+  const heldMode = useHeldMode(canvasElement, isSelectionTool(snapshot.tool))
+  /**
+   * What a shape does to the selection: one under way keeps the mode it was
+   * begun in, whatever is held since, and the keys go before the mode picked.
+   */
+  const selectionMode =
+    snapshot.selectionGesture?.mode ?? heldMode ?? snapshot.selectionMode
+  /** Something is being moved, scaled and turned, by a box over it. */
+  const boxUp =
+    !!snapshot.imageTransform ||
+    !!snapshot.layerTransform ||
+    !!snapshot.vectorTransform
   /**
    * Whether a press on the canvas would mark it: the navigation buttons and
    * the eyedropper never do. This is the sampler's own rule, in
@@ -1001,8 +1021,8 @@ export function CanvasHost({
                 nothingWet
                 ? NOTHING_WET_CURSOR
                 : "none"
-              : snapshot.tool === "moveSelection"
-                ? "move"
+              : isSelectionTool(snapshot.tool)
+                ? selectionCursor(snapshot.tool, selectionMode)
                 : isVectorTool(snapshot.tool)
                   ? VECTOR_CURSORS[snapshot.tool]
                   : "crosshair",
@@ -1044,6 +1064,7 @@ export function CanvasHost({
               engine={engine}
               snapshot={snapshot}
               canvas={canvasElement}
+              barSlot={barSlot}
             />
           )}
           {engine && snapshot.imageTransform && (
@@ -1051,6 +1072,7 @@ export function CanvasHost({
               engine={engine}
               snapshot={snapshot}
               canvas={canvasElement}
+              barSlot={barSlot}
             />
           )}
           {engine && snapshot.layerTransform && (
@@ -1058,6 +1080,7 @@ export function CanvasHost({
               engine={engine}
               snapshot={snapshot}
               canvas={canvasElement}
+              barSlot={barSlot}
             />
           )}
         </>
@@ -1173,6 +1196,7 @@ export function CanvasHost({
             }}
             onSyncFailureSeen={() => setFailure("seen")}
             covered={editingBrush || layersUp}
+            barUp={boxUp || isSelectionTool(snapshot.tool)}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
@@ -1187,15 +1211,23 @@ export function CanvasHost({
             openElsewhere={openElsewhere}
             imageProblem={imageProblem}
             bar={
-              <ToolBar
-                engine={engine}
-                snapshot={snapshot}
-                onVectorLayer={onVectorLayer}
-                locked={handLayer?.kind === "vector" && !!handLayer.locked}
-                shapeOptions={shapeOptions}
-                featherRadius={featherRadius}
-                runCommand={runCommand}
-              />
+              boxUp ? (
+                <div ref={setBarSlot} className="contents" />
+              ) : (
+                <ToolBar
+                  engine={engine}
+                  snapshot={snapshot}
+                  onVectorLayer={onVectorLayer}
+                  locked={handLayer?.kind === "vector" && !!handLayer.locked}
+                  shapeOptions={shapeOptions}
+                  mode={selectionMode}
+                  whyNoFeather={whyNotStudioCommand(
+                    "select.feather",
+                    commandContext
+                  )}
+                  runCommand={runCommand}
+                />
+              )
             }
           />
           {/* No edge's, and so there while they hide: a brush is shaped by
