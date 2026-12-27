@@ -696,7 +696,7 @@ test("smudge size and strength come back after a reload", async ({ page }) => {
   )
 })
 
-test("the canvas cursor shows the smudge's size while smudge is in the hand", async ({
+test("the canvas cursor takes the smudge's size while smudge is in the hand", async ({
   page,
 }) => {
   const canvas = await openStudio(page)
@@ -704,8 +704,8 @@ test("the canvas cursor shows the smudge's size while smudge is in the hand", as
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   const ring = page.getByTestId("size-cursor")
   await page.mouse.move(at.x, at.y)
-  // The brush keeps its dot.
-  await expect(ring).toBeHidden()
+  await expect(ring).toBeVisible()
+  const brush = (await ring.boundingBox())!
 
   // Picked up by its key, the ring is there before the pointer moves.
   await page.keyboard.press("s")
@@ -724,7 +724,9 @@ test("the canvas cursor shows the smudge's size while smudge is in the hand", as
     .toBeCloseTo(2, 1)
 
   await page.keyboard.press("b")
-  await expect(ring).toBeHidden()
+  await expect
+    .poll(async () => (await ring.boundingBox())!.width)
+    .toBeCloseTo(brush.width, 1)
 })
 
 test("a smudge picks the frame of a multi-frame tip as the brush would", async ({

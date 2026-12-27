@@ -2,12 +2,15 @@
 
 import { useEffect, useRef } from "react"
 
+/** The ring gets no smaller than this, in CSS px, so it can always be found. */
+const SMALLEST = 6
+/** Wider than this, in CSS px, it has a dot where the stroke starts. */
+const WANTS_DOT = 60
+
 /**
- * A ring under the pointer as wide as the tool's dab lands, for a tool whose
- * size cannot be read off its own mark: smudge lays nothing down, so the ring
- * is the only place its size shows before the paint has moved. It is an
- * element rather than a CSS cursor because browsers refuse a cursor image
- * past about a hundred pixels, and a large smudge is larger than that.
+ * The cursor of a tool with a tip: a ring as wide as its dab lands. It is an
+ * element rather than a CSS cursor because browsers refuse a cursor image past
+ * about a hundred pixels, and a large brush is larger than that.
  *
  * It follows the pointer on the screen, moved straight on the element rather
  * than through React, and never reaches the artwork. While the size is dragged
@@ -22,7 +25,7 @@ export function SizeCursor({
   zoom,
 }: {
   canvas: HTMLCanvasElement | null
-  /** Whether the sized tool is the one in the hand. */
+  /** Whether a tool with a tip is in the hand, and would mark. */
   active: boolean
   /** The size is being set away from the canvas. */
   centred: boolean
@@ -32,6 +35,7 @@ export function SizeCursor({
   zoom: number
 }) {
   const ring = useRef<HTMLDivElement>(null)
+  const dot = useRef<HTMLSpanElement>(null)
   // Where the pointer last was over the canvas, kept across a change of size
   // so the ring is redrawn where it is rather than waiting for a move.
   const at = useRef<{ x: number; y: number } | null>(null)
@@ -59,7 +63,8 @@ export function SizeCursor({
 
   useEffect(() => {
     const element = ring.current
-    if (!canvas || !element || !(active || centred)) return
+    const middle = dot.current
+    if (!canvas || !element || !middle || !(active || centred)) return
     const place = () => {
       const bounds = canvas.getBoundingClientRect()
       const point = centred
@@ -75,8 +80,9 @@ export function SizeCursor({
       // The view's zoom is in backing-store pixels; the ring is laid out in
       // CSS ones.
       const density = bounds.width > 0 ? canvas.width / bounds.width : 1
-      const diameter = (radius * 2 * zoom) / density
-      element.style.display = "block"
+      const diameter = Math.max(SMALLEST, (radius * 2 * zoom) / density)
+      element.style.display = "grid"
+      middle.hidden = diameter <= WANTS_DOT
       element.style.width = `${diameter}px`
       element.style.height = `${diameter}px`
       element.style.transform = `translate(${point.x - diameter / 2}px, ${point.y - diameter / 2}px)`
@@ -100,9 +106,14 @@ export function SizeCursor({
       ref={ring}
       aria-hidden
       data-testid="size-cursor"
-      // Dark under light, as the painting dot is, so the ring reads on white
-      // paper and on the dark matting alike.
-      className="pointer-events-none fixed top-0 left-0 hidden rounded-full border border-white shadow-[0_0_0_1px_rgb(24_24_27/0.5),inset_0_0_0_1px_rgb(24_24_27/0.5)]"
-    />
+      // Ink and white rather than the theme's tokens: the art under it does
+      // not change with the theme, and one of the two reads on any of it.
+      className="pointer-events-none fixed top-0 left-0 hidden place-items-center rounded-full border border-[#1e1c19] outline outline-offset-1 outline-white/70"
+    >
+      <span
+        ref={dot}
+        className="size-1 rounded-full bg-[#1e1c19] outline outline-white/70"
+      />
+    </div>
   )
 }

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 
 import {
   type Edge,
@@ -61,9 +61,13 @@ export type StudioEdges = Readonly<{
   shown: Readonly<Record<Edge, boolean>>
   pinned: Readonly<Record<Edge, boolean>>
   cut: boolean
+  /** In zen, the key has every edge back for a moment. */
+  peeking: boolean
   togglePin(edge: Edge): void
   /** Shows every edge, or with them all showing hides them all. */
   toggleAll(): void
+  /** Keeps an edge for as long as the pointer that has come to it stays. */
+  linger(edge: Edge): void
 }>
 
 /**
@@ -78,7 +82,7 @@ export function useStudioEdges({
   studio,
   canvas,
   inset,
-  off,
+  zen,
   held,
   paints,
 }: {
@@ -87,24 +91,32 @@ export function useStudioEdges({
   canvas: HTMLCanvasElement | null
   /** What the rulers take off the top and left. */
   inset: number
-  /** Nothing is revealed, as in zen. */
-  off: boolean
-  /** An edge that has to stay while what it opened is up, whatever else. */
+  /** Every edge is away, pinned ones too, and only the key shows them. */
+  zen: boolean
+  /** An edge that has to stay, whatever else, for what it opened or says. */
   held: Edge | null
   /** Whether a press on the canvas starts a stroke, rather than a pan or pick. */
   paints(event: PointerEvent): boolean
 }): StudioEdges {
   const pins = usePinnedEdges()
   const [showing, setShowing] = useState(AT_FIRST)
+  /** Apart from `showing`, which zen leaves as it was. */
+  const [peeking, setPeeking] = useState(false)
+  if (peeking && !zen) setPeeking(false)
+  /** `held` came in the middle of a stroke, and waits for it to end. */
+  const [heldBack, setHeldBack] = useState(false)
 
   /** Whether an edge shows with nobody reaching for it. */
   const stays = (edge: Edge) =>
-    edge === held || (pins.includes(edge) && !showing.pinsAway)
+    !zen &&
+    ((edge === held && !heldBack) || (pins.includes(edge) && !showing.pinsAway))
   const isShown = (edge: Edge) =>
-    stays(edge) ||
-    showing.rested.includes(edge) ||
-    showing.called.includes(edge) ||
-    showing.focused === edge
+    zen
+      ? peeking
+      : stays(edge) ||
+        showing.rested.includes(edge) ||
+        showing.called.includes(edge) ||
+        showing.focused === edge
 
   const current = { inset, isShown, paints, showing, stays }
   const latest = useRef(current)
@@ -113,9 +125,13 @@ export function useStudioEdges({
   })
   /** A stroke is in flight: nothing is revealed until it ends. */
   const painting = useRef(false)
+  // Before the edge it would reveal is painted.
+  useLayoutEffect(() => {
+    if (held && painting.current) setHeldBack(true)
+  }, [held])
 
   useEffect(() => {
-    if (!studio || !canvas || off) return
+    if (!studio || !canvas) return
     // Measured as the studio changes size, never as the pointer moves: a
     // stroke moves it several times a frame.
     let box = studio.getBoundingClientRect()
@@ -135,6 +151,10 @@ export function useStudioEdges({
     let givingBack = false
     /** The strip a press ended in: it has to be left before resting counts. */
     let spent: Edge | null = null
+    const donePainting = () => {
+      painting.current = false
+      setHeldBack(false)
+    }
 
     const at = (event: PointerEvent) => ({ x: event.clientX, y: event.clientY })
     const strip = (event: PointerEvent) =>
@@ -195,6 +215,7 @@ export function useStudioEdges({
     }
 
     const onMove = (event: PointerEvent) => {
+      if (zen) return
       if (event.pointerType === "touch") {
         if (
           kept?.pointerId === event.pointerId &&
@@ -235,12 +256,13 @@ export function useStudioEdges({
           ? { ...was, rested: [], called: [], focused: null, cut: true }
           : was
       )
+      setPeeking(false)
       // After, as letting go of the focus is a fade when nothing else is.
       dropFocus(stays)
-      const by = event.pointerType === "touch" ? strip(event) : null
+      const by = event.pointerType === "touch" && !zen ? strip(event) : null
       if (!by || stays(by)) return
       waitFor(by, () => {
-        painting.current = false
+        donePainting()
         setShowing((was) => ({
           ...was,
           called: withEdge(was.called, by),
@@ -259,7 +281,7 @@ export function useStudioEdges({
         else stopWaiting()
       }
       if (!event.isPrimary || !painting.current) return
-      painting.current = false
+      donePainting()
       showFocused(document.activeElement)
     }
     /** The pointer left the window, or the pen went out of reach. */
@@ -298,7 +320,7 @@ export function useStudioEdges({
     studio.addEventListener("focusout", onFocusOut)
     return () => {
       stopWaiting()
-      painting.current = false
+      donePainting()
       observer.disconnect()
       window.removeEventListener("pointermove", onMove, true)
       window.removeEventListener("pointerdown", onDown, true)
@@ -308,7 +330,7 @@ export function useStudioEdges({
       studio.removeEventListener("focusin", onFocusIn)
       studio.removeEventListener("focusout", onFocusOut)
     }
-  }, [studio, canvas, off])
+  }, [studio, canvas, zen])
 
   const each = (of: (edge: Edge) => boolean) => ({
     left: of("left"),
@@ -321,6 +343,7 @@ export function useStudioEdges({
     shown: each(isShown),
     pinned: each((edge) => pins.includes(edge)),
     cut: showing.cut,
+    peeking,
     togglePin(edge) {
       const pin = !pins.includes(edge)
       pinEdge(edge, pin)
@@ -334,7 +357,12 @@ export function useStudioEdges({
       }))
     },
     toggleAll() {
-      if (off || painting.current) return
+      if (painting.current) return
+      if (zen) {
+        setPeeking(!peeking)
+        if (peeking) dropFocus(() => false)
+        return
+      }
       const hide = EDGES.every(isShown)
       setShowing((was) =>
         hide
@@ -343,5 +371,11 @@ export function useStudioEdges({
       )
       if (hide) dropFocus((edge) => edge === held)
     },
+    linger: (edge) =>
+      setShowing((was) => ({
+        ...was,
+        rested: withEdge(was.rested, edge),
+        cut: false,
+      })),
   }
 }

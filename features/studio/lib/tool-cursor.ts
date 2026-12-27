@@ -1,24 +1,19 @@
+import type { Tool } from "@/engine"
+
+const TIPPED = ["brush", "eraser", "smudge", "pressure"] as const
+
 /**
- * The cursor is drawn rather than imported: a data URI keeps the geometry and
- * the hotspot in one place. It is stroked twice — dark under light — so the
- * ring reads on a white canvas and on the dark matting alike.
- *
- * One dot serves every tool: it marks where the mark starts, and leaves how
- * wide it lands to the stroke itself.
+ * Whether a tool marks with a tip that has a size. Its cursor is that size, a
+ * ring drawn over the canvas (`SizeCursor`), with no pointer beside it.
  */
-function dotRing(diameter: number): string {
-  const size = diameter + 4
-  const centre = size / 2
-  const radius = diameter / 2
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none"><circle cx="${centre}" cy="${centre}" r="${radius}" stroke="#18181b" stroke-width="2.5" stroke-opacity="0.5"/><circle cx="${centre}" cy="${centre}" r="${radius}" stroke="#fff" stroke-width="1"/></svg>`
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${centre} ${centre}, crosshair`
-}
-
-/** The CSS `cursor` value for painting on the canvas. */
-export const TOOL_CURSOR = dotRing(5)
+export const hasTip = (tool: Tool): tool is (typeof TIPPED)[number] =>
+  (TIPPED as readonly Tool[]).includes(tool)
 
 /**
- * The dot crossed through, and dimmed: a blot brush (fluid brushes 17) over
+ * The cursors here are drawn rather than imported: a data URI keeps the
+ * geometry and the hotspot in one place.
+ *
+ * A dot crossed through, and dimmed, in the middle of the ring: a blot brush (fluid brushes 17) over
  * paper with nothing wet on it, where a stroke would take nothing up.
  */
 export const NOTHING_WET_CURSOR = (() => {
@@ -96,14 +91,6 @@ export const VECTOR_CURSORS = {
     20,
     2,
     2
-  ),
-  // A dot where the stroke starts, in ink edged white: bolder than paint's
-  // light ring, so a path being drawn is told from paint being laid.
-  pressure: svgCursor(
-    `<circle cx="6" cy="6" r="3" stroke="#fff" stroke-width="3.5"/><circle cx="6" cy="6" r="3" stroke="${INK}" stroke-width="1.5"/>`,
-    12,
-    6,
-    6
   ),
   rectangle: crossWith(badgeShape("M0.5 0.5h8v6h-8z")),
   ellipse: crossWith(

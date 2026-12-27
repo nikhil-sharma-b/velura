@@ -30,6 +30,7 @@ import { PreferencesPanel } from "@/features/commands/components/preferences-pan
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { useKeybinds } from "@/features/commands/hooks/use-keybinds"
 import { lastInputWasPointer } from "@/lib/input-modality"
+import { useOnline } from "@/hooks/use-online"
 import { toast } from "@/lib/toast"
 
 import { brushCommand } from "../lib/brush-draft"
@@ -56,10 +57,11 @@ import {
   transformCommand,
 } from "../lib/studio-commands"
 import { useStudioPanels } from "../lib/studio-panels"
+import { syncState } from "../lib/sync-state"
 import {
+  hasTip,
   NOTHING_WET_CURSOR,
   SAMPLING_CURSOR,
-  TOOL_CURSOR,
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
 import {
@@ -92,7 +94,7 @@ import { RightEdge } from "./right-edge"
 import { RULER_SIZE, RulersAndGuides } from "./rulers-and-guides"
 import { SizeCursor } from "./size-cursor"
 import { StraightEdgeOverlay } from "./straight-edge"
-import { StudioChrome, StudioVeils, ZenMark } from "./studio-chrome"
+import { StudioChrome, StudioVeils, ZenHint } from "./studio-chrome"
 import { StudioNotices } from "./studio-notices"
 import { ToolBar } from "./tool-bar"
 import { TopEdge } from "./top-edge"
@@ -356,6 +358,10 @@ export function CanvasHost({
     engine?.getSnapshot ?? getInitialSnapshot,
     getInitialSnapshot
   )
+  const sync = syncState(snapshot.syncStatus, useOnline())
+  /** The artist has seen that syncs fail, and is told again once one lands. */
+  const [failureSeen, setFailureSeen] = useState(false)
+  if (failureSeen && sync === "saved") setFailureSeen(false)
   // A selection that goes while the dialog is up (an undo by key) takes the
   // question with it, rather than leaving it to reappear with the next one.
   const [featherFor, setFeatherFor] = useState(snapshot.selection)
@@ -508,11 +514,17 @@ export function CanvasHost({
     const flush = () => {
       void engine.save()
     }
+    // What a lost connection kept here goes as soon as it is back.
+    const send = () => {
+      void engine.sync()
+    }
     window.addEventListener("pagehide", flush)
     document.addEventListener("visibilitychange", flush)
+    window.addEventListener("online", send)
     return () => {
       window.removeEventListener("pagehide", flush)
       document.removeEventListener("visibilitychange", flush)
+      window.removeEventListener("online", send)
     }
   }, [engine])
 
@@ -601,14 +613,17 @@ export function CanvasHost({
     studio,
     canvas: canvasElement,
     inset: snapshot.rulersVisible ? RULER_SIZE : 0,
-    off: zen,
-    // A version on trial is taken back by its panel, so the panel stays.
-    held: openPanels.history ? "top" : null,
+    zen,
+    // A version on trial is taken back by its panel, so the panel stays, and
+    // so does a failed sync until it has been seen.
+    held:
+      openPanels.history || (sync === "failed" && !failureSeen) ? "top" : null,
     paints,
   })
+  const controlsAway = zen && !edges.peeking
 
   // The brush card belongs to the bottom edge, and goes for good when it does.
-  if (openPanels.brushCard && (zen || !edges.shown.bottom))
+  if (openPanels.brushCard && !edges.shown.bottom)
     setPanelOpen("brushCard", false)
 
   // The eyedropper taken up from the left edge: the next press picks up the
@@ -638,7 +653,9 @@ export function CanvasHost({
         .catch(() => toast.error("That colour could not be read. Try again."))
     }
     const putDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPickingOver(null)
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      setPickingOver(null)
     }
     window.addEventListener("pointerdown", pick, true)
     window.addEventListener("keydown", putDown)
@@ -647,6 +664,20 @@ export function CanvasHost({
       window.removeEventListener("keydown", putDown)
     }
   }, [picking, engine, canvasElement])
+
+  // Escape leaves zen, once everything else has heard the key and had no use
+  // for it: an open dialog, or a tool in the middle of something.
+  useEffect(() => {
+    if (!zen) return
+    const leave = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      setTimeout(() => {
+        if (!event.defaultPrevented) setZen(false)
+      })
+    }
+    window.addEventListener("keydown", leave)
+    return () => window.removeEventListener("keydown", leave)
+  }, [zen])
 
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
@@ -820,8 +851,6 @@ export function CanvasHost({
   // the baseline needs no effect to establish: an unsaved session is measured
   // against the default brush, exactly as the engine's own is.
   const saved = savedBrush ?? INITIAL_SNAPSHOT.brush
-  // Smudge keeps a size of its own, apart from the brush whose tip it wears.
-  const smudging = snapshot.tool === "smudge"
   /** A blot brush in the hand (fluid brushes 17), which takes up wet paint. */
   const blotting = snapshot.tool === "brush" && !!snapshot.brush.rendering.blot
   const nothingWet = useNothingWetUnder(
@@ -954,25 +983,25 @@ export function CanvasHost({
         }}
         // Touch and pen gestures belong to the stroke, not to the scroller.
         className="block h-full w-full touch-none"
-        // A dot under the hand, so the mark has a visible starting point.
         style={{
           cursor:
             sampling || picking
               ? SAMPLING_CURSOR
-              : snapshot.tool === "moveSelection"
-                ? "move"
-                : isVectorTool(snapshot.tool)
-                  ? VECTOR_CURSORS[snapshot.tool]
-                  : isSelectionTool(snapshot.tool)
-                    ? "crosshair"
-                    : nothingWet
-                      ? NOTHING_WET_CURSOR
-                      : TOOL_CURSOR,
+              : hasTip(snapshot.tool)
+                ? // The ring is the cursor: see `SizeCursor`.
+                  nothingWet
+                  ? NOTHING_WET_CURSOR
+                  : "none"
+                : snapshot.tool === "moveSelection"
+                  ? "move"
+                  : isVectorTool(snapshot.tool)
+                    ? VECTOR_CURSORS[snapshot.tool]
+                    : "crosshair",
         }}
       />
       {snapshot.status === "ready" && (
         <StudioVeils
-          hidden={zen}
+          hidden={controlsAway}
           rulersVisible={snapshot.rulersVisible}
           edges={edges}
         />
@@ -1038,7 +1067,7 @@ export function CanvasHost({
           />
           <SizeCursor
             canvas={canvasElement}
-            active={smudging}
+            active={hasTip(snapshot.tool) && !sampling && !picking}
             centred={sizing}
             radius={toolSize(snapshot).value / 2}
             zoom={snapshot.view.zoom}
@@ -1053,7 +1082,10 @@ export function CanvasHost({
         </>
       )}
       {snapshot.status === "ready" && engine && (
-        <StudioChrome hidden={zen} rulersVisible={snapshot.rulersVisible}>
+        <StudioChrome
+          hidden={controlsAway}
+          rulersVisible={snapshot.rulersVisible}
+        >
           <LeftEdge
             snapshot={snapshot}
             layer={handLayer}
@@ -1111,6 +1143,12 @@ export function CanvasHost({
             documentName={documentName}
             storedIn={remote ? "cloud" : documentId ? "device" : null}
             libraryHref={libraryHref}
+            sync={sync}
+            onRetrySync={() => {
+              setFailureSeen(false)
+              void engine.sync()
+            }}
+            onSyncFailureSeen={() => setFailureSeen(true)}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
@@ -1172,11 +1210,9 @@ export function CanvasHost({
       <div
         ref={setRulerLayer}
         className="pointer-events-none absolute inset-0"
-        hidden={zen || snapshot.status !== "ready"}
+        hidden={controlsAway || snapshot.status !== "ready"}
       />
-      {zen && snapshot.status === "ready" && (
-        <ZenMark onLeave={() => setZen(false)} />
-      )}
+      {zen && snapshot.status === "ready" && <ZenHint back={edges.peeking} />}
       {snapshot.status !== "ready" && (
         <div className="absolute inset-0 grid place-items-center bg-background p-6">
           <section
