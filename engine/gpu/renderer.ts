@@ -1939,6 +1939,11 @@ export function createRenderer(
     let flat: Surface | undefined
     let complexOutput: Surface | undefined
     let complexStages: CompositePlan["stages"]
+    /**
+     * The stage whose mask the pen is painting: the active layer's own at 0,
+     * or that of a group around it further out. None is -1.
+     */
+    let maskStage = -1
     let stageBelow: (Surface | undefined)[] = []
     let stageAbove: (Surface | undefined)[] = []
     let stageClipBase: (Surface | undefined)[] = []
@@ -2419,6 +2424,14 @@ export function createRenderer(
         complexStages = plannedStages
         liveAbove = []
         activeItem = { ...next.active }
+        maskStage =
+          next.paintTargetId === undefined ||
+          next.paintTargetId === next.active.id
+            ? -1
+            : 1 +
+              complexStages!.findIndex(
+                (stage) => stage.container?.maskId === next.paintTargetId
+              )
         presentMode = "normal"
         stageBelow = complexStages!.map((stage, index) =>
           buildCache(stage.below, stageBelow[index])
@@ -2450,16 +2463,12 @@ export function createRenderer(
             source!,
             sourceItem!.maskId,
             clipBase,
-            index === 0
+            index === 0 || index === maskStage
           )
           if (stageLiveAbove[index]) {
             const aboveBase = sourceItem!.clip
               ? stageClipBase[index]
-              : coverageSurface(
-                  sourceItem!,
-                  source!,
-                  index === 0 && paintTarget !== active
-                )
+              : coverageSurface(sourceItem!, source!, index === maskStage)
             prepareItems(complexStages![index].above, aboveBase)
           }
           source = stageFrames[index]
@@ -2539,16 +2548,12 @@ export function createRenderer(
             index === 0 && paintTarget === active,
             currentItem.maskId,
             currentItem.clip ? stageClipBase[index] : undefined,
-            index === 0 && paintTarget !== active
+            index === maskStage
           )
           if (stageLiveAbove[index]) {
             const aboveBase = currentItem.clip
               ? stageClipBase[index]
-              : coverageSurface(
-                  currentItem,
-                  current,
-                  index === 0 && paintTarget !== active
-                )
+              : coverageSurface(currentItem, current, index === maskStage)
             renderItems(complexStages[index].above, target, aboveBase)
           } else if (stageAbove[index]) {
             compositeSurface(stageAbove[index]!, target, 1)

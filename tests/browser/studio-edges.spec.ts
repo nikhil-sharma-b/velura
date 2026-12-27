@@ -313,7 +313,8 @@ test("a finger held by an edge reveals it and leaves no mark; a tap paints", asy
 test("nothing an edge does moves the canvas", async ({ page }) => {
   await openStudio(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
-  const zoom = page.getByRole("textbox", { name: "Zoom level" })
+  // By its label, which is still there to read under the layers.
+  const zoom = page.getByLabel("Zoom level")
   const whole = { x: 0, y: 0, width: VIEW.width, height: VIEW.height }
   const before = await zoom.inputValue()
   const unmoved = async () => {

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, hideLayers, showLayers, test } from "./studio-test"
 
 /**
  * Keys pressed on the real studio reach commands through the registry: the
@@ -33,6 +33,7 @@ test("tool keys switch the tool in the hand", async ({ page }) => {
 
 test("undo and redo keys walk the history", async ({ page }) => {
   const canvas = await openStudio(page)
+  await hideLayers(page)
   const undo = page.getByRole("button", { name: "Undo" })
   const redo = page.getByRole("button", { name: "Redo" })
   await expect(undo).toBeDisabled()

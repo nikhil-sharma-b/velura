@@ -4,6 +4,7 @@ import {
   addLayer,
   addMask,
   addVectorLayer,
+  type LayerNode,
   cacheKey,
   compositionKey,
   createDocument,
@@ -12,6 +13,7 @@ import {
   findNode,
   HIGHLIGHT_DIM,
   makeLayerPaintable,
+  maskOwner,
   moveLayer,
   planComposite,
   rasteriseLayer,
@@ -91,6 +93,61 @@ describe("the layer tree", () => {
     expect(Array.from(original.surface.readPixel(60, 20))).toEqual([0, 0, 0, 0])
   })
 
+  test("duplicating a group copies everything in it, and paints on in the copy", () => {
+    const doc = document()
+    const bottom = doc.activeLayerId
+    const top = addLayer(doc)
+    const maskId = addMask(doc, bottom)
+    const inner = addGroup(doc, [bottom])
+    const outer = addGroup(doc, [inner, top])
+    addMask(doc, outer)
+    setLayer(doc, outer, { name: "Sky", opacity: 0.5, clip: true })
+    selectLayer(doc, bottom)
+
+    const copyId = duplicateLayer(doc, outer)
+    expect(doc.layers.map((node) => node.id)).toEqual([outer, copyId])
+    const copy = findNode(doc, copyId)
+    if (copy.kind !== "group") throw new Error("The copy is not a group.")
+    expect(copy).toMatchObject({ name: "Sky copy", opacity: 0.5, clip: true })
+    // Only the group is named a copy: what is in it is still what it was.
+    expect(copy.children.map((node) => node.name)).toEqual([
+      findNode(doc, inner).name,
+      "Layer 2",
+    ])
+    const [copiedInner] = copy.children
+    if (copiedInner.kind !== "group") throw new Error("The nesting was lost.")
+    expect(copiedInner.children[0].name).toBe("Layer 1")
+    expect(doc.activeLayerId).toBe(copiedInner.children[0].id)
+
+    // Every id is new, masks included, so no two surfaces share a texture.
+    const ids = (node: LayerNode): string[] => [
+      node.id,
+      ...(node.mask ? [node.mask.id] : []),
+      ...(node.kind === "group" ? node.children.flatMap(ids) : []),
+    ]
+    const all = doc.layers.flatMap(ids)
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toContain(maskId)
+
+    findRasterLayer(doc, copiedInner.children[0].id).surface.fillRect(
+      { x: 60, y: 20, width: 1, height: 1 },
+      [1, 0, 0, 1]
+    )
+    expect(
+      Array.from(findRasterLayer(doc, bottom).surface.readPixel(60, 20))
+    ).toEqual([0, 0, 0, 0])
+  })
+
+  test("duplicating an empty group leaves the pen where it was", () => {
+    const doc = document()
+    const layer = doc.activeLayerId
+    const group = addGroup(doc, [layer])
+    moveLayer(doc, layer, 1, null)
+    const copy = duplicateLayer(doc, group)
+    expect(findNode(doc, copy)).toMatchObject({ kind: "group", children: [] })
+    expect(doc.activeLayerId).toBe(layer)
+  })
+
   test("removing the active layer selects the one under it, and the last cannot go", () => {
     const doc = document()
     const bottom = doc.layers[0].id
@@ -151,6 +208,44 @@ describe("the layer tree", () => {
     moveLayer(doc, child, 1, null)
     expect(doc.layers.map((node) => node.id)).toEqual([group, child])
     expect(findNode(doc, group)).toMatchObject({ children: [] })
+  })
+
+  test("a group's mask is painted beside a layer in it, and let go of with it", () => {
+    const doc = document()
+    const outside = doc.activeLayerId
+    const inside = addLayer(doc)
+    const group = addGroup(doc, [inside])
+    const maskId = addMask(doc, group)
+    expect(planComposite(doc).paintTargetId).toBe(inside)
+
+    // The pen is on a layer outside it, so it moves to the group's top one.
+    selectLayer(doc, outside)
+    selectMask(doc, group)
+    expect(doc.activeLayerId).toBe(inside)
+    expect(maskOwner(doc)?.id).toBe(group)
+    expect(planComposite(doc).paintTargetId).toBe(maskId)
+
+    // Switched off, taken away, or with another layer in hand, it stops.
+    const paintsLayer = () => {
+      expect(doc.paintingMask).toBe(false)
+      expect(maskOwner(doc)).toBeUndefined()
+      expect(planComposite(doc).paintTargetId).toBe(doc.activeLayerId)
+    }
+    setMaskEnabled(doc, group, false)
+    paintsLayer()
+    setMaskEnabled(doc, group, true)
+    selectMask(doc, group)
+    selectLayer(doc, inside)
+    paintsLayer()
+    // Nor is it painted from outside, where nothing it hides is in hand.
+    selectMask(doc, group)
+    moveLayer(doc, inside, 0, null)
+    paintsLayer()
+    expect(() => selectMask(doc, group)).toThrow("holds no layer")
+    moveLayer(doc, inside, 0, group)
+    selectMask(doc, group)
+    removeMask(doc, group)
+    paintsLayer()
   })
 
   test("masks are reversible paint targets and can be removed", () => {

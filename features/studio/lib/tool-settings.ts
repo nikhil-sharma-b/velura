@@ -53,10 +53,14 @@ export const shapeStyleOf = (
 export function markTarget({
   activeLayerId,
   layers,
+  maskedGroupId,
   paintingMask,
-}: Pick<EngineSnapshot, "activeLayerId" | "layers" | "paintingMask">) {
+}: Pick<
+  EngineSnapshot,
+  "activeLayerId" | "layers" | "maskedGroupId" | "paintingMask"
+>) {
   const layer = findSummary(layers, activeLayerId)
-  const intoMask = paintingMask && !!layer?.mask
+  const intoMask = paintingMask && (!!maskedGroupId || !!layer?.mask)
   return { intoMask, onVectorLayer: layer?.kind === "vector" && !intoMask }
 }
 

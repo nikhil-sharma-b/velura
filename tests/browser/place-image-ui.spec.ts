@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, openLayerMenu, showLayers, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -55,7 +55,7 @@ test("the panel's button places an image on a layer of its own", async ({
   // The button is what the artist uses; the input behind it is what the file
   // arrives through, so the test drives the same pair.
   await expect(
-    layers.getByRole("button", { name: "Place an image on its own layer" })
+    layers.getByRole("button", { name: "Place an image" })
   ).toBeVisible()
   await layers.locator('input[type="file"]').setInputFiles({
     name: "Reference.png",
@@ -145,11 +145,13 @@ test("the refusal offers the way through, and the panel offers it too", async ({
   })
   await expect(layers.getByText("Reference")).toBeVisible()
 
-  // Both doors are open before the artist has chosen: the panel's action, and
-  // the refusal's, for whoever meets the wall with the pen already down.
-  await expect(
-    layers.getByRole("button", { name: /^Paint on Reference/ })
-  ).toBeVisible()
+  // Both doors are open before the artist has chosen: the row's menu, and the
+  // refusal's, for whoever meets the wall with the pen already down.
+  const paintOnIt = page.getByRole("menuitem", { name: /^Paint on it/ })
+  await openLayerMenu(page, "Reference")
+  await expect(paintOnIt).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(paintOnIt).toHaveCount(0)
 
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   await canvas.click({ position: { x: 300, y: 300 } })
@@ -160,11 +162,14 @@ test("the refusal offers the way through, and the panel offers it too", async ({
   ).toBeVisible()
   await page.getByRole("button", { name: "Paint on it" }).click()
 
-  // Converted: the action is gone from the panel, and the pen is never
-  // refused on this layer again.
+  // Converted: the menu offers to clear it as it would any other, and the pen
+  // is never refused on this layer again.
+  await openLayerMenu(page, "Reference")
   await expect(
-    layers.getByRole("button", { name: /^Paint on Reference/ })
-  ).toBeHidden()
+    page.getByRole("menuitem", { name: "Clear layer" })
+  ).toBeVisible()
+  await expect(paintOnIt).toHaveCount(0)
+  await page.keyboard.press("Escape")
   await expect(page.getByText("is a placed photo")).toBeHidden()
   await canvas.click({ position: { x: 320, y: 320 } })
   await expect(page.getByText("is a placed photo")).toBeHidden()
@@ -173,8 +178,8 @@ test("the refusal offers the way through, and the panel offers it too", async ({
 test("a placed image can be moved from the panel, and the move cancelled", async ({
   page,
 }) => {
-  // The way in (06): the panel offers it while the layer is still an image
-  // layer, and the box on the canvas is what the artist then drags.
+  // The way in (06): the row's menu offers it, and the box on the canvas is
+  // what the artist then drags.
   const layers = await openStudio(page)
   await layers.locator('input[type="file"]').setInputFiles({
     name: "Reference.png",
@@ -183,9 +188,8 @@ test("a placed image can be moved from the panel, and the move cancelled", async
   })
   await expect(layers.getByText("Reference")).toBeVisible()
 
-  await layers
-    .getByRole("button", { name: "Move, scale or rotate Reference" })
-    .click()
+  await openLayerMenu(page, "Reference")
+  await page.getByRole("menuitem", { name: "Move, scale or rotate" }).click()
   const box = page.getByTestId("image-transform")
   await expect(box).toBeVisible()
   // The honest readout: at the size it was placed, the picture is at its own
@@ -197,15 +201,6 @@ test("a placed image can be moved from the panel, and the move cancelled", async
   await page.keyboard.press("ArrowRight")
   await page.keyboard.press("Escape")
   await expect(box).toBeHidden()
-
-  // Offered no more once the picture has been handed to the pen: there is no
-  // original left to re-render from.
-  await layers
-    .getByRole("button", { name: "Paint on Reference (changes the photo)" })
-    .click()
-  await expect(
-    layers.getByRole("button", { name: "Move, scale or rotate Reference" })
-  ).toBeHidden()
 })
 
 test("a placed photo dims the brush and eraser until it is painted on", async ({

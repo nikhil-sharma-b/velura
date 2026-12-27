@@ -592,7 +592,7 @@ engine/            # NO React, NO Next, NO DOM framework imports
   index.ts         # the public command/snapshot surface
 
 features/studio/   # the editor UI
-  components/      # canvas host, the four edges, layer panel, brush editor, color
+  components/      # canvas host, the four edges, layer sheet, brush editor, color
   lib/             # schemas, constants, engine bindings
 
 features/library/  # sign-in and the document library: the account-facing UI,

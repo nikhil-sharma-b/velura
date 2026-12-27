@@ -111,7 +111,7 @@ describe("layer commands", () => {
     expect(sent).toEqual([])
   })
 
-  test("only a raster layer can be duplicated or locked", () => {
+  test("a group can be duplicated and masked, and not locked", () => {
     const group = {
       id: "g",
       kind: "group",
@@ -119,11 +119,33 @@ describe("layer commands", () => {
       visible: true,
       children: [raster("a")],
     } as unknown as LayerSummary
-    const { engine } = fakeEngine([group, raster("b")])
-    for (const id of ["layer.duplicate", "layer.toggleLock"])
-      expect(studioCommands.get(id)!.available!(context(engine, "g"))).toBe(
-        false
-      )
+    const { engine, sent } = fakeEngine([group, raster("b")])
+    expect(canRunStudioCommand("layer.toggleLock", context(engine, "g"))).toBe(
+      false
+    )
+    runStudioCommand("layer.duplicate", context(engine, "g"))
+    runStudioCommand("layer.mask", context(engine, "g"))
+    expect(sent).toEqual([
+      { type: "duplicateLayer", id: "g" },
+      { type: "addMask", id: "g" },
+    ])
+  })
+
+  test("a group's mask is painted beside a layer in it, if it holds one", () => {
+    const group = (children: LayerSummary[]) =>
+      ({
+        id: "g",
+        kind: "group",
+        name: "g",
+        visible: true,
+        mask: { id: "m", enabled: true },
+        children,
+      }) as unknown as LayerSummary
+    const holding = fakeEngine([group([raster("a")])])
+    runStudioCommand("layer.mask", context(holding.engine, "g"))
+    expect(holding.sent).toEqual([{ type: "selectMask", id: "g" }])
+    const { engine } = fakeEngine([group([]), raster("a")])
+    expect(canRunStudioCommand("layer.mask", context(engine, "g"))).toBe(false)
   })
 
   test("clear asks before it empties a layer", () => {
@@ -398,8 +420,23 @@ describe("the command that transforms the layer in hand", () => {
 
   test("follows what the layer holds", () => {
     expect(transformCommand(raster("a"))).toBe("layer.transform")
-    expect(transformCommand(photo)).toBe("layer.transformImage")
+    expect(transformCommand(photo)).toBe("layer.transform")
     expect(transformCommand(vector)).toBe("object.transform")
+  })
+
+  test("picks a photo up from its original, and flips it too", () => {
+    const { engine, sent } = fakeEngine([photo], "p")
+    runStudioCommand("layer.transform", context(engine))
+    runStudioCommand("layer.flipHorizontal", context(engine))
+    expect(sent).toEqual([
+      { type: "beginImageTransform", id: "p" },
+      { type: "flipLayer", id: "p", axis: "horizontal" },
+    ])
+    // Without its original there is nothing to draw it again from.
+    const flat = raster("f", { image: {} } as unknown as Partial<LayerSummary>)
+    const lost = fakeEngine([flat], "f").engine
+    for (const id of ["layer.transform", "layer.flipVertical"])
+      expect(canRunStudioCommand(id, context(lost))).toBe(false)
   })
 
   test("says whether it can run", () => {

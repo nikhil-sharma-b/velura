@@ -17,7 +17,8 @@ test("f hides the controls, painting still lands, and f restores them", async ({
   )
   await showLayers(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
-  const undo = page.getByRole("button", { name: "Undo" })
+  // Under the sheet, where it says the same.
+  const undo = page.getByRole("button", { name: "Undo", includeHidden: true })
   const layers = page.getByRole("region", { name: "Layers" })
   await expect(undo).toBeDisabled()
 

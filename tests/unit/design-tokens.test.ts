@@ -149,9 +149,13 @@ describe("contrast in light", () => {
         // Dark has its own values, and a label on a fill is not on paper.
         if (variants.includes("dark:") || !light.has(name)) continue
         if (LABELS_ON_FILLS.has(name)) continue
-        // The design's own exception: what is disabled may be faint. In a
-        // tooltip the same colour lies on the pill.
-        if (name === "ink-3" && /disabled|tooltip-content/.test(variants))
+        // The design's own exceptions: what is disabled may be faint, and so
+        // may a hidden layer's row. In a tooltip the same colour lies on the
+        // pill.
+        if (
+          name === "ink-3" &&
+          /disabled|data-hidden|tooltip-content/.test(variants)
+        )
           continue
         const ink = rgb(resolve(name).hex)
         for (const surface of SURFACES) {

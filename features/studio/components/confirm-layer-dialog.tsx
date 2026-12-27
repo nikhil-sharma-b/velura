@@ -1,5 +1,7 @@
 "use client"
 
+import { useRef } from "react"
+
 import type { LayerSummary } from "@/engine"
 import {
   AlertDialog,
@@ -33,13 +35,21 @@ export function ConfirmLayerDialog({
   onOpenChange: (open: boolean) => void
   onConfirm: (confirmation: LayerConfirmation) => void
 }) {
+  const confirm = useRef<HTMLButtonElement>(null)
   const layer = confirming?.layer
   const group = layer?.kind === "group"
   const deleting = confirming?.action === "delete"
   const verb = deleting ? "Delete" : "Clear"
   return (
     <AlertDialog open={!!confirming} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        // It was asked for a moment ago and undo brings it back, so Enter says
+        // yes rather than no.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          confirm.current?.focus()
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {verb} {layer?.name}?
@@ -54,12 +64,13 @@ export function ConfirmLayerDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
+            ref={confirm}
             variant="destructive"
             onClick={() => confirming && onConfirm(confirming)}
           >
-            {verb} {group ? "group" : "layer"}
+            {verb}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

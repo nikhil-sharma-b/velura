@@ -82,6 +82,11 @@ export type PaintDocument = {
   /** Always a leaf: groups organise paint targets but are not one. */
   activeLayerId: string
   paintingMask: boolean
+  /**
+   * The group whose mask is being painted, where it is not the active layer's
+   * own. Always one around the active layer, and null while no mask is.
+   */
+  maskedGroupId: string | null
   /** Lines laid over the canvas from the rulers (16), in document pixels. */
   guides: Guide[]
   /** The paper its fluid brushes paint on (fluid brushes 15). */
@@ -167,6 +172,7 @@ export function createDocument(size: {
     layers: [layer],
     activeLayerId: layer.id,
     paintingMask: false,
+    maskedGroupId: null,
     guides: [],
     paper: DEFAULT_PAPER,
     board: FLAT_BOARD,
@@ -184,6 +190,7 @@ export function createBlankDocument(size: {
     layers: [layer],
     activeLayerId: layer.id,
     paintingMask: false,
+    maskedGroupId: null,
     guides: [],
     paper: DEFAULT_PAPER,
     board: FLAT_BOARD,
@@ -231,6 +238,22 @@ export function activeLayer(doc: PaintDocument): LeafLayer {
   return findLayer(doc, doc.activeLayerId)
 }
 
+/** What the mask being painted is over: the active layer or a group around it. */
+export function maskOwner(doc: PaintDocument): LayerNode | undefined {
+  if (!doc.paintingMask) return
+  return doc.maskedGroupId === null
+    ? activeLayer(doc)
+    : findNode(doc, doc.maskedGroupId)
+}
+
+/** Puts the pen back on the active layer itself. */
+function paintLayer(doc: PaintDocument): void {
+  doc.paintingMask = false
+  doc.maskedGroupId = null
+}
+
+const holds = (node: LayerNode, id: string) => !!findNodeIn([node], id)
+
 /** Every layer with pixels of its own, raster and vector, bottom to top. */
 export function leafLayers(nodes: readonly LayerNode[]): LeafLayer[] {
   return nodes.flatMap((node) =>
@@ -246,7 +269,7 @@ function insertAboveActive(doc: PaintDocument, layer: LeafLayer): string {
   const active = requireNode(doc, doc.activeLayerId)
   active.siblings.splice(active.index + 1, 0, layer)
   doc.activeLayerId = layer.id
-  doc.paintingMask = false
+  paintLayer(doc)
   return layer.id
 }
 
@@ -275,7 +298,7 @@ export function addVectorLayer(doc: PaintDocument): string {
   })
 }
 
-function cloneLayer(node: LeafLayer): LeafLayer {
+function cloneNode(node: LayerNode, name: string): LayerNode {
   const mask = node.mask
     ? {
         ...node.mask,
@@ -283,7 +306,14 @@ function cloneLayer(node: LeafLayer): LeafLayer {
         surface: cloneTiledMask(node.mask.surface),
       }
     : undefined
-  const name = `${node.name} copy`
+  if (node.kind === "group")
+    return {
+      ...node,
+      id: `group-${++nextId}`,
+      name,
+      mask,
+      children: node.children.map((child) => cloneNode(child, child.name)),
+    }
   // A scene is an immutable value, so the copy shares it until either edits.
   if (node.kind === "vector")
     return { ...node, id: `vector-${++nextId}`, name, mask }
@@ -296,15 +326,38 @@ function cloneLayer(node: LeafLayer): LeafLayer {
   }
 }
 
+/**
+ * Copies a layer, or a group with everything in it, above itself. The pen goes
+ * to the copy: in a group's, to the same layer it was on, or else the top one.
+ */
 export function duplicateLayer(doc: PaintDocument, id: string): string {
-  const source = requireNode(doc, id)
-  if (source.node.kind === "group")
-    throw new Error("Groups cannot be duplicated as layers.")
-  const copy = cloneLayer(source.node)
-  source.siblings.splice(source.index + 1, 0, copy)
-  doc.activeLayerId = copy.id
-  doc.paintingMask = false
+  const { node, siblings, index } = requireNode(doc, id)
+  const copy = cloneNode(node, `${node.name} copy`)
+  siblings.splice(index + 1, 0, copy)
+  const was = leafLayers([node]).findIndex(
+    (layer) => layer.id === doc.activeLayerId
+  )
+  // Not in it is -1, which is the last: the top one.
+  const next = leafLayers([copy]).at(was)
+  if (next) {
+    doc.activeLayerId = next.id
+    paintLayer(doc)
+  }
   return copy.id
+}
+
+/** A node and its copy, and everything in them, each beside its own copy. */
+export function copiedNodes(
+  from: LayerNode,
+  to: LayerNode
+): { from: LayerNode; to: LayerNode }[] {
+  const children =
+    from.kind === "group" && to.kind === "group"
+      ? from.children.flatMap((child, index) =>
+          copiedNodes(child, to.children[index])
+        )
+      : []
+  return [{ from, to }, ...children]
 }
 
 export function addGroup(
@@ -356,14 +409,14 @@ export function removeLayer(doc: PaintDocument, id: string): LayerNode {
       nearestLeaf(found.siblings, found.index) ??
       leafLayers(doc.layers)[0]
     doc.activeLayerId = replacement.id
-    doc.paintingMask = false
+    paintLayer(doc)
   }
   return found.node
 }
 
 export function selectLayer(doc: PaintDocument, id: string): void {
   doc.activeLayerId = findLayer(doc, id).id
-  doc.paintingMask = false
+  paintLayer(doc)
 }
 
 export function moveLayer(
@@ -393,6 +446,9 @@ export function moveLayer(
     throw new Error("A group cannot be moved inside itself.")
   source.siblings.splice(source.index, 1)
   destination.splice(index, 0, source.node)
+  // Moved out from under it, the layer in hand is not what its mask is over.
+  const owner = maskOwner(doc)
+  if (owner && !holds(owner, doc.activeLayerId)) paintLayer(doc)
 }
 
 export type LayerSettings = Pick<
@@ -505,24 +561,33 @@ export function setMaskEnabled(
 ): void {
   const node = findNode(doc, id)
   if (!node.mask) throw new Error(`${node.name} has no mask.`)
+  if (!enabled && maskOwner(doc) === node) paintLayer(doc)
   node.mask.enabled = enabled
-  if (!enabled && id === doc.activeLayerId) doc.paintingMask = false
 }
 
 export function removeMask(doc: PaintDocument, id: string): LayerMask {
   const node = findNode(doc, id)
   if (!node.mask) throw new Error(`${node.name} has no mask.`)
   const mask = node.mask
+  if (maskOwner(doc) === node) paintLayer(doc)
   delete node.mask
-  if (id === doc.activeLayerId) doc.paintingMask = false
   return mask
 }
 
+/**
+ * Paints a node's mask. A group is not a paint target, so a layer in it stays
+ * the active one, or its top one becomes it, while its mask takes the paint.
+ */
 export function selectMask(doc: PaintDocument, id: string): void {
-  const layer = findLayer(doc, id)
-  if (!layer.mask) throw new Error(`${layer.name} has no mask.`)
-  doc.activeLayerId = id
+  const node = findNode(doc, id)
+  if (!node.mask) throw new Error(`${node.name} has no mask.`)
+  if (!holds(node, doc.activeLayerId)) {
+    const top = leafLayers([node]).at(-1)
+    if (!top) throw new Error(`${node.name} holds no layer to paint over.`)
+    doc.activeLayerId = top.id
+  }
   doc.paintingMask = true
+  doc.maskedGroupId = node.kind === "group" ? id : null
 }
 
 export function resizeDocument(
@@ -664,7 +729,7 @@ export function planComposite(
     active: item(active, lit),
     above: stages.at(-1)!.above,
     stages,
-    paintTargetId: doc.paintingMask ? active.mask!.id : active.id,
+    paintTargetId: maskOwner(doc)?.mask!.id ?? active.id,
   }
 }
 

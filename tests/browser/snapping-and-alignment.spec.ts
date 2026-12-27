@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, openLayerMenu, showLayers, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -273,9 +273,8 @@ test("dragging near a centre line snaps and shows a guide; Ctrl suspends it", as
     mimeType: "image/png",
     buffer: redPng(64),
   })
-  await layers
-    .getByRole("button", { name: "Move, scale or rotate Reference" })
-    .click()
+  await openLayerMenu(page, "Reference")
+  await page.getByRole("menuitem", { name: "Move, scale or rotate" }).click()
   const box = page.getByTestId("image-transform")
   await expect(box).toBeVisible()
 

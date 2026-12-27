@@ -551,7 +551,7 @@ export function CanvasHost({
   /**
    * An image from anywhere outside the app — dropped off the desktop, pasted
    * off the clipboard — onto a layer of its own. Three routes reach this (the
-   * panel's own button is the third) and they differ only in where the file
+   * layer sheet's button is the third) and they differ only in where the file
    * came from, so the placement itself lives in one place.
    */
   const placeImage = useCallback(
@@ -637,6 +637,13 @@ export function CanvasHost({
     paints,
   })
   const controlsAway = zen && !edges.peeking
+
+  // The sheet goes for good with its edge, unless that is pinned, and so only
+  // away for a while.
+  if (openPanels.layers && !edges.shown.right && !edges.pinned.right)
+    setPanelOpen("layers", false)
+  /** It lies over the corners the top and bottom edges have controls in. */
+  const layersUp = openPanels.layers && edges.shown.right
 
   // These belong to the bottom edge, and go for good when it does.
   if (!edges.shown.bottom)
@@ -911,7 +918,7 @@ export function CanvasHost({
             selected.kind === "vector" &&
             !selected.locked &&
             !isSelectionTool(snapshot.tool) &&
-            !(snapshot.paintingMask && selected.mask)
+            !intoMask
           ) {
             toast.info(
               <>
@@ -922,18 +929,14 @@ export function CanvasHost({
             )
             return
           }
-          if (selected.locked)
+          if (selected.locked && !snapshot.maskedGroupId)
             toast.info(
               <>
                 <strong>{selected.name}</strong> is locked. Unlock it to paint.
               </>,
               { id: "locked-layer" }
             )
-          else if (
-            selected.kind === "raster" &&
-            selected.image &&
-            !(snapshot.paintingMask && selected.mask)
-          )
+          else if (selected.kind === "raster" && selected.image && !intoMask)
             // The refusal is where most artists meet this, so it carries the
             // way through rather than only naming the wall. The mask is named
             // too: it is the undoable way to hide part of a picture, and the
@@ -1089,6 +1092,10 @@ export function CanvasHost({
             onLayersOpen={openLayers}
             covered={editingBrush}
             edges={edges}
+            onPlaceImage={placeImage}
+            canRun={(id, layerId) =>
+              canRunStudioCommand(id, { ...commandContext, layerId })
+            }
             runCommand={runCommand}
           />
           <BottomEdge
@@ -1120,6 +1127,7 @@ export function CanvasHost({
             onSizing={setSizing}
             onEditBrush={openBrushEditor}
             brushDotRef={brushDot}
+            covered={layersUp}
             edges={edges}
             runCommand={runCommand}
           />
@@ -1135,7 +1143,7 @@ export function CanvasHost({
               void engine.sync()
             }}
             onSyncFailureSeen={() => setFailure("seen")}
-            covered={editingBrush}
+            covered={editingBrush || layersUp}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}

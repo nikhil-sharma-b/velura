@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, showLayers, brushDot } from "./studio-test"
+import { expect, openLayerMenu, showLayers, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -109,25 +109,18 @@ test("no thumbnail is drawn while a stroke is in flight", async ({ page }) => {
   await expect.poll(draws).toBeGreaterThan(before)
 })
 
-test("a group shows its children together, and a mask sits beside its layer", async ({
+test("a group is a folder, and a mask sits beside its layer", async ({
   page,
 }) => {
   const layers = await openStudio(page)
   await layers.getByRole("button", { name: "Add layer" }).click()
-  // A group's thumbnail scales its children down further than a layer row
-  // does, and the default pencil line thins out to nothing at that size on
-  // CI's software rasteriser. A broad stroke survives the reduction.
-  const size = brushDot(page)
-  const initial = (await size.getAttribute("aria-label"))!
-  for (let press = 0; press < 10; press++) await page.keyboard.press("]")
-  await expect(size).not.toHaveAttribute("aria-label", initial)
   await (
     await stroke(page, 200, 600)
   )()
   await layers.getByRole("button", { name: "Group active layer" }).click()
   const group = layers.getByTestId(/^thumbnail-Group /)
   await expect(group).toHaveAttribute("data-state", "shown")
-  await expect.poll(() => colours(group)).toBeGreaterThan(2)
+  await expect(group.locator("canvas")).toHaveCount(0)
 
   // Hiding the group hides what is in it, which each row inside says too.
   await layers.getByRole("button", { name: /^Hide Group / }).click()
@@ -137,11 +130,6 @@ test("a group shows its children together, and a mask sits beside its layer", as
   await layers.getByRole("button", { name: /^Show Group / }).click()
   await expect(inside).toHaveAttribute("data-state", "shown")
 
-  await layers
-    .getByRole("button", { name: /Layer 2$/ })
-    .first()
-    .click()
-  await layers.getByText("Layer properties", { exact: true }).click()
   await layers.getByRole("button", { name: "Add mask" }).click()
   // A new mask hides nothing, so it reads as all white rather than empty.
   const mask = layers.getByTestId("thumbnail-Layer 2 mask")
@@ -186,7 +174,7 @@ test("pointing at a row dims the canvas around it and previews it larger", async
   await expect.poll(shot).toBe(plain)
 })
 
-test("the active row's clear button empties the layer, and undo refills it", async ({
+test("Clear in a row's menu empties the layer, and undo refills it", async ({
   page,
 }) => {
   const layers = await openStudio(page)
@@ -197,21 +185,27 @@ test("the active row's clear button empties the layer, and undo refills it", asy
   )()
   await expect(second).toHaveAttribute("data-state", "shown")
 
-  const clear = layers.getByRole("button", { name: "Clear Layer 2" })
+  const clear = page.getByRole("menuitem", { name: "Clear layer" })
   // Clearing waits for a yes; backing out leaves the layer alone.
+  await openLayerMenu(page, "Layer 2")
   await clear.click()
-  await page.getByRole("button", { name: "Keep it" }).click()
+  await page.getByRole("button", { name: "Cancel" }).click()
   await expect(second).toHaveAttribute("data-state", "shown")
+  await openLayerMenu(page, "Layer 2")
   await clear.click()
-  await page.getByRole("button", { name: "Clear layer" }).click()
+  await page.getByRole("button", { name: "Clear", exact: true }).click()
   await expect(second).toHaveAttribute("data-state", "empty")
   // An empty layer has nothing to clear.
+  await openLayerMenu(page, "Layer 2")
   await expect(clear).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(clear).toHaveCount(0)
   await page.keyboard.press("ControlOrMeta+z")
   await expect(second).toHaveAttribute("data-state", "shown")
 
   // A locked layer is one the artist said not to touch.
   await layers.getByRole("button", { name: "Lock Layer 2" }).click()
+  await openLayerMenu(page, "Layer 2")
   await expect(clear).toBeDisabled()
 })
 
@@ -232,7 +226,8 @@ test("a vector layer's row shows the shapes on it", async ({ page }) => {
   await expect.poll(() => colours(row)).toBeGreaterThan(2)
 
   // Its shapes clear as a raster layer's pixels do, once confirmed.
-  await layers.getByRole("button", { name: "Clear Vector 2" }).click()
-  await page.getByRole("button", { name: "Clear layer" }).click()
+  await openLayerMenu(page, "Vector 2")
+  await page.getByRole("menuitem", { name: "Clear layer" }).click()
+  await page.getByRole("button", { name: "Clear", exact: true }).click()
   await expect(row).toHaveAttribute("data-state", "empty")
 })
