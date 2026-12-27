@@ -102,16 +102,20 @@ test("clear empties the active layer and keeps it; undo and redo round-trip the 
     (n) => window.engine.historyUsage().steps > n,
     stepsBefore
   )
-  // Every pixel: the layer's marks are gone and nothing else moved.
+  // Every pixel: the layer's marks are gone and nothing else moved. It says it
+  // is empty, and is otherwise the layer it was.
+  const { index, layer } = layerBefore
+  const cleared = { index, layer: { ...layer, empty: true } }
   expect(await painted(page)).toEqual(blank)
-  expect(await activeLayer(page)).toEqual(layerBefore)
+  expect(await activeLayer(page)).toEqual(cleared)
   expect(await steps(page)).toBe(stepsBefore + 1)
 
   await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
   expect(await painted(page)).toEqual(marked)
+  expect(await activeLayer(page)).toEqual(layerBefore)
   await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
   expect(await painted(page)).toEqual(blank)
-  expect(await activeLayer(page)).toEqual(layerBefore)
+  expect(await activeLayer(page)).toEqual(cleared)
 })
 
 test("clearing an empty or locked layer is not a step", async ({ page }) => {

@@ -13,12 +13,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { FILTER_LABELS, type LayerSummary } from "@/engine"
+import { FILTER_LABELS, filterRefusal, type LayerSummary } from "@/engine"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { useKeybindLabel } from "@/features/commands/hooks/use-keybinds"
 import { lastInputWasPointer } from "@/lib/input-modality"
 
-import { filterRefusal } from "../lib/filter-refusal"
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 
@@ -30,7 +29,6 @@ import { IconButton } from "./icon-button"
 export function LayerMenu({
   layer,
   active,
-  empty,
   open,
   onOpenChange,
   onReturnFocus,
@@ -39,8 +37,6 @@ export function LayerMenu({
 }: {
   layer: LayerSummary
   active: boolean
-  /** Nothing is on it, so there is nothing to clear or to filter. */
-  empty: boolean
   open: boolean
   onOpenChange(open: boolean): void
   /** A key has closed it: the focus goes back to the row. */
@@ -55,7 +51,7 @@ export function LayerMenu({
   )
   /** What opens a dialog waits for the menu to have given the focus back. */
   const next = useRef<(() => void) | null>(null)
-  const refusal = filterRefusal(layer, empty)
+  const refusal = filterRefusal(layer)
   const kind = layer.kind === "group" ? "group" : "layer"
   const photo = layer.kind === "raster" && layer.image
 
@@ -166,7 +162,7 @@ export function LayerMenu({
           <Item
             {...on}
             id="layer.clear"
-            disabled={empty}
+            disabled={isEmpty(layer)}
             onSelect={() => ask("layer.clear")}
           >
             Clear layer
@@ -184,6 +180,11 @@ export function LayerMenu({
     </DropdownMenu>
   )
 }
+
+/** Nothing is on it, so there is nothing to clear. */
+const isEmpty = (layer: LayerSummary) =>
+  (layer.kind === "raster" && layer.empty) ||
+  (layer.kind === "vector" && layer.objects === 0)
 
 /** An item that runs a command on the layer, dimmed where that can't be. */
 function Item({

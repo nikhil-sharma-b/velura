@@ -12,3 +12,7 @@
 - [ ] Opening failure shows "Couldn't open <name>." with Try again and Back to library
 - [ ] Offline: CloudSlash in the sync slot, painting saves to the device, the Share & export button stays enabled and only its card's Create link disables with the reason (app redesign 27d supersedes 15q's "Share needs a connection"); back online syncs (CloudArrowUp) and returns to CloudCheck
 - [ ] Sync failure: CloudWarning in vermilion-ink, top edge stays revealed until the pointer has hovered the sync icon, click or Enter retries, top-bar icon chip states from Foundations; a repeat failure says the changes are safe on the device
+
+## Notes
+
+- 13 leaves the last frame on the canvas when the device is lost (`release(true)` in `recoverDevice`) and carries the selection over. With a filter open the studio stays up behind its card (`standing` in `canvas-host.tsx`); without one, the starting page still covers it.

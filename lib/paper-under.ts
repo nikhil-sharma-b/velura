@@ -2,8 +2,15 @@
 const ACROSS = 12
 const DOWN = 4
 
-/** What dims the whole page under a dialog, while one is open. */
-const SCRIM = '[data-slot$="-overlay"]:not([data-state="closed"])'
+/** What lies over the whole page under a dialog, while one is open. */
+const OVERLAY = '[data-slot$="-overlay"]:not([data-state="closed"])'
+
+/** Whether the page is dimmed, which the filter card's clear overlay leaves. */
+const isDimmed = () =>
+  [...document.querySelectorAll(OVERLAY)].some(
+    (overlay) =>
+      getComputedStyle(overlay).backgroundColor !== "rgba(0, 0, 0, 0)"
+  )
 
 /**
  * The painting's paper, `light` or `dark`, where a box lies mostly on the
@@ -12,7 +19,7 @@ const SCRIM = '[data-slot$="-overlay"]:not([data-state="closed"])'
  */
 export function paperUnder(box: DOMRect): string | undefined {
   const painting = document.querySelector<HTMLElement>("main[data-paper]")
-  if (!painting || document.querySelector(SCRIM)) return
+  if (!painting || isDimmed()) return
   const cards = [...document.querySelectorAll(".raised")]
     // An edge that is hidden still lays out the sheet in it.
     .filter((card) => card.checkVisibility({ opacityProperty: true }))

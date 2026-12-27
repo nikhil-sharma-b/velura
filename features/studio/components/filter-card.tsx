@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  type ComponentProps,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -13,6 +14,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   FILTER_LABELS,
   MAX_BLUR_RADIUS,
   type Engine,
@@ -20,7 +26,9 @@ import {
   type Filter,
   type FilterKind,
 } from "@/engine"
+import { cn } from "@/lib/utils"
 
+import { findSummary } from "../lib/layer-tree"
 import { RULER_SIZE } from "./rulers-and-guides"
 import { SliderSetting } from "./slider-setting"
 
@@ -41,7 +49,8 @@ function FilterCard({
   open,
   title,
   chip,
-  waiting = false,
+  notice,
+  held = false,
   shown,
   rulersVisible,
   onShownChange,
@@ -52,9 +61,11 @@ function FilterCard({
   open: boolean
   title: string
   /** What the card has to say about itself, at the end of the title's line. */
-  chip?: string | null
-  /** The preview is still to come, and Apply waits for it. */
-  waiting?: boolean
+  chip?: ReactNode
+  /** What has gone wrong, under the title. The card grows upward for it. */
+  notice?: ReactNode
+  /** There is nothing to keep, or not yet, and Apply is held back. */
+  held?: boolean
   /** The painting shows the change, rather than itself untouched. */
   shown: boolean
   rulersVisible: boolean
@@ -75,7 +86,7 @@ function FilterCard({
     if (event.repeat) return
     // A number being typed is set as its field is left.
     if (event.target instanceof HTMLInputElement) event.currentTarget.focus()
-    if (!waiting) onApply()
+    if (!held) onApply()
   }
 
   return (
@@ -100,14 +111,9 @@ function FilterCard({
       >
         <div className="flex h-5.5 items-center justify-between">
           <DialogTitle className="text-label font-medium">{title}</DialogTitle>
-          <span role="status">
-            {chip && (
-              <span className="flex h-5.5 items-center rounded-full bg-ink/6 px-2 text-meta text-ink-2">
-                {chip}
-              </span>
-            )}
-          </span>
+          <span role="status">{chip}</span>
         </div>
+        {notice}
         <div className="mt-3 space-y-3">{children}</div>
         <div className="mt-3.5 flex items-center gap-2">
           <Label className="mr-auto text-ink-2">
@@ -117,7 +123,7 @@ function FilterCard({
           <Button ref={cancel} variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button aria-disabled={waiting} className="px-3.25" onClick={onApply}>
+          <Button aria-disabled={held} className="px-3.25" onClick={onApply}>
             Apply
           </Button>
         </div>
@@ -125,6 +131,54 @@ function FilterCard({
     </Dialog>
   )
 }
+
+function Chip({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "flex h-5.5 items-center rounded-full bg-ink/6 px-2 text-meta text-ink-2",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/**
+ * The selection holds none of the layer (25e), so the filter has nothing to
+ * change. The keyboard can stop here to hear why.
+ */
+function EmptySelectionChip({ layerName }: { layerName: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Chip tabIndex={0} className="text-vermilion-ink">
+          Empty selection
+        </Chip>
+      </TooltipTrigger>
+      {/* Wide enough for a layer's name on one line. */}
+      <TooltipContent className="max-w-md">
+        None of {layerName} is in the selection
+        <span className="in-data-[slot=tooltip-content]:text-ink-3">
+          nothing will change
+        </span>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The graphics device was lost, and the preview with it (25d). */
+const PREVIEW_STOPPED = (
+  <div role="alert" className="mt-3.5 space-y-1">
+    <p className="text-label leading-4 font-medium text-vermilion-ink">
+      Preview stopped
+    </p>
+    <p className="text-meta leading-4.5 text-ink-2">
+      The graphics card reset, so the layer is back as it was. The preview
+      returns with the canvas.
+    </p>
+  </div>
+)
 
 type Setting = {
   key: string
@@ -171,27 +225,32 @@ export function LayerFilterCard({
   snapshot,
 }: {
   engine: Pick<Engine, "dispatch">
-  snapshot: Pick<EngineSnapshot, "filter" | "rulersVisible" | "selection">
+  snapshot: Pick<EngineSnapshot, "filter" | "layers" | "rulersVisible">
 }) {
   // Kept as it goes, so that the card does not empty as it fades.
   const [last, setLast] = useState(snapshot.filter)
   if (snapshot.filter && snapshot.filter !== last) setLast(snapshot.filter)
   if (!last) return null
 
-  const { filter, shown, previewing } = last
+  const { layerId, filter, shown, previewing, stopped, reach } = last
   const values = filter as unknown as Readonly<Record<string, number>>
   return (
     <FilterCard
       open={!!snapshot.filter}
       title={FILTER_LABELS[filter.kind]}
       chip={
-        previewing
-          ? "Previewing…"
-          : snapshot.selection
-            ? "Within selection"
-            : null
+        previewing ? (
+          <Chip>Previewing…</Chip>
+        ) : reach === "nothing" ? (
+          <EmptySelectionChip
+            layerName={findSummary(snapshot.layers, layerId)?.name ?? ""}
+          />
+        ) : reach === "selection" ? (
+          <Chip>Within selection</Chip>
+        ) : null
       }
-      waiting={previewing}
+      notice={stopped && PREVIEW_STOPPED}
+      held={previewing || stopped || reach === "nothing"}
       shown={shown}
       rulersVisible={snapshot.rulersVisible}
       onShownChange={(next) =>

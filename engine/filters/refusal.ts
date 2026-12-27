@@ -1,4 +1,4 @@
-import type { LayerSummary } from "@/engine"
+import type { LayerSummary } from "../index"
 
 /** Why a layer can't take a filter: in a word, in full, and what to do. */
 export type FilterRefusal = Readonly<{
@@ -8,13 +8,10 @@ export type FilterRefusal = Readonly<{
 }>
 
 /**
- * What keeps a filter off a layer, or null where nothing does. Only the engine
- * knows whether anything is painted on it, so that is given.
+ * What keeps a filter off a layer, or null where nothing does. The layer menu,
+ * the command palette and the engine all go by it.
  */
-export function filterRefusal(
-  layer: LayerSummary,
-  empty: boolean
-): FilterRefusal | null {
+export function filterRefusal(layer: LayerSummary): FilterRefusal | null {
   const { name } = layer
   if (layer.kind === "group")
     return {
@@ -46,7 +43,7 @@ export function filterRefusal(
       wrong: `${name} is hidden`,
       todo: "show it to filter",
     }
-  if (empty)
+  if (layer.empty)
     return {
       reason: "Empty",
       wrong: `Nothing on ${name} yet`,

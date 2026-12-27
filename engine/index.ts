@@ -252,6 +252,7 @@ import {
   type Filter,
   type FilterKind,
 } from "./filters/filter"
+import { filterRefusal } from "./filters/refusal"
 import type { SurfaceTiles, TileRef } from "./store/document-store"
 import { type BlobStore, createLocalBlobStore } from "./store/blob-store"
 import { createDocumentStore, type DocumentStore } from "./store/document-store"
@@ -343,6 +344,7 @@ import {
   ellipseSelection,
   invertSelection,
   featherSelection,
+  holdsPaint,
   transformSelection,
   lassoSelection,
   translateSelection,
@@ -410,6 +412,7 @@ export {
   type Filter,
   type FilterKind,
 } from "./filters/filter"
+export { filterRefusal, type FilterRefusal } from "./filters/refusal"
 
 /**
  * What may be sent with a filter open without closing it (18): the filter's
@@ -435,6 +438,9 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
 
 /** How long a filter's redraw takes before the wait is worth a word. */
 const SLOW_PREVIEW_MS = 200
+
+/** How many tiles are read at a time in looking for paint in a selection. */
+const REACH_BATCH = 8
 
 /**
  * What may be sent with paint wet and leave it wet (D42): settings, the
@@ -992,7 +998,9 @@ export type EngineCommand =
    * settings and within the selection, feather and all; `setFilterShown`
    * shows the untouched pixels in its place and keeps the settings;
    * `applyFilter` makes them one undo step, shown or not, and `cancelFilter`
-   * puts every pixel back.
+   * puts every pixel back. Where `filterRefusal` has something against the
+   * layer it does not open, and while it is stopped or reaches nothing it
+   * is not applied.
    * Anything else sent while a filter is open cancels it first, except what
    * leaves the pixels alone: see `FILTER_PASSTHROUGH`.
    */
@@ -1248,6 +1256,16 @@ export type OpenFilter = Readonly<{
   shown: boolean
   /** The canvas has been behind the settings long enough to say so. */
   previewing: boolean
+  /**
+   * The graphics device was lost and took the preview with it. The layer is
+   * as it was, and the settings wait for the canvas to come back.
+   */
+  stopped: boolean
+  /**
+   * What there is to change: all of the layer, what is selected of it, or
+   * nothing, where the selection holds none of its pixels.
+   */
+  reach: "layer" | "selection" | "nothing"
 }>
 
 export type EngineSnapshot = Readonly<{
@@ -1424,7 +1442,11 @@ export type LayerTransformState = Readonly<{
 
 export type MaskSummary = Readonly<Omit<LayerMask, "surface">>
 export type RasterLayerSummary = Readonly<
-  Omit<Layer, "surface" | "mask"> & { mask?: MaskSummary }
+  Omit<Layer, "surface" | "mask"> & {
+    mask?: MaskSummary
+    /** Nothing is painted on it. */
+    empty: boolean
+  }
 >
 /** A vector layer without its objects, but with how many it holds. */
 export type VectorLayerSummary = Readonly<
@@ -2357,7 +2379,7 @@ export function createEngine(
     publish({ syncStatus: cloudSync?.status() ?? null })
   }
 
-  function release() {
+  function release(keepFrame = false) {
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
     // The selection goes with the document it was drawn on; a new one is
@@ -2391,7 +2413,7 @@ export function createEngine(
     documents = undefined
     doc = undefined
     contentBounds.clear()
-    context?.unconfigure()
+    if (!keepFrame) context?.unconfigure()
     context = null
     device?.destroy()
     device = undefined
@@ -2400,11 +2422,19 @@ export function createEngine(
   function fail(error: unknown) {
     if (disposed) return
     release()
-    publish({
+    giveUp({
       status: "failed",
       error: error instanceof Error ? error.message : String(error),
       problem: explainFailure(error, "graphics"),
     })
+  }
+
+  /** There is no canvas, and so none for an open filter to wait for. */
+  function giveUp(
+    why: Pick<EngineSnapshot, "status"> & Partial<EngineSnapshot>
+  ) {
+    filterSession = undefined
+    publish({ ...why, filter: null })
   }
 
   /**
@@ -2412,6 +2442,8 @@ export function createEngine(
    * committed to the local tile cache. Let the current disk write finish,
    * discard only the dead runtime, and initialize through the normal restore
    * path. A failed replacement falls through to the ordinary retry screen.
+   * The selection was only ever held here, so it is carried over, and an open
+   * filter waits with its settings and begins again on the reloaded layer.
    *
    * Through the same latch the retry screen's button uses: a recovery already
    * under way is what an artist pressing Try again should be made to wait for,
@@ -2419,11 +2451,20 @@ export function createEngine(
    */
   async function recoverDevice(acquired: GPUDevice): Promise<void> {
     if (disposed || device !== acquired) return
+    stopFilter()
     publish({ status: "initializing", error: null })
     await persistence?.settle()
     if (disposed || device !== acquired) return
-    release()
+    const held = selection
+    release(true)
     await startInitialization()
+    if (snapshot.status !== "ready") return
+    try {
+      if (held) carryOverSelection(held)
+      await resumeFilter()
+    } catch (error) {
+      fail(error)
+    }
   }
 
   /**
@@ -3211,6 +3252,91 @@ export function createEngine(
       }
     | undefined
 
+  /** Whether the open filter has a layer to work on, and any of it to change. */
+  const filterReaches = ({ stopped, reach }: OpenFilter) =>
+    !stopped && reach !== "nothing"
+
+  /**
+   * What a filter on a layer would change, once all of the layer is in. A blur
+   * would spread paint from outside into a selection that holds none, and is
+   * kept from it: what is selected is what is filtered.
+   */
+  async function filterReach(layerId: string): Promise<OpenFilter["reach"]> {
+    // Tiles still on their way in would be missing from what is filtered,
+    // and so from what is kept.
+    if (pendingTiles.has(layerId)) await fullyLoaded
+    const mask = selection
+    if (!mask) return "layer"
+    // A stroke only just made is not in the index yet.
+    await history?.settle()
+    const painted = new Set(
+      history?.occupiedTiles(layerId).map(({ x, y }) => tileKey(x, y))
+    )
+    const tiles = mask.tiles().filter(({ x, y }) => painted.has(tileKey(x, y)))
+    // There is paint somewhere on every one of them.
+    if (tiles.some((tile) => tile.full)) return "selection"
+    for (let at = 0; at < tiles.length; at += REACH_BATCH) {
+      const batch = tiles.slice(at, at + REACH_BATCH)
+      const texels = await renderer
+        ?.readTiles(layerId, batch)
+        .catch(ignoreLostDevice)
+      // Lost with the device, which stops the filter by itself.
+      if (!texels) return "selection"
+      if (batch.some((tile, index) => holdsPaint(tile, texels[index])))
+        return "selection"
+    }
+    return "nothing"
+  }
+
+  /** Opens a filter on a layer, and answers whether the layer could take it. */
+  function openFilter({
+    layerId,
+    filter,
+    shown,
+    reach,
+  }: Pick<OpenFilter, "layerId" | "filter" | "shown" | "reach">): boolean {
+    // Finding out what it reaches took time, and any of this may have changed.
+    const layer = doc && findNodeIn(doc.layers, layerId)
+    if (!layer || snapshot.status !== "ready") return false
+    if (filterRefusal(describeLayer(layer))) return false
+    cancelFilter()
+    // The layer's own pixels are what is filtered, so it is made the pen's
+    // target: the compositor then reads its surface live, and every preview
+    // shows without rebuilding a cache.
+    selectLayer(requireDocument(), layerId)
+    applyLayerChange()
+    if (!renderer?.beginFilter(layerId)) return false
+    const open = { layerId, filter, shown, reach }
+    filterSession = {
+      open: { ...open, previewing: false, stopped: false },
+      stale: false,
+    }
+    publish({ filter: filterSession.open })
+    return true
+  }
+
+  /** The device has gone, with the preview: only the settings are kept. */
+  function stopFilter() {
+    if (!filterSession) return
+    // Started afresh, so that no redraw the device took with it is waited for.
+    filterSession = {
+      open: { ...filterSession.open, previewing: false, stopped: true },
+      stale: false,
+    }
+    publish({ filter: filterSession.open })
+  }
+
+  /** Begins the stopped filter again on its layer, now that it is reloaded. */
+  async function resumeFilter() {
+    const session = filterSession
+    if (!session?.open.stopped) return
+    const reach = await filterReach(session.open.layerId)
+    // Cancelled as it waited, or stopped once more.
+    if (filterSession !== session) return
+    if (!openFilter({ ...session.open, reach })) cancelFilter()
+    else if (session.open.shown) await redrawFilter()
+  }
+
   function publishFilter(change: Partial<OpenFilter>) {
     if (!filterSession) return
     filterSession.open = { ...filterSession.open, ...change }
@@ -3225,7 +3351,7 @@ export function createEngine(
    */
   function redrawFilter(): Promise<void> {
     const session = filterSession
-    if (!session) return Promise.resolve()
+    if (!session || !filterReaches(session.open)) return Promise.resolve()
     session.stale = true
     session.redrawing ??= catchUp(session)
       .finally(() => {
@@ -4599,45 +4725,60 @@ export function createEngine(
     renderer.setBoard(doc.board)
   }
 
-  /** The stack as the snapshot carries it: settings, never pixels. */
-  function describeLayers(document: PaintDocument) {
-    const describe = (node: LayerNode): LayerSummary => {
-      const mask = node.mask
-        ? Object.freeze({ id: node.mask.id, enabled: node.mask.enabled })
-        : undefined
-      if (node.kind === "group") {
-        const { children, mask: _mask, ...settings } = node
-        return Object.freeze({
-          ...settings,
-          ...(mask ? { mask } : {}),
-          children: Object.freeze(children.map(describe)),
-        })
-      }
-      if (node.kind === "vector") {
-        const { scene, mask: _mask, ...settings } = node
-        return Object.freeze({
-          ...settings,
-          objects: scene.objects.length,
-          ...(mask ? { mask } : {}),
-        })
-      }
-      const { surface: _surface, mask: _mask, ...settings } = node
-      // A placed image is described as movable only while the original it
-      // would be re-rendered from is actually here. The tree keeps naming
-      // that original either way — a machine that holds it is unaffected —
-      // but a panel must not offer a control that can only fail.
-      const placed =
-        settings.placed && assets.has(settings.placed.asset.id)
-          ? settings.placed
-          : undefined
+  /**
+   * Whether nothing is painted on a layer: nothing recorded, nothing still on
+   * its way in from disk, and nothing wet, which is recorded as it settles.
+   */
+  function isEmpty(layerId: string): boolean {
+    return (
+      !history?.occupiedTiles(layerId).length &&
+      !pendingTiles.has(layerId) &&
+      wetTargetId !== layerId
+    )
+  }
+
+  /** One node as the snapshot carries it: settings, never pixels. */
+  function describeLayer(node: LayerNode): LayerSummary {
+    const mask = node.mask
+      ? Object.freeze({ id: node.mask.id, enabled: node.mask.enabled })
+      : undefined
+    if (node.kind === "group") {
+      const { children, mask: _mask, ...settings } = node
       return Object.freeze({
         ...settings,
-        ...(placed ? { placed } : { placed: undefined }),
+        ...(mask ? { mask } : {}),
+        children: Object.freeze(children.map(describeLayer)),
+      })
+    }
+    if (node.kind === "vector") {
+      const { scene, mask: _mask, ...settings } = node
+      return Object.freeze({
+        ...settings,
+        objects: scene.objects.length,
         ...(mask ? { mask } : {}),
       })
     }
+    const { surface: _surface, mask: _mask, ...settings } = node
+    // A placed image is described as movable only while the original it
+    // would be re-rendered from is actually here. The tree keeps naming
+    // that original either way — a machine that holds it is unaffected —
+    // but a panel must not offer a control that can only fail.
+    const placed =
+      settings.placed && assets.has(settings.placed.asset.id)
+        ? settings.placed
+        : undefined
+    return Object.freeze({
+      ...settings,
+      ...(placed ? { placed } : { placed: undefined }),
+      ...(mask ? { mask } : {}),
+      empty: isEmpty(node.id),
+    })
+  }
+
+  /** The stack as the snapshot carries it. */
+  function describeLayers(document: PaintDocument) {
     return {
-      layers: Object.freeze(document.layers.map(describe)),
+      layers: Object.freeze(document.layers.map(describeLayer)),
       activeLayerId: document.activeLayerId,
       paintingMask: document.paintingMask,
       maskedGroupId: document.maskedGroupId,
@@ -4645,6 +4786,18 @@ export function createEngine(
       paper: document.paper,
       board: document.board,
     }
+  }
+
+  /** A layer's first mark, or its last one gone: the snapshot says so. */
+  function publishEmptiness() {
+    const said = (nodes: readonly LayerSummary[]): boolean =>
+      nodes.every((node) =>
+        node.kind === "group"
+          ? said(node.children)
+          : node.kind === "vector" || node.empty === isEmpty(node.id)
+      )
+    if (doc && !said(snapshot.layers))
+      publish({ layers: describeLayers(doc).layers })
   }
 
   /** Every layer command needs the document, and none can make one. */
@@ -4783,6 +4936,12 @@ export function createEngine(
   let antsPhase = 0
   let antsTimer: ReturnType<typeof setInterval> | undefined
   const ANTS_INTERVAL_MS = 120
+  /**
+   * The GPU is still at the ants' last frame. On one that takes longer over a
+   * frame than they do over a step, frames sent regardless would pile up, and
+   * everything else would wait behind them.
+   */
+  let antsDrawing = false
   /** The feather whose fade is shown on the selection's edge, if one is. */
   let featherPreview: number | null = null
 
@@ -4814,17 +4973,27 @@ export function createEngine(
     publish({
       selection: mask ? Object.freeze({ bounds: mask.bounds }) : null,
     })
-    if (mask && !antsTimer && !disposed)
+    if (mask && !antsTimer && !disposed) {
+      antsDrawing = false
       antsTimer = setInterval(() => {
         antsPhase = (antsPhase + 1) % 8
         // A frame of drawing already presents the ants where they are now.
         if (frame !== undefined || snapshot.status !== "ready") return
+        if (antsDrawing) return
         try {
           render()
+          antsDrawing = true
+          void device?.queue
+            .onSubmittedWorkDone()
+            .catch(ignoreLostDevice)
+            .then(() => {
+              antsDrawing = false
+            })
         } catch (error) {
           fail(error)
         }
       }, ANTS_INTERVAL_MS)
+    }
     if (!mask && antsTimer) {
       clearInterval(antsTimer)
       antsTimer = undefined
@@ -4876,6 +5045,17 @@ export function createEngine(
     selections.clear()
     if (antsTimer) clearInterval(antsTimer)
     antsTimer = undefined
+  }
+
+  /**
+   * Selects again what was selected as the device was lost. It is where the
+   * new history starts from, and no step of it.
+   */
+  function carryOverSelection(mask: SelectionMask) {
+    if (mask.width !== doc?.width || mask.height !== doc.height) return
+    selectionKey = `selection-${++nextSelectionKey}`
+    selections.set(selectionKey, mask)
+    showSelection(mask)
   }
 
   /** The shape a selection gesture outlines right now. */
@@ -6609,13 +6789,13 @@ export function createEngine(
     try {
       const gpu = navigator.gpu
       if (!gpu) {
-        publish({ status: "unavailable" })
+        giveUp({ status: "unavailable" })
         return
       }
       const adapter = await gpu.requestAdapter()
       if (disposed) return
       if (!adapter) {
-        publish({ status: "unavailable" })
+        giveUp({ status: "unavailable" })
         return
       }
       const acquired = await adapter.requestDevice()
@@ -6693,6 +6873,7 @@ export function createEngine(
           // Recording lands after the stroke that caused it, so this is when
           // a layer is first known to hold something — or, erased, nothing.
           invalidateChangedHoldings()
+          publishEmptiness()
           if (!restored) return
           // A step landing on top of a restore on trial is the artist painting
           // over it: the trial is over, and undoing that step later lands on
@@ -8037,26 +8218,13 @@ export function createEngine(
           break
         }
         case "beginFilter": {
-          const document = requireDocument()
-          const layer = findLayer(document, command.id)
-          if (layer.kind !== "raster" || layer.locked || layer.image) break
-          if (!history?.occupiedTiles(layer.id).length) break
-          // The layer's own pixels are what is filtered, so it is made the
-          // pen's target: the compositor then reads its surface live, and
-          // every preview shows without rebuilding a cache.
-          selectLayer(document, layer.id)
-          applyLayerChange()
-          if (!renderer?.beginFilter(layer.id)) break
-          filterSession = {
-            open: {
-              layerId: layer.id,
-              filter: defaultFilter(command.kind),
-              shown: true,
-              previewing: false,
-            },
-            stale: false,
-          }
-          publish({ filter: filterSession.open })
+          const { id } = findLayer(requireDocument(), command.id)
+          openFilter({
+            layerId: id,
+            filter: defaultFilter(command.kind),
+            shown: true,
+            reach: await filterReach(id),
+          })
           break
         }
         case "previewFilter": {
@@ -8072,7 +8240,7 @@ export function createEngine(
           break
         case "applyFilter": {
           const session = filterSession?.open
-          if (!session) break
+          if (!session || !filterReaches(session)) break
           if (isIdentityFilter(session.filter)) {
             cancelFilter()
             break

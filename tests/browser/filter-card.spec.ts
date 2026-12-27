@@ -194,6 +194,130 @@ test("a slow preview says so, and Apply waits for it", async ({ page }) => {
   await expect(card(page)).toHaveCount(0)
 })
 
+test("a preview that stops says so, holds Apply, and comes back with the canvas", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    let gate: Promise<unknown> = Promise.resolve()
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      await gate
+      const device = await request.apply(this, args)
+      Object.assign(window, {
+        loseDevice() {
+          gate = new Promise((give) =>
+            Object.assign(window, { giveDevice: give })
+          )
+          device.destroy()
+        },
+      })
+      return device
+    }
+  })
+  const call = (name: string) =>
+    page.evaluate(
+      (name) => (window as unknown as Record<string, () => void>)[name]!(),
+      name
+    )
+  await openStudio(page)
+  const original = await strip(page)
+  await openFrom(page, "brightness", "Brightness/contrast")
+  await page.keyboard.press("End")
+  await expect.poll(() => strip(page)).not.toEqual(original)
+  const previewed = await strip(page)
+
+  await call("loseDevice")
+  await expect(card(page).getByRole("alert")).toHaveText(
+    "Preview stoppedThe graphics card reset, so the layer is back as it was. The preview returns with the canvas."
+  )
+  // It grows upward: 70 for the message, and its foot where it was.
+  await expect
+    .poll(() => card(page).boundingBox())
+    .toEqual({ x: 290, y: VIEW.height - 78 - 284, width: 320, height: 284 })
+  await expect(edge(page, "bottom")).toHaveAttribute("data-shown", "true")
+  await expect(button(page, "Apply")).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Enter")
+  await expect(card(page).getByRole("alert")).toBeVisible()
+
+  await call("giveDevice")
+  await expect(card(page).getByRole("alert")).toHaveCount(0)
+  await expect(
+    card(page).getByRole("textbox", { name: "Brightness" })
+  ).toHaveValue("+100")
+  await expect.poll(() => strip(page)).toEqual(previewed)
+  await page.keyboard.press("Escape")
+  await expect(card(page)).toHaveCount(0)
+  await expect.poll(() => strip(page)).toEqual(original)
+
+  // Escape closes it stopped as well, and the canvas comes back by itself.
+  await openFrom(page, "blur", "Gaussian blur")
+  await call("loseDevice")
+  await expect(card(page).getByRole("alert")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(card(page)).toHaveCount(0)
+  await call("giveDevice")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  await expect.poll(() => strip(page)).toEqual(original)
+})
+
+test("a selection with none of the layer in it says so, and holds Apply", async ({
+  page,
+}) => {
+  // The tooltip is over the painting, and so in its colours, not the card's.
+  await page.emulateMedia({ colorScheme: "dark" })
+  await openStudio(page)
+  await page.keyboard.press("m")
+  await page.mouse.move(100, 240)
+  await page.mouse.down()
+  await page.mouse.move(250, 320, { steps: 6 })
+  await page.mouse.up()
+  await openFrom(page, "brightness", "Brightness/contrast")
+
+  const chip = card(page).getByText("Empty selection")
+  const why = page.locator('[data-slot="tooltip-content"]')
+  await expect(chip).toBeVisible()
+  await expect(button(page, "Apply")).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("End")
+  await page.keyboard.press("Enter")
+  await expect(card(page)).toBeVisible()
+
+  // Tab stops at it, between Apply and the sliders.
+  await button(page, "Apply").focus()
+  await page.keyboard.press("Tab")
+  await expect(chip).toBeFocused()
+  await expect(why).toContainText(
+    /None of Layer 1 is in the selection\s*nothing will change/
+  )
+  await expect(why).toHaveAttribute("data-paper", "light")
+  await page.keyboard.press("Tab")
+  await expect(slider(page, "Brightness")).toBeFocused()
+  await expect(why).toHaveCount(0)
+  await chip.hover()
+  await expect(why).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(card(page)).toHaveCount(0)
+})
+
+test("the palette says there is nothing on a bare layer to filter", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.getByRole("combobox", { name: "Search commands" }).fill("blur")
+  const option = page.getByRole("option", { name: /^Gaussian blur/ })
+  await expect(option).toContainText("Nothing on Layer 1 yet")
+  await expect(option).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Enter")
+  await expect(option).toBeVisible()
+})
+
 test("a filter from the layer menu outlives the sheet it was asked for in", async ({
   page,
 }) => {
@@ -202,7 +326,7 @@ test("a filter from the layer menu outlives the sheet it was asked for in", asyn
   await page.getByRole("button", { name: "Show layers" }).click()
   await page.getByTestId("layer-row-Layer 1").click({ button: "right" })
   const filters = page.getByRole("menuitem", { name: /^Filters/ })
-  // Empty until the stroke is in the layer's thumbnail.
+  // Empty until the stroke is in the layer.
   await expect(filters).not.toHaveText("FiltersEmpty")
   await filters.hover()
   await page.getByRole("menuitem", { name: /^Hue/ }).click()
@@ -222,7 +346,8 @@ test("feathering shows a soft band where the edge will fade, until it is hidden"
   test.slow()
   await openStudio(page)
   await page.keyboard.press("m")
-  await page.mouse.move(250, 240)
+  // Round some of the stroke, or a filter would have nothing in it.
+  await page.mouse.move(250, 180)
   await page.mouse.down()
   await page.mouse.move(500, 320, { steps: 6 })
   await page.mouse.up()

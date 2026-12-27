@@ -53,12 +53,10 @@ function Thumbnails({
   engine,
   row: { layer, hiddenBy },
   paintingMask,
-  onEmpty,
 }: {
   engine: Engine
   row: Row
   paintingMask: boolean
-  onEmpty?(empty: boolean): void
 }) {
   return (
     <>
@@ -75,7 +73,6 @@ function Thumbnails({
               : undefined
         }
         hiddenBy={hiddenBy}
-        onEmpty={onEmpty}
       />
       {layer.mask && (
         <span data-mask className="flex">
@@ -166,7 +163,6 @@ export function LayerRow({
   const locked = !group && layer.locked
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [empty, setEmpty] = useState(false)
   /**
    * A key brought the focus here, not a press. A row that was only pressed
    * leaves the arrows to the canvas, which they pan.
@@ -314,12 +310,7 @@ export function LayerRow({
             </button>
           )}
         </Lead>
-        <Thumbnails
-          engine={engine}
-          row={row}
-          paintingMask={paintingMask}
-          onEmpty={setEmpty}
-        />
+        <Thumbnails engine={engine} row={row} paintingMask={paintingMask} />
         {/* Room for the button a finger opens the menu with. */}
         <div
           className={cn(
@@ -379,7 +370,6 @@ export function LayerRow({
         <LayerMenu
           layer={layer}
           active={active}
-          empty={empty}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           onReturnFocus={() => stop.current?.focus()}

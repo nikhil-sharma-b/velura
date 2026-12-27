@@ -1,6 +1,7 @@
 import {
   intersectRect,
   type PixelRect,
+  TILE_CHANNELS,
   TILE_SIZE,
   TILE_TEXELS,
   type TileCoord,
@@ -63,6 +64,16 @@ function createSelection(
     tiles: () => [...tiles.values()],
     tileCount: () => tiles.size,
   })
+}
+
+/** Whether a selected tile holds any paint, given a layer's texels there. */
+export function holdsPaint(
+  { coverage }: Pick<SelectionTile, "coverage">,
+  texels: Uint16Array
+): boolean {
+  return coverage.some(
+    (covered, at) => covered !== 0 && texels[at * TILE_CHANNELS + 3] !== 0
+  )
 }
 
 /** The part of a tile on the canvas: the only texels a mask speaks for. */

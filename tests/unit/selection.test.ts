@@ -3,13 +3,14 @@ import {
   combineSelections,
   dragRect,
   ellipseSelection,
+  holdsPaint,
   invertSelection,
   lassoSelection,
   rectSelection,
   sameSelection,
   selectAll,
 } from "../../engine/doc/selection"
-import { TILE_SIZE } from "../../engine/doc/tile-grid"
+import { TILE_CHANNELS, TILE_SIZE } from "../../engine/doc/tile-grid"
 
 const size = { width: 1000, height: 600 }
 
@@ -188,6 +189,26 @@ describe("large shapes", () => {
     // Any texel of those tiles reads as wholly selected.
     for (const tile of full.slice(0, 5))
       expect(mask.coverage(tile.x * TILE_SIZE, tile.y * TILE_SIZE)).toBe(255)
+  })
+})
+
+describe("paint in a selected tile", () => {
+  const tile = rectSelection(
+    { width: 100, height: 100 },
+    { x: 10, y: 10, width: 20, height: 20 }
+  )!.tiles()[0]!
+  /** A layer's texels, half covered at one pixel and bare elsewhere. */
+  const paintedAt = (x: number, y: number) => {
+    const texels = new Uint16Array(TILE_SIZE * TILE_SIZE * TILE_CHANNELS)
+    texels[(y * TILE_SIZE + x) * TILE_CHANNELS + 3] = 0x3800
+    return texels
+  }
+
+  test("is found to the pixel, not to the tile", () => {
+    expect(holdsPaint(tile, paintedAt(10, 10))).toBe(true)
+    expect(holdsPaint(tile, paintedAt(29, 29))).toBe(true)
+    expect(holdsPaint(tile, paintedAt(30, 29))).toBe(false)
+    expect(holdsPaint(tile, paintedAt(9, 10))).toBe(false)
   })
 })
 
