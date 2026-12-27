@@ -179,9 +179,9 @@ export function VersionPanel({
       aria-label="Version history"
       data-testid="version-panel"
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || inert) return
+        if (event.key !== "Escape") return
         event.stopPropagation()
-        onClose()
+        if (!inert) onClose()
       }}
       className="z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl border border-studio-edge bg-studio-surface shadow-xl"
     >

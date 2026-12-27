@@ -9,12 +9,13 @@ const TIPPED = ["brush", "eraser", "smudge", "pressure"] as const
 export const hasTip = (tool: Tool): tool is (typeof TIPPED)[number] =>
   (TIPPED as readonly Tool[]).includes(tool)
 
+// The cursors here are drawn rather than imported: a data URI keeps the
+// geometry and the hotspot in one place.
+
 /**
- * The cursors here are drawn rather than imported: a data URI keeps the
- * geometry and the hotspot in one place.
- *
- * A dot crossed through, and dimmed, in the middle of the ring: a blot brush (fluid brushes 17) over
- * paper with nothing wet on it, where a stroke would take nothing up.
+ * A dot crossed through, and dimmed, in the middle of the ring: a blot brush
+ * (fluid brushes 17) over paper with nothing wet on it, where a stroke would
+ * take nothing up.
  */
 export const NOTHING_WET_CURSOR = (() => {
   const size = 13

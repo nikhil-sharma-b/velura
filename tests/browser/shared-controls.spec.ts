@@ -193,8 +193,13 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await page.waitForTimeout(400)
   await expect(toast).toHaveCount(1)
 
+  // One is for the toast alone, and the next leaves zen.
+  await page.keyboard.press("f")
   await page.keyboard.press("Escape")
   await expect(toast).toHaveCount(0)
+  await expect(page.getByTestId("studio-chrome")).toBeHidden()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("studio-chrome")).toBeVisible()
 })
 
 test("a popover on its way out does not hold the next stroke back", async ({

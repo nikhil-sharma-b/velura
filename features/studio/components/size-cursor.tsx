@@ -65,27 +65,35 @@ export function SizeCursor({
     const element = ring.current
     const middle = dot.current
     if (!canvas || !element || !middle || !(active || centred)) return
-    const place = () => {
+    let centre = { x: 0, y: 0 }
+    let radiusOnScreen = 0
+    // Measured as the canvas changes size, never as the pointer moves: a
+    // stroke moves it several times a frame.
+    let measured = false
+    const measure = () => {
       const bounds = canvas.getBoundingClientRect()
-      const point = centred
-        ? {
-            x: bounds.left + bounds.width / 2,
-            y: bounds.top + bounds.height / 2,
-          }
-        : at.current
-      if (!point) {
-        element.style.display = "none"
-        return
+      centre = {
+        x: bounds.left + bounds.width / 2,
+        y: bounds.top + bounds.height / 2,
       }
       // The view's zoom is in backing-store pixels; the ring is laid out in
       // CSS ones.
       const density = bounds.width > 0 ? canvas.width / bounds.width : 1
       const diameter = Math.max(SMALLEST, (radius * 2 * zoom) / density)
-      element.style.display = "grid"
-      middle.hidden = diameter <= WANTS_DOT
+      radiusOnScreen = diameter / 2
       element.style.width = `${diameter}px`
       element.style.height = `${diameter}px`
-      element.style.transform = `translate(${point.x - diameter / 2}px, ${point.y - diameter / 2}px)`
+      middle.hidden = diameter <= WANTS_DOT
+      measured = true
+    }
+    const observer = new ResizeObserver(() => (measured = false))
+    observer.observe(canvas)
+    const place = () => {
+      if (!measured) measure()
+      const point = centred ? centre : at.current
+      element.style.display = point ? "grid" : "none"
+      if (point)
+        element.style.transform = `translate(${point.x - radiusOnScreen}px, ${point.y - radiusOnScreen}px)`
     }
     // After the effect above has recorded where the pointer went: listeners
     // on one element run in the order they were added.
@@ -94,6 +102,7 @@ export function SizeCursor({
     canvas.addEventListener("pointerdown", place)
     canvas.addEventListener("pointerleave", place)
     return () => {
+      observer.disconnect()
       canvas.removeEventListener("pointermove", place)
       canvas.removeEventListener("pointerdown", place)
       canvas.removeEventListener("pointerleave", place)

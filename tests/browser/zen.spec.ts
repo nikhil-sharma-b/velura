@@ -135,8 +135,13 @@ test("Escape goes first to what is under way", async ({ page }) => {
   await expect(search).toBeHidden()
   await expectEdges(page, [])
 
-  // An eyedropper taken up while the tools showed for a moment.
+  // A number being typed, while the tools show for a moment.
   await page.keyboard.press("`")
+  await page.getByRole("textbox", { name: "Zoom level" }).fill("50")
+  await page.keyboard.press("Escape")
+  await expectEdges(page, EDGES)
+
+  // An eyedropper.
   await page.getByRole("button", { name: "Eyedropper" }).click()
   await page.keyboard.press("`")
   await expectEdges(page, [])

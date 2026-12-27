@@ -82,7 +82,13 @@ export function SyncButton({
         aria-pressed={retries ? undefined : historyOpen}
         aria-expanded={retries ? undefined : historyOpen}
         disabled={disabled}
-        onClick={retries ? onRetry : onToggleHistory}
+        onClick={(event) => {
+          // The second click of a double one was for the retry too, which has
+          // changed what the button does by now.
+          if (event.detail > 1) return
+          if (retries) onRetry()
+          else onToggleHistory()
+        }}
         onPointerEnter={look}
         onFocus={look}
       >

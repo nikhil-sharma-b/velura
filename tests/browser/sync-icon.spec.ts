@@ -117,8 +117,16 @@ test("a failed sync shows the top edge until the pointer has been to the icon", 
     "rgb(184, 67, 31)"
   )
 
-  // Neither a stroke nor the key takes it down unseen.
+  // Neither a stroke nor the key takes it down unseen, nor another attempt.
   await stroke(page, 500)
+  await expectTopShown(page)
+  await page.evaluate(() => window.fakeCloud.setCommitDelay(1000))
+  await sync(page)
+  await expectState(page, "saving")
+  await page.waitForTimeout(300)
+  // Asked once: it would be back by itself when the attempt fails too.
+  expect(await topEdge(page).getAttribute("data-shown")).toBe("true")
+  await expectState(page, "failed")
   await expectTopShown(page)
   await page.keyboard.press("`")
   await page.keyboard.press("`")
@@ -133,6 +141,7 @@ test("a failed sync shows the top edge until the pointer has been to the icon", 
 
   // The same failure again is not news.
   await sync(page)
+  await expectState(page, "saving")
   await expectState(page, "failed")
   await expectTopHidden(page)
 })
@@ -153,6 +162,12 @@ test("clicking the failed icon retries, and does not open the history", async ({
   await expectTopHidden(page)
   await expectState(page, "failed")
   await expectTopShown(page)
+
+  // The second click of a double one is not one for the history.
+  await retryButton(page).dblclick()
+  await expectState(page, "saving")
+  await expect(historyPanel(page)).toHaveCount(0)
+  await expectState(page, "failed")
 
   await setFailing(page, false)
   await retryButton(page).focus()

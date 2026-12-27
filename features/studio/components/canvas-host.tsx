@@ -31,6 +31,7 @@ import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-override
 import { useKeybinds } from "@/features/commands/hooks/use-keybinds"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { useOnline } from "@/hooks/use-online"
+import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
 import { toast } from "@/lib/toast"
 
 import { brushCommand } from "../lib/brush-draft"
@@ -359,9 +360,20 @@ export function CanvasHost({
     getInitialSnapshot
   )
   const sync = syncState(snapshot.syncStatus, useOnline())
-  /** The artist has seen that syncs fail, and is told again once one lands. */
-  const [failureSeen, setFailureSeen] = useState(false)
-  if (failureSeen && sync === "saved") setFailureSeen(false)
+  /**
+   * That syncs fail, from the first to the one that lands: the attempts in
+   * between, which Velura makes by itself, are not news. One the artist asks
+   * for starts over, once it is under way.
+   */
+  const [failure, setFailure] = useState<"unseen" | "seen" | "retried" | null>(
+    null
+  )
+  if (sync === "failed" && !failure) setFailure("unseen")
+  if (
+    failure &&
+    (sync === "saved" || (sync === "saving" && failure === "retried"))
+  )
+    setFailure(null)
   // A selection that goes while the dialog is up (an undo by key) takes the
   // question with it, rather than leaving it to reappear with the next one.
   const [featherFor, setFeatherFor] = useState(snapshot.selection)
@@ -617,7 +629,9 @@ export function CanvasHost({
     // A version on trial is taken back by its panel, so the panel stays, and
     // so does a failed sync until it has been seen.
     held:
-      openPanels.history || (sync === "failed" && !failureSeen) ? "top" : null,
+      openPanels.history || (failure === "unseen" && sync !== "offline")
+        ? "top"
+        : null,
     paints,
   })
   const controlsAway = zen && !edges.peeking
@@ -665,19 +679,10 @@ export function CanvasHost({
     }
   }, [picking, engine, canvasElement])
 
-  // Escape leaves zen, once everything else has heard the key and had no use
-  // for it: an open dialog, or a tool in the middle of something.
-  useEffect(() => {
-    if (!zen) return
-    const leave = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      setTimeout(() => {
-        if (!event.defaultPrevented) setZen(false)
-      })
-    }
-    window.addEventListener("keydown", leave)
-    return () => window.removeEventListener("keydown", leave)
-  }, [zen])
+  useUnclaimedEscape(() => {
+    setZen(false)
+    return true
+  }, zen)
 
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
@@ -1145,10 +1150,10 @@ export function CanvasHost({
             libraryHref={libraryHref}
             sync={sync}
             onRetrySync={() => {
-              setFailureSeen(false)
+              setFailure("retried")
               void engine.sync()
             }}
-            onSyncFailureSeen={() => setFailureSeen(true)}
+            onSyncFailureSeen={() => setFailure("seen")}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
