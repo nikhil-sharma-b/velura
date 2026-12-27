@@ -14,9 +14,7 @@ import {
   type Engine,
   type EngineSnapshot,
   isVectorTool,
-  MAX_TAPER,
   type ShapeStyle,
-  type Taper,
 } from "@/engine"
 
 import type { RunCommand } from "../lib/studio-commands"
@@ -69,32 +67,6 @@ const WAND_SAMPLES = [
   ["composite", "All layers"],
 ] as const
 
-const percent = (share: number) => Math.round(share * 100)
-
-/** "Start 30%, end 50%", or "None" for a stroke left whole. */
-function taperSummary(taper: Taper) {
-  if (!taper.start && !taper.end) return "None"
-  return `Start ${percent(taper.start)}%, end ${percent(taper.end)}%`
-}
-
-/** Start and end under the icon, as "30·50"; a lone 0 for no taper. */
-function taperReadout(taper: Taper) {
-  if (!taper.start && !taper.end) return "0"
-  return `${percent(taper.start)}·${percent(taper.end)}`
-}
-
-/** A stroke swelling from a point at one tip to a point at the other. */
-function TaperIcon() {
-  return (
-    <svg viewBox="0 0 256 256" className="size-4" aria-hidden="true">
-      <path
-        d="M24 168 C 80 120, 176 104, 232 88 C 180 124, 96 152, 24 168 Z"
-        fill="currentColor"
-      />
-    </svg>
-  )
-}
-
 /**
  * What only the tool in the hand offers to set, or the selection while there
  * is one. It comes and goes with them, in the bar they bring up.
@@ -113,8 +85,6 @@ export function ToolOptions({
     | "selection"
     | "selectionStyle"
     | "tool"
-    | "vectorBrushPressure"
-    | "vectorBrushTaper"
     | "vectorNodes"
     | "vectorPaths"
     | "vectorSelection"
@@ -165,40 +135,6 @@ export function ToolOptions({
             curves={snapshot.vectorPaths.length > 0}
             runCommand={runCommand}
           />
-        </QuickSetting>
-      )}
-      {/* How far a solid vector stroke narrows to each tip. It comes and goes
-          with the brush, so it is here with the shape options. */}
-      {snapshot.tool === "pressure" && !snapshot.vectorBrushPressure && (
-        <QuickSetting
-          side="bottom"
-          label="Taper"
-          value={taperSummary(snapshot.vectorBrushTaper)}
-          readout={taperReadout(snapshot.vectorBrushTaper)}
-          icon={<TaperIcon />}
-        >
-          <div className="space-y-2">
-            {(["start", "end"] as const).map((end) => (
-              <SliderSetting
-                key={end}
-                label={end === "start" ? "Start taper" : "End taper"}
-                value={snapshot.vectorBrushTaper[end]}
-                min={0}
-                max={MAX_TAPER}
-                step={0.01}
-                scale={100}
-                unit="%"
-                onChange={(share) =>
-                  void engine
-                    .dispatch({
-                      type: "setVectorBrushTaper",
-                      [end]: share,
-                    })
-                    .catch(() => {})
-                }
-              />
-            ))}
-          </div>
         </QuickSetting>
       )}
       {/* The wand's own options (10), shown while it is in the hand: how far a

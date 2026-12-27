@@ -10,17 +10,22 @@ import { useEffect, useRef } from "react"
  * past about a hundred pixels, and a large smudge is larger than that.
  *
  * It follows the pointer on the screen, moved straight on the element rather
- * than through React, and never reaches the artwork.
+ * than through React, and never reaches the artwork. While the size is dragged
+ * from the bottom edge the pointer is not over the canvas, so the ring stands
+ * in the middle of it instead, whichever tool is being sized.
  */
 export function SizeCursor({
   canvas,
   active,
+  centred,
   radius,
   zoom,
 }: {
   canvas: HTMLCanvasElement | null
   /** Whether the sized tool is the one in the hand. */
   active: boolean
+  /** The size is being set away from the canvas. */
+  centred: boolean
   /** The dab's radius in document pixels. */
   radius: number
   /** Screen pixels per document pixel, in the canvas's own backing pixels. */
@@ -54,14 +59,19 @@ export function SizeCursor({
 
   useEffect(() => {
     const element = ring.current
-    if (!canvas || !element || !active) return
+    if (!canvas || !element || !(active || centred)) return
     const place = () => {
-      const point = at.current
+      const bounds = canvas.getBoundingClientRect()
+      const point = centred
+        ? {
+            x: bounds.left + bounds.width / 2,
+            y: bounds.top + bounds.height / 2,
+          }
+        : at.current
       if (!point) {
         element.style.display = "none"
         return
       }
-      const bounds = canvas.getBoundingClientRect()
       // The view's zoom is in backing-store pixels; the ring is laid out in
       // CSS ones.
       const density = bounds.width > 0 ? canvas.width / bounds.width : 1
@@ -83,7 +93,7 @@ export function SizeCursor({
       canvas.removeEventListener("pointerleave", place)
       element.style.display = "none"
     }
-  }, [canvas, active, radius, zoom])
+  }, [canvas, active, centred, radius, zoom])
 
   return (
     <div

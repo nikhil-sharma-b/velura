@@ -1,68 +1,111 @@
 "use client"
 
-import { Popover } from "@/components/ui/popover"
-import {
-  type Engine,
-  type EngineSnapshot,
-  isVectorTool,
-  type ShapeStyle,
-} from "@/engine"
+import { type PointerEvent, type Ref, useRef } from "react"
 
-import { MAX_RADIUS, MIN_RADIUS } from "../lib/studio-commands"
+import { Popover } from "@/components/ui/popover"
+
+import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
+import {
+  draggedSize,
+  LARGEST_TIP,
+  type ToolNumber,
+  toolOpacity,
+  toolSize,
+} from "../lib/tool-settings"
+import { BrushCard, type BrushCardProps } from "./brush-card"
 import { IconButton } from "./icon-button"
-import { SliderSetting } from "./slider-setting"
 
 /** How wide the disc in the dot is drawn, in CSS px, at the ends of its range. */
 const DISC = { least: 3, most: 20 }
+/** How far a press has to move, in CSS px, to be a drag rather than a click. */
+const DRAG_STARTS = 3
+
+export type BrushDotProps = BrushCardProps & {
+  open: Pick<OpenPanels, "brushCard">
+  setOpen: SetPanelOpen<"brushCard">
+  /** The dot is being dragged, or was let go of: the canvas shows the size. */
+  onSizing(sizing: boolean): void
+  ref?: Ref<HTMLButtonElement>
+}
 
 /**
- * The size of what is in the hand, as a dot that grows and fades with it: a
- * tip's size, or the width a vector tool outlines with — the same width the
- * shape options set, so the two are one control, not two. A press opens it.
+ * The tool in the hand as a dot: its disc grows with the size and fades with
+ * the opacity. Dragged sideways it sets the size; pressed, it opens the card
+ * with the rest.
  */
 export function BrushDot({
-  engine,
-  snapshot,
-  shapeOptions,
-}: {
-  engine: Pick<Engine, "dispatch">
-  snapshot: Pick<EngineSnapshot, "brush" | "eraser" | "smudge" | "tool">
-  /** The selected objects' style, or with none selected what the tool gives. */
-  shapeOptions: ShapeStyle
-}) {
-  const tip = snapshot.tool === "eraser" ? snapshot.eraser : snapshot.brush
-  // Smudge keeps a size of its own, apart from the brush whose tip it wears.
-  const smudging = snapshot.tool === "smudge"
-  // With a vector tool in the hand, the size setting is the outline width.
-  const outlining = isVectorTool(snapshot.tool)
-  const tipRadius = smudging ? snapshot.smudge.radius : tip.shape.radius
-  const radius = outlining ? shapeOptions.strokeWidth / 2 : tipRadius
-  // By the square root, so the small sizes a hand uses most are told apart.
-  const disc =
-    DISC.least + (DISC.most - DISC.least) * Math.sqrt(radius / MAX_RADIUS)
-  const label = outlining ? "Width" : "Size"
-  const value = outlining
-    ? `${shapeOptions.strokeWidth} px`
-    : `${(tipRadius * 2).toFixed(1)} px`
+  open,
+  setOpen,
+  onSizing,
+  ref,
+  ...card
+}: BrushDotProps) {
+  const { engine, snapshot } = card
+  const size = toolSize(snapshot)
+  const opacity = toolOpacity(snapshot)
+  /** Where the press on the dot began, and the size it began from. */
+  const press = useRef<{ x: number; from: ToolNumber } | null>(null)
+  /** That press has moved, so the click it ends in is not one. */
+  const dragged = useRef(false)
+
+  function drag(event: PointerEvent) {
+    if (!press.current) return
+    const dx = event.clientX - press.current.x
+    if (!dragged.current) {
+      if (Math.abs(dx) < DRAG_STARTS) return
+      dragged.current = true
+      onSizing(true)
+    }
+    const { from } = press.current
+    void engine.dispatch(from.set(draggedSize(from, dx))).catch(() => {})
+  }
+
+  // In equal steps for equal ratios, as the size is dragged and stepped, so
+  // the small sizes a hand uses most are told apart.
+  const share = Math.max(0, Math.log(size.value) / Math.log(LARGEST_TIP))
+  const px = Number(size.value.toFixed(1))
+  const percent = Math.round(opacity.value * 100)
 
   return (
-    <Popover.Root modal>
+    <Popover.Root
+      open={open.brushCard}
+      onOpenChange={(next) => setOpen("brushCard", next)}
+    >
       <Popover.Trigger asChild>
         <IconButton
-          label={`${label}: ${value}`}
-          className="size-7 rounded-full border-ink/30"
+          ref={ref}
+          label="Brush settings"
+          aria-label={`Brush settings: ${size.label.toLowerCase()} ${px} px, ${opacity.label.toLowerCase()} ${percent}%`}
+          command={["brush.sizeDown", "brush.sizeUp"]}
+          onPointerDown={(event) => {
+            dragged.current = false
+            if (event.button !== 0 || size.disabled) return
+            press.current = { x: event.clientX, from: size }
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onPointerMove={drag}
+          onPointerCancel={() => {
+            // No click follows this one.
+            dragged.current = false
+          }}
+          onLostPointerCapture={() => {
+            press.current = null
+            onSizing(false)
+          }}
+          onClick={(event) => {
+            if (dragged.current) event.preventDefault()
+            dragged.current = false
+          }}
+          className="size-7 touch-none rounded-full border-ink/30 aria-expanded:border-ink aria-expanded:bg-transparent"
         >
           <span
             aria-hidden
             className="rounded-full bg-ink"
             style={{
-              width: disc,
-              height: disc,
+              width: DISC.least + (DISC.most - DISC.least) * share,
+              aspectRatio: 1,
               // Never quite clear, or there would be no dot to read it by.
-              opacity:
-                outlining || smudging
-                  ? 1
-                  : Math.max(0.15, tip.rendering.opacity),
+              opacity: Math.max(0.15, opacity.value),
             }}
           />
         </IconButton>
@@ -71,46 +114,17 @@ export function BrushDot({
         <Popover.Content
           side="top"
           align="center"
-          aria-label={`${label} adjustment`}
-          className="w-56"
+          sideOffset={12}
+          aria-label="Brush settings"
+          // The card itself, not its first field, which would keep the size
+          // keys and every other to itself.
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            ;(event.currentTarget as HTMLElement).focus()
+          }}
+          className="scroll-rounded flex max-h-[var(--radix-popover-content-available-height)] w-60 flex-col gap-3 overflow-y-auto px-4 pt-3.25 pb-2"
         >
-          {outlining ? (
-            <SliderSetting
-              label="Outline width"
-              value={shapeOptions.strokeWidth}
-              min={1}
-              max={64}
-              step={1}
-              unit="px"
-              disabled={!shapeOptions.stroke}
-              onChange={(strokeWidth) =>
-                void engine
-                  .dispatch({ type: "setShapeStyle", strokeWidth })
-                  .catch(() => {})
-              }
-            />
-          ) : (
-            <SliderSetting
-              label="Size"
-              value={tipRadius}
-              min={MIN_RADIUS}
-              max={MAX_RADIUS}
-              step={0.5}
-              scale={2}
-              decimals={1}
-              unit="px"
-              onChange={(next) =>
-                void engine.dispatch({
-                  type: smudging
-                    ? "setSmudge"
-                    : snapshot.tool === "eraser"
-                      ? "setEraser"
-                      : "setBrush",
-                  radius: next,
-                })
-              }
-            />
-          )}
+          <BrushCard {...card} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

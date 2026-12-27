@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, openBrushEditor } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -133,15 +133,14 @@ test("watercolour adaptation is opt-in, survives cancellation, resets, and paint
   await expect(report).not.toContainText("Everything carried over.")
   await expect(adapt).not.toBeChecked()
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
-  const editor = page.getByRole("region", { name: "Brush editor", exact: true })
+  const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await expect(editor.getByRole("switch", { name: /^Fluid / })).toBeChecked()
   await expect(editor.getByRole("switch", { name: /^Wet/ })).toHaveCount(0)
   await expect(
     editor.getByRole("slider", { name: "Water", exact: true })
   ).toHaveAttribute("aria-valuenow", "0.6")
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   await paintsAMark(page)
 })
 
@@ -203,8 +202,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   ])
     await expect(report.getByText(option, { exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
-  const editor = page.getByRole("region", { name: "Brush editor", exact: true })
+  const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await expect(editor.getByRole("switch", { name: /Wet/ })).toBeChecked()
   await expect(editor.getByRole("slider", { name: "Pickup" })).toHaveAttribute(
@@ -214,7 +212,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   await expect(
     editor.getByRole("slider", { name: "Flow (colour laid)", exact: true })
   ).toHaveAttribute("aria-valuenow", "0.3")
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   // White laid across the earlier black stroke must carry some of its paint.
   await page.getByRole("button", { name: "Colour", exact: true }).click()
   const hex = page.getByRole("textbox", { name: "Hex colour" })
@@ -257,7 +255,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   await expect(async () =>
     expect((await paintPixels()).equals(ground)).toBe(true)
   ).toPass()
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
+  await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await editor.getByRole("slider", { name: "Pickup" }).focus()
   await editor.getByRole("slider", { name: "Pickup" }).press("Home")
@@ -265,7 +263,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
     "aria-valuenow",
     "0"
   )
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   await draw()
   // The same colour, flow and path leave different paint with pickup off.
   await expect(async () =>
@@ -290,8 +288,7 @@ test("a GIMP image hose is imported as a tip set and paints", async ({
   await paintsAMark(page)
 
   // The editor shows the imported tip set, picking a frame at random.
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
-  const editor = page.getByRole("region", { name: "Brush editor", exact: true })
+  const editor = await openBrushEditor(page)
   await expect(editor.getByRole("combobox", { name: "Tip" })).toHaveText(
     /Pebbles/i
   )
@@ -318,8 +315,7 @@ async function openEditor(page: Page) {
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Brush editor", exact: true }).click()
-  return page.getByRole("region", { name: "Brush editor", exact: true })
+  return openBrushEditor(page)
 }
 
 test("scatter and colour are edited with a live preview", async ({ page }) => {

@@ -63,6 +63,7 @@ import {
   TOOL_CURSOR,
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
+import { editorRefuses, toolSize } from "../lib/tool-settings"
 import { useStudioEdges } from "../lib/use-studio-edges"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
 import { BottomEdge } from "./bottom-edge"
@@ -263,23 +264,27 @@ export function CanvasHost({
    * gives way to the other: the layers go back to their thumbnails, which are
    * still there beside the editor.
    */
-  function toggleBrushEditor() {
-    if (!openPanels.brushEditor) setPanelOpen("layers", false)
-    setPanelOpen("brushEditor", (was) => !was)
+  function openBrushEditor() {
+    setPanelOpen("brushCard", false)
+    setPanelOpen("layers", false)
+    setPanelOpen("brushEditor", true)
   }
   function openLayers(open: boolean) {
     if (open) setPanelOpen("brushEditor", false)
     setPanelOpen("layers", open)
   }
-  const brushButton = useRef<HTMLButtonElement>(null)
+  /** What the brush editor was opened from, by way of its card. */
+  const brushDot = useRef<HTMLButtonElement>(null)
   /** The docked editor's panel, whose strip fitting the view has to avoid. */
   const brushPanel = useRef<HTMLElement>(null)
   function closeBrushEditor() {
     setPanelOpen("brushEditor", false)
     // As the popovers do: focus back for the keyboard only, or the button's
     // tooltip opens under a moved-on pointer.
-    if (!lastInputWasPointer()) brushButton.current?.focus()
+    if (!lastInputWasPointer()) brushDot.current?.focus()
   }
+  /** The size is being dragged on the brush dot. */
+  const [sizing, setSizing] = useState(false)
   const [featherRadius, setFeatherRadius] = useState(10)
   const [featherOpen, setFeatherOpen] = useState(false)
   const [confirming, setConfirming] = useState<LayerConfirmation | null>(null)
@@ -598,6 +603,10 @@ export function CanvasHost({
     paints,
   })
 
+  // The brush card belongs to the bottom edge, and goes for good when it does.
+  if (openPanels.brushCard && (zen || !edges.shown.bottom))
+    setPanelOpen("brushCard", false)
+
   // The eyedropper taken up from the left edge: the next press picks up the
   // colour under it, before the engine hears of a stroke. What pans or zooms
   // still does.
@@ -672,6 +681,7 @@ export function CanvasHost({
   const shapeOptions = snapshot.selectionStyle ?? toolStyle
   const handLayer = findSummary(snapshot.layers, snapshot.activeLayerId)
   const intoMask = snapshot.paintingMask && !!handLayer?.mask
+  const onVectorLayer = handLayer?.kind === "vector" && !intoMask
   // The artist's own keybinds over the defaults. While preferences are open
   // the keys are being rebound, not used.
   const commands = useBoundRegistry(studioCommands)
@@ -862,6 +872,8 @@ export function CanvasHost({
         onPointerDown={(event) => {
           // Only input that would have painted is worth a refusal.
           if (!paints(event)) return
+          // Pinned, the edge stays for a stroke, but its card does not.
+          setPanelOpen("brushCard", false)
           const selected = findSummary(snapshot.layers, snapshot.activeLayerId)
           // The engine refuses these strokes without a word, so the refusal
           // is said here. Fixed ids keep repeated taps to one toast each.
@@ -1020,7 +1032,8 @@ export function CanvasHost({
           <SizeCursor
             canvas={canvasElement}
             active={smudging}
-            radius={snapshot.smudge.radius}
+            centred={sizing}
+            radius={toolSize(snapshot).value / 2}
             zoom={snapshot.view.zoom}
           />
           {snapshot.straightEdge && (
@@ -1035,7 +1048,6 @@ export function CanvasHost({
       {snapshot.status === "ready" && engine && (
         <StudioChrome hidden={zen} rulersVisible={snapshot.rulersVisible}>
           <LeftEdge
-            engine={engine}
             snapshot={snapshot}
             layer={handLayer}
             intoMask={intoMask}
@@ -1060,7 +1072,7 @@ export function CanvasHost({
             engine={engine}
             snapshot={snapshot}
             intoMask={intoMask}
-            shapeOptions={shapeOptions}
+            onVectorLayer={onVectorLayer}
             palettes={paletteStore}
             open={openPanels}
             setOpen={setPanelOpen}
@@ -1080,8 +1092,9 @@ export function CanvasHost({
             vectorBrushLibrary={vectorBrushLibrary}
             vectorBrushStore={vectorBrushStore}
             penStore={penStore}
-            onToggleBrushEditor={toggleBrushEditor}
-            brushEditorButtonRef={brushButton}
+            onSizing={setSizing}
+            onEditBrush={openBrushEditor}
+            brushDotRef={brushDot}
             edges={edges}
             runCommand={runCommand}
           />
@@ -1107,7 +1120,7 @@ export function CanvasHost({
               <ToolBar
                 engine={engine}
                 snapshot={snapshot}
-                onVectorLayer={handLayer?.kind === "vector" && !intoMask}
+                onVectorLayer={onVectorLayer}
                 locked={handLayer?.kind === "vector" && !!handLayer.locked}
                 shapeOptions={shapeOptions}
                 featherRadius={featherRadius}
@@ -1116,10 +1129,9 @@ export function CanvasHost({
             }
           />
           {/* No edge's, and so there while they hide: a brush is shaped by
-              painting beside it. The eraser has no editor, so it steps aside
-              while that is in the hand: the next stroke would not use the
-              brush it shows. */}
-          {openPanels.brushEditor && snapshot.tool !== "eraser" && (
+              painting beside it. It steps aside for a tool that has no use
+              for that brush: the next stroke would not show the change. */}
+          {openPanels.brushEditor && !editorRefuses(snapshot.tool) && (
             <aside
               ref={brushPanel}
               className="scroll-rounded pointer-events-auto absolute top-19 right-21 flex max-h-[calc(100%-10.5rem)] w-80 max-w-[max(16rem,calc(50vw-5.5rem))] flex-col overflow-y-auto rounded-xl raised"

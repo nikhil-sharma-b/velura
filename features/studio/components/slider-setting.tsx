@@ -90,7 +90,15 @@ export function NumberField({
   }
 
   return (
-    <span className="flex items-baseline gap-1 text-xs text-muted-foreground">
+    // A label, so that a press on the unit is one on the number.
+    <label
+      className={cn(
+        "-mr-[5px] flex h-6 items-center rounded-sm border border-transparent px-1 text-label text-ink tabular-nums focus-ring-within transition-colors duration-tooltip has-enabled:hover:border-hairline has-disabled:text-ink-3",
+        // As they are written: "32 px", but "80%" and "45°".
+        unit && unit.length > 1 && "gap-1",
+        className
+      )}
+    >
       <Input
         // Text, not number: the spinner and the wheel-to-change behaviour both
         // fight a canvas, and parsing is ours either way.
@@ -99,7 +107,9 @@ export function NumberField({
         aria-label={label}
         aria-labelledby={labelledBy}
         disabled={disabled}
-        value={draft ?? value.toFixed(decimals)}
+        value={draft ?? String(Number(value.toFixed(decimals)))}
+        // A click is for typing another number, not for editing this one.
+        onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => edit(event.target.value)}
         onBlur={() => commit()}
         onKeyDown={(event) => {
@@ -119,13 +129,10 @@ export function NumberField({
           // meant to zoom or pick a tool.
           event.stopPropagation()
         }}
-        className={cn(
-          "h-6 px-1.5 text-right tabular-nums",
-          className ?? "w-12"
-        )}
+        className="h-full w-12 rounded-none border-0 bg-transparent p-0 text-right text-[length:inherit] text-inherit outline-none disabled:text-inherit"
       />
-      {unit && <span>{unit}</span>}
-    </span>
+      {unit}
+    </label>
   )
 }
 
@@ -173,10 +180,10 @@ export function SliderSetting({
   // canvas's size slider and the editor's are two controls over one value.
   const id = useId()
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-1">
+      <div className="flex h-5 items-center justify-between gap-2">
         <span className="flex items-center gap-1.5">
-          <Label id={id} className="text-xs">
+          <Label id={id} className={cn("text-ink-2", disabled && "text-ink-3")}>
             {label}
           </Label>
           {changed && <ChangedDot />}

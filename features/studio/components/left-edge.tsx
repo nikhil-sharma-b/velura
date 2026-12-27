@@ -10,7 +10,6 @@ import {
 import { type ComponentProps, useState } from "react"
 
 import {
-  type Engine,
   type EngineSnapshot,
   isSelectionTool,
   type LayerSummary,
@@ -21,7 +20,7 @@ import { cn } from "@/lib/utils"
 
 import { type RunCommand, transformCommand } from "../lib/studio-commands"
 import type { StudioEdges } from "../lib/use-studio-edges"
-import { ShapeEraserIcon, SmudgeToolIcon } from "./brush-icon"
+import { SmudgeToolIcon } from "./brush-icon"
 import { IconButton } from "./icon-button"
 import { EdgePin, StudioEdge } from "./studio-edge"
 
@@ -60,7 +59,6 @@ export const DIMMED_TOOL =
  * the layer in hand is dimmed.
  */
 export function LeftEdge({
-  engine,
   snapshot,
   layer,
   intoMask,
@@ -70,14 +68,9 @@ export function LeftEdge({
   canTransform,
   runCommand,
 }: {
-  engine: Pick<Engine, "dispatch">
   snapshot: Pick<
     EngineSnapshot,
-    | "imageTransform"
-    | "layerTransform"
-    | "tool"
-    | "vectorEraser"
-    | "vectorTransform"
+    "imageTransform" | "layerTransform" | "tool" | "vectorTransform"
   >
   /** The layer in hand, which decides what each tool can do. */
   layer: LayerSummary | undefined
@@ -100,10 +93,6 @@ export function LeftEdge({
   const onPlacedPhoto = layer?.kind === "raster" && layer.image && !intoMask
   const paintDimmed = untouchable || (isVector && !intoMask) || !!onPlacedPhoto
   const eraserDimmed = untouchable || !!onPlacedPhoto
-  // On a vector layer the eraser is two: one takes the pixels under its tip,
-  // the other whole shapes. A press while it is held swaps them.
-  const vectorErasing = isVector && !intoMask
-  const shapeEraser = vectorErasing && snapshot.vectorEraser === "object"
   const transforming =
     !!snapshot.imageTransform ||
     !!snapshot.layerTransform ||
@@ -142,31 +131,14 @@ export function LeftEdge({
           <PaintBrushIcon />
         </EdgeTool>
         <EdgeTool
-          label={
-            !vectorErasing
-              ? "Eraser tool"
-              : shapeEraser
-                ? "Shape eraser tool"
-                : "Pixel eraser tool"
-          }
-          detail={
-            vectorErasing
-              ? `Press again for the ${shapeEraser ? "pixel" : "shape"} eraser`
-              : "Works on paint and vector layers"
-          }
+          label="Eraser tool"
+          detail="Works on paint and vector layers"
           command="tool.eraser"
           active={held === "eraser"}
           dimmed={eraserDimmed}
-          onClick={() => {
-            if (vectorErasing && held === "eraser")
-              void engine.dispatch({
-                type: "setVectorEraser",
-                mode: shapeEraser ? "pixel" : "object",
-              })
-            pick("eraser")
-          }}
+          onClick={() => pick("eraser")}
         >
-          {shapeEraser ? <ShapeEraserIcon /> : <EraserIcon />}
+          <EraserIcon />
         </EdgeTool>
         <EdgeTool
           label="Smudge tool"

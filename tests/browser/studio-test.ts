@@ -19,6 +19,30 @@ export const test = base.extend({
 
 export { expect }
 
+/** The brush dot on the bottom edge, named by what it is set to. */
+export const brushDot = (page: Page) =>
+  page.getByRole("button", { name: /^Brush settings:/ })
+
+/** The card the dot opens, whether or not it is open. */
+export const brushCard = (page: Page) =>
+  page.getByRole("dialog", { name: "Brush settings" })
+
+/** Opens the brush card, which says what the tool in the hand is set to. */
+export async function openBrushCard(page: Page) {
+  await brushDot(page).click()
+  await expect(brushCard(page)).toBeVisible()
+  return brushCard(page)
+}
+
+/** Opens the brush editor, from the last row of the brush card. */
+export async function openBrushEditor(page: Page) {
+  const card = await openBrushCard(page)
+  await card.getByRole("button", { name: "Edit brush…" }).click()
+  const editor = page.getByRole("region", { name: "Brush editor" })
+  await expect(editor).toBeVisible()
+  return editor
+}
+
 /** Opens the layer panel, in place of the layers' thumbnails. */
 export async function showLayers(page: Page) {
   await page.getByRole("button", { name: "Show layers" }).click()

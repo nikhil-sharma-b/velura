@@ -1,4 +1,4 @@
-import { expect, test, showLayers } from "./studio-test"
+import { expect, test, showLayers, openBrushCard } from "./studio-test"
 
 test("the eraser leaves a trail while it is down, and the trail fades once it lifts", async ({
   page,
@@ -59,7 +59,7 @@ test("erasing on a vector layer is not turned away", async ({ page }) => {
   await expect(page.getByText("holds shapes")).toHaveCount(0)
 })
 
-test("on a vector layer a second press of the eraser swaps pixels for shapes", async ({
+test("on a vector layer the brush card says what the eraser takes, and E swaps it", async ({
   page,
 }) => {
   await page.goto("/")
@@ -69,16 +69,35 @@ test("on a vector layer a second press of the eraser swaps pixels for shapes", a
   )
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  const pixel = page.getByRole("button", { name: "Pixel eraser tool" })
-  const shape = page.getByRole("button", { name: "Shape eraser tool" })
-  await pixel.click()
-  await expect(pixel).toHaveAttribute("aria-pressed", "true")
-  await pixel.click()
-  await expect(shape).toHaveAttribute("aria-pressed", "true")
-  await shape.click()
-  await expect(pixel).toHaveAttribute("aria-pressed", "true")
+  const eraser = page.getByRole("button", { name: "Eraser tool" })
+  await eraser.click()
+  const card = await openBrushCard(page)
+  const pixels = card.getByRole("radio", { name: "Pixels" })
+  const shapes = card.getByRole("radio", { name: "Shapes" })
+  await expect(pixels).toBeChecked()
+  await shapes.click()
+  await expect(shapes).toBeChecked()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("e")
+  await openBrushCard(page)
+  await expect(pixels).toBeChecked()
+  // With the card open too, which shows it.
+  await page.keyboard.press("e")
+  await expect(shapes).toBeChecked()
+  await page.keyboard.press("Escape")
+  // A second press of the button is not one of them.
+  await eraser.click()
+  await expect(eraser).toHaveAttribute("aria-pressed", "true")
+  await openBrushCard(page)
+  await expect(shapes).toBeChecked()
+  await page.keyboard.press("Escape")
   // The tip is still chosen beside it, not by the second press.
   await expect(
     page.getByRole("dialog", { name: "Choose an eraser" })
   ).toHaveCount(0)
+
+  // Pixels are all there are to take from a paint layer.
+  await page.getByRole("button", { name: "Add layer", exact: true }).click()
+  await openBrushCard(page)
+  await expect(card.getByRole("radiogroup", { name: "Erases" })).toHaveCount(0)
 })

@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import {
+  expect,
+  test,
+  showLayers,
+  brushDot,
+  openBrushCard,
+} from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -101,23 +107,19 @@ test("a selected object's fill colour and outline width change from the shape op
   // A fill-only object has no outline to colour until it has one.
   await expect(options.getByLabel("Outline colour")).toBeDisabled()
 
-  // An outline, widened from the width on the bottom edge, reaches past the edge the fill
+  // An outline, widened from the brush dot, reaches past the edge the fill
   // stopped at.
   await options.getByRole("switch", { name: "Outline", exact: true }).click()
   await page.keyboard.press("Escape")
-  const sizeSetting = page.getByRole("button", { name: /^Width:/ })
-  await sizeSetting.click()
-  const width = page
-    .getByRole("dialog", { name: "Width adjustment" })
-    .getByRole("textbox", { name: "Outline width" })
+  const width = (await openBrushCard(page)).getByRole("textbox", {
+    name: "Outline width",
+  })
   await expect(width).toBeEnabled()
   await width.fill("24")
   await width.press("Enter")
   await expect(width).toHaveValue("24")
-  // Escape rather than the trigger: an open popover is modal, so the rest of
-  // the studio, its trigger included, is out of the accessibility tree.
   await page.keyboard.press("Escape")
-  await expect(sizeSetting).toHaveAccessibleName("Width: 24 px")
+  await expect(brushDot(page)).toHaveAccessibleName(/outline width 24 px/)
 
   // The colour last, with the options left open: a colour lands on the next
   // frame, and closing the options first would drop it.
@@ -194,16 +196,16 @@ test("with a vector tool in hand the size setting is the outline width", async (
   await page.getByRole("button", { name: "Vector brush tool" }).click()
 
   // The size setting now reads the width a vector stroke is drawn at.
-  const size = page.getByRole("button", { name: /^Width:/ })
-  await expect(size).toHaveAccessibleName("Width: 4 px")
-  await size.click()
-  const field = page
-    .getByRole("dialog", { name: "Width adjustment" })
-    .getByRole("textbox", { name: "Outline width" })
+  const dot = brushDot(page)
+  await expect(dot).toHaveAccessibleName(/size 4 px/)
+  const field = (await openBrushCard(page)).getByRole("textbox", {
+    name: "Size",
+    exact: true,
+  })
   await field.fill("9")
   await field.press("Enter")
   await page.keyboard.press("Escape")
-  await expect(size).toHaveAccessibleName("Width: 9 px")
+  await expect(dot).toHaveAccessibleName(/size 9 px/)
 
   // The shape options read the same width, and send the artist to the edge.
   await expect(
@@ -212,7 +214,9 @@ test("with a vector tool in hand the size setting is the outline width", async (
   await page.getByRole("button", { name: /^Shape:/ }).click()
   const options = page.getByRole("dialog", { name: "Shape adjustment" })
   await expect(
-    options.getByText("Outline width is set with Width on the bottom edge.")
+    options.getByText(
+      "Outline width is set with the brush dot on the bottom edge."
+    )
   ).toBeVisible()
   await expect(
     options.getByRole("textbox", { name: "Outline width" })
@@ -221,7 +225,7 @@ test("with a vector tool in hand the size setting is the outline width", async (
 
   // Back to the pixel brush, the setting is its size again.
   await page.getByRole("button", { name: "Brush tool", exact: true }).click()
-  await expect(page.getByRole("button", { name: /^Size:/ })).toBeVisible()
+  await expect(dot).not.toHaveAccessibleName(/size 9 px/)
 })
 
 test("two curves selected whole join from the objects' actions", async ({

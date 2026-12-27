@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { PNG } from "pngjs"
 
+import { brushCard, brushDot } from "./studio-test"
+
 /**
  * The studio's tools live in its four edges: out of sight until the pen rests
  * by one, gone the moment a stroke starts, and pinned open by choice.
@@ -276,13 +278,11 @@ test("a popover opened by key keeps its edge until it closes", async ({
 }) => {
   await openStudio(page)
   await page.keyboard.press("Tab")
-  const size = page.getByRole("button", { name: /^Size:/ })
+  const size = brushDot(page)
   await size.focus()
   await shown(edge(page, "bottom"))
   await page.keyboard.press("Enter")
-  await expect(
-    page.getByRole("dialog", { name: "Size adjustment" })
-  ).toBeVisible()
+  await expect(brushCard(page)).toBeVisible()
   await shown(edge(page, "bottom"))
   await page.keyboard.press("Escape")
   await expect(size).toBeFocused()

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, openBrushCard, openBrushEditor } from "./studio-test"
 
 /** The docked brush editor, which names the brush in the hand. */
 function editor(page: Page) {
@@ -63,7 +63,7 @@ test("shelves the brushes ported from Krita in Krita's sets", async ({
     .getByRole("button", { name: "Paint with Chalk Grainy", exact: true })
     .click()
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await expect(editor(page)).toContainText("Chalk Grainy")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Choose brush:/ }).click()
@@ -93,7 +93,7 @@ test("search finds a ported brush by name and selects it", async ({ page }) => {
   await chalk.click()
   // Choosing a brush puts it in the hand and closes the library.
   await expect(library(page)).toHaveCount(0)
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await expect(editor(page)).toContainText("Chalk Grainy")
 })
 
@@ -118,7 +118,7 @@ test("the studio opens with a ready-made brush already in the hand", async ({
   // Without opening anything: the pen is on a brush from the library, not on
   // the engine's dynamics-free default.
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await expect(editor(page)).toContainText("Pencil")
   await expect(editor(page).getByText("No changes")).toBeVisible()
 })
@@ -131,7 +131,7 @@ test("a built-in is picked up, and cannot be deleted", async ({ page }) => {
 
   // The brush in the hand is the one chosen: the editor titles what it holds.
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await expect(editor(page)).toContainText("Charcoal")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Choose brush:/ }).click()
@@ -252,7 +252,7 @@ test("the brush and size a document was left with are restored", async ({
   await library(page)
     .getByRole("button", { name: "Paint with Inking pen", exact: true })
     .click()
-  await page.getByRole("button", { name: /^Size:/ }).click()
+  await openBrushCard(page)
   const size = page.getByRole("slider", { name: "Size", exact: true })
   await size.focus()
   await size.press("ArrowRight")
@@ -266,12 +266,12 @@ test("the brush and size a document was left with are restored", async ({
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: /^Size:/ }).click()
+  await openBrushCard(page)
   await expect(
     page.getByRole("slider", { name: "Size", exact: true })
   ).toHaveAttribute("aria-valuenow", left ?? "")
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await expect(editor(page)).toContainText("Inking pen")
 })
 
