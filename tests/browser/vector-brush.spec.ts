@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises"
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, test, showLayers, openBrushCard } from "./studio-test"
 import { PNG } from "pngjs"
 import { BUILTIN_VECTOR_BRUSHES } from "../../engine/brush/vector-brush"
 
-test("the solid vector brush sets its tapers from the tool options", async ({
+test("the solid vector brush sets its tapers in the brush card, and a pressure one says why not", async ({
   page,
 }) => {
   await page.goto("/")
@@ -19,33 +19,31 @@ test("the solid vector brush sets its tapers from the tool options", async ({
     .getByRole("button", { name: "Add vector layer" })
     .click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
-  // Pressure is the default, with no taper to set.
-  await expect(page.getByRole("button", { name: /^Taper:/ })).toHaveCount(0)
-  const tool = page.getByRole("button", { name: "Brush tool", exact: true })
-  const place = await tool.boundingBox()
+  // Pressure is the default, and shapes both ends itself.
+  const card = await openBrushCard(page)
+  const start = card.getByRole("textbox", { name: "Start taper" })
+  const end = card.getByRole("textbox", { name: "End taper" })
+  await expect(start).toBeDisabled()
+  await expect(end).toBeDisabled()
+  await card.getByRole("group", { name: "Taper" }).hover()
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "Pressure shapes the ends of this brush"
+  )
+  await page.keyboard.press("Escape")
+  await expect(card).toBeHidden()
   await page.getByRole("button", { name: /^Choose vector brush/ }).click()
   await page
     .getByRole("dialog", { name: "Choose a vector brush" })
     .getByRole("button", { name: /Solid vector brush/ })
     .click()
-  const taper = page.getByRole("button", { name: /^Taper:/ })
-  await expect(taper).toHaveAccessibleName("Taper: None")
-  // It joins the tool's own options, and nothing on the edges moves.
-  await expect(
-    page.getByTestId("tool-options").getByRole("button", { name: /^Taper:/ })
-  ).toBeVisible()
-  expect(await tool.boundingBox()).toEqual(place)
-  await taper.click()
-  for (const [name, value] of [
-    ["Start taper", "30"],
-    ["End taper", "50"],
-  ]) {
-    const field = page.getByRole("textbox", { name })
-    await field.fill(value)
-    await field.press("Enter")
-  }
-  await page.keyboard.press("Escape")
-  await expect(taper).toHaveAccessibleName("Taper: Start 30%, end 50%")
+  await openBrushCard(page)
+  await start.fill("30")
+  await start.press("Enter")
+  // Half the stroke is as far as one end can go.
+  await end.fill("80")
+  await end.press("Enter")
+  await expect(start).toHaveValue("30")
+  await expect(end).toHaveValue("50")
 })
 
 test("pick a preset, draw, and apply another preset to the selected stroke", async ({

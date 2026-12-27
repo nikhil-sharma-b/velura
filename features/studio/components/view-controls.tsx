@@ -25,7 +25,7 @@ export function ViewControls({
     <div
       role="group"
       aria-label="View controls"
-      className="flex items-center gap-3"
+      className="flex items-center gap-5.5"
     >
       {/* Typed as a percentage, dispatched as a factor: the view only knows
           how to scale by a ratio, and the ratio that lands on the asked-for
@@ -38,7 +38,7 @@ export function ViewControls({
         step={1}
         decimals={0}
         unit="%"
-        className="w-10 border-transparent bg-transparent text-ink-2 hover:border-hairline"
+        className="text-meta text-ink-2"
         onCommit={(percent) =>
           void engine.dispatch({
             type: "zoomView",

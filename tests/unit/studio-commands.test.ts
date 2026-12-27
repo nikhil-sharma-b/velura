@@ -1,15 +1,15 @@
 import { describe, expect, mock, test } from "bun:test"
-import type {
-  Engine,
-  EngineCommand,
-  LayerSummary,
-  NodeTransform,
+import {
+  DEFAULT_SHAPE_STYLE,
+  type Engine,
+  type EngineCommand,
+  type LayerSummary,
+  type NodeTransform,
 } from "../../engine"
 import { createKeybindResolver } from "../../features/commands/lib/resolver"
 import {
   canRunStudioCommand,
   runStudioCommand,
-  steppedRadius,
   studioCommands,
   type StudioContext,
   transformCommand,
@@ -211,8 +211,12 @@ describe("default keys", () => {
 })
 
 describe("the size keys", () => {
-  const resized = (tool: string, key: string) => {
-    const { engine, sent } = fakeEngine([raster("a")], "a", { tool })
+  const resized = (
+    tool: string,
+    key: string,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const { engine, sent } = fakeEngine([raster("a")], "a", { tool, ...extra })
     createKeybindResolver(studioCommands, () => context(engine)).keydown({
       key,
       shiftKey: false,
@@ -229,34 +233,104 @@ describe("the size keys", () => {
 
   test("change the smudge's own size while smudge is in the hand", () => {
     expect(resized("smudge", "]")).toEqual([
-      { type: "setSmudge", radius: steppedRadius(16, 1)! },
+      { type: "setSmudge", radius: expect.closeTo(18.4) },
     ])
     expect(resized("smudge", "[")).toEqual([
-      { type: "setSmudge", radius: steppedRadius(16, -1)! },
+      { type: "setSmudge", radius: expect.closeTo(13.913) },
     ])
   })
 
   test("change the brush's and the eraser's in theirs", () => {
-    expect(resized("brush", "]")).toEqual([
-      { type: "setBrush", radius: steppedRadius(10, 1)! },
-    ])
+    expect(resized("brush", "]")).toEqual([{ type: "setBrush", radius: 11.5 }])
     expect(resized("eraser", "[")).toEqual([
-      { type: "setEraser", radius: steppedRadius(10, -1)! },
+      { type: "setEraser", radius: expect.closeTo(8.696) },
     ])
+  })
+
+  test("change the outline's width while a vector tool is in the hand", () => {
+    const outlined = { ...DEFAULT_SHAPE_STYLE, stroke: true, strokeWidth: 20 }
+    expect(resized("rectangle", "]", { shapeStyle: outlined })).toEqual([
+      { type: "setShapeStyle", strokeWidth: 23 },
+    ])
+    // The vector brush is all outline, whatever the shapes are given.
+    expect(
+      resized("pressure", "[", { shapeStyle: DEFAULT_SHAPE_STYLE })
+    ).toEqual([{ type: "setShapeStyle", strokeWidth: 3 }])
+    // The selected objects' own, before what a new shape is given.
+    expect(
+      resized("objectSelect", "]", {
+        shapeStyle: DEFAULT_SHAPE_STYLE,
+        selectionStyle: { ...outlined, strokeWidth: 40 },
+      })
+    ).toEqual([{ type: "setShapeStyle", strokeWidth: 46 }])
+  })
+
+  test("leave a shape with no outline alone", () => {
+    expect(
+      resized("rectangle", "]", { shapeStyle: DEFAULT_SHAPE_STYLE })
+    ).toEqual([])
   })
 })
 
-describe("size steps", () => {
-  test("multiply, but never by less than half a pixel", () => {
-    expect(steppedRadius(100, 1)).toBeCloseTo(115)
-    expect(steppedRadius(1, 1)).toBe(1.5)
-    expect(steppedRadius(1, -1)).toBe(0.5)
+describe("the eraser's key", () => {
+  const pressed = (
+    extra: Record<string, unknown>,
+    layer: Partial<LayerSummary> = { kind: "vector" }
+  ) => {
+    const { engine, sent } = fakeEngine([raster("a", layer)], "a", {
+      vectorEraser: "pixel",
+      paintingMask: false,
+      ...extra,
+    })
+    createKeybindResolver(studioCommands, () => context(engine)).keydown({
+      key: "e",
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      repeat: false,
+      defaultPrevented: false,
+      target: null,
+      preventDefault: () => {},
+    })
+    return sent
+  }
+  const TAKEN_UP = { type: "setTool", tool: "eraser" } as const
+
+  test("takes the eraser up", () => {
+    expect(pressed({ tool: "brush" })).toEqual([TAKEN_UP])
   })
 
-  test("stop at the bounds", () => {
-    expect(steppedRadius(0.5, -1)).toBeUndefined()
-    expect(steppedRadius(200, 1)).toBeUndefined()
-    expect(steppedRadius(190, 1)).toBe(200)
+  test("pressed again on a vector layer, swaps pixels and shapes", () => {
+    expect(pressed({ tool: "eraser" })).toEqual([
+      { type: "setVectorEraser", mode: "object" },
+    ])
+    expect(pressed({ tool: "eraser", vectorEraser: "object" })).toEqual([
+      { type: "setVectorEraser", mode: "pixel" },
+    ])
+  })
+
+  test("swaps nothing where there are no shapes to take", () => {
+    expect(pressed({ tool: "eraser" }, {})).toEqual([TAKEN_UP])
+    expect(
+      pressed({ tool: "eraser", paintingMask: true }, {
+        kind: "vector",
+        mask: { enabled: true },
+      } as Partial<LayerSummary>)
+    ).toEqual([TAKEN_UP])
+  })
+
+  test("its button and the palette only take it up", () => {
+    const { engine, sent } = fakeEngine(
+      [raster("a", { kind: "vector" })],
+      "a",
+      {
+        tool: "eraser",
+        vectorEraser: "pixel",
+      }
+    )
+    runStudioCommand("tool.eraser", context(engine))
+    expect(sent).toEqual([TAKEN_UP])
   })
 })
 
@@ -758,6 +832,7 @@ describe("filter commands", () => {
       const { engine, sent } = fakeEngine([raster("a")], "a", {
         tool: "node",
         vectorNodes,
+        shapeStyle: { ...DEFAULT_SHAPE_STYLE, stroke: true },
         view: { zoom: 4 },
       })
       const resolver = createKeybindResolver(studioCommands, () =>
@@ -800,7 +875,7 @@ describe("filter commands", () => {
     ])
     expect(run([]).map((c) => c.type)).toEqual([
       "rotateView",
-      "setBrush",
+      "setShapeStyle",
       "flipView",
       "setTool",
     ])

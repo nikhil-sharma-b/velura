@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, test, showLayers, openBrushEditor } from "./studio-test"
 import type { Modulator } from "../../engine/brush/dynamics"
 import type { TipSelectionMode } from "../../engine/brush/tip-sets"
 
@@ -671,8 +671,7 @@ test("on a vector layer a wet brush says the layer holds shapes", async ({
     "ready"
   )
   await showLayers(page)
-  await page.getByRole("button", { name: "Brush editor" }).click()
-  const editor = page.getByRole("region", { name: "Brush editor" })
+  const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await editor.getByRole("switch", { name: "Wet" }).click()
   await expect(editor.getByRole("switch", { name: "Wet" })).toHaveAttribute(

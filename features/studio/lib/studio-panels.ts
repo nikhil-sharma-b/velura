@@ -16,6 +16,7 @@ const OPEN_AT_FIRST = {
   brushLibrary: false,
   vectorBrushes: false,
   erasers: false,
+  brushCard: false,
   penSettings: false,
 }
 

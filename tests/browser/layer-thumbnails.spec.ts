@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, test, showLayers, brushDot } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -117,7 +117,7 @@ test("a group shows its children together, and a mask sits beside its layer", as
   // A group's thumbnail scales its children down further than a layer row
   // does, and the default pencil line thins out to nothing at that size on
   // CI's software rasteriser. A broad stroke survives the reduction.
-  const size = page.getByRole("button", { name: /^Size:/ })
+  const size = brushDot(page)
   const initial = (await size.getAttribute("aria-label"))!
   for (let press = 0; press < 10; press++) await page.keyboard.press("]")
   await expect(size).not.toHaveAttribute("aria-label", initial)

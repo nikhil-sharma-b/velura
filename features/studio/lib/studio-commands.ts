@@ -14,6 +14,7 @@ import { createRegistry, type Command } from "@/features/commands/lib/registry"
 
 import { findSummary, leafCount } from "./layer-tree"
 import { writeRulersVisible } from "./ruler-preference"
+import { markTarget, steppedSize, toolSize } from "./tool-settings"
 
 /** One press of a zoom key or button, which is a comfortable step by eye. */
 export const ZOOM_STEP = 1.25
@@ -29,15 +30,6 @@ const NODE_NUDGE_FAR = 20
 const NODE_SCALE_STEP = 2
 /** A rotate key's turn of the selected nodes: 15°, as in Inkscape. */
 const NODE_ROTATE_STEP = Math.PI / 12
-
-/**
- * One press of a size key. Multiplicative, because the step an artist wants
- * between 2px and 3px is not the step they want between 100px and 101px.
- */
-const SIZE_STEP = 1.15
-/** The radius bounds the size slider offers, so the keys cannot leave them. */
-export const MIN_RADIUS = 0.5
-export const MAX_RADIUS = 200
 
 /** What the studio's commands act on, read fresh each time one runs. */
 export interface StudioContext {
@@ -337,23 +329,6 @@ function alignCommands(): StudioCommand[] {
 }
 
 /**
- * The radius one press of a size key steps to, from the one in the hand, or
- * nothing when it is already at the bound.
- */
-export function steppedRadius(
-  radius: number,
-  direction: 1 | -1
-): number | undefined {
-  const next = direction > 0 ? radius * SIZE_STEP : radius / SIZE_STEP
-  // A step that rounds back to where it started would make the key look dead
-  // at the small end, where the multiplicative step is under half a pixel.
-  const nudged =
-    direction > 0 ? Math.max(next, radius + 0.5) : Math.min(next, radius - 0.5)
-  const clamped = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, nudged))
-  return clamped === radius ? undefined : clamped
-}
-
-/**
  * Size is read from the engine rather than closed over, so holding the key
  * steps from the size the last press left rather than repeating one.
  */
@@ -362,19 +337,19 @@ function resize(direction: 1 | -1): Pick<StudioCommand, "run" | "available"> {
     available: hasEngine,
     run: ({ engine }) => {
       if (!engine) return
-      const current = engine.getSnapshot()
       // Whichever tool is in the hand keeps its own size.
-      const [type, from] =
-        current.tool === "smudge"
-          ? (["setSmudge", current.smudge.radius] as const)
-          : current.tool === "eraser"
-            ? (["setEraser", current.eraser.shape.radius] as const)
-            : (["setBrush", current.brush.shape.radius] as const)
-      const radius = steppedRadius(from, direction)
-      if (radius === undefined) return
-      void engine.dispatch({ type, radius })
+      const size = toolSize(engine.getSnapshot())
+      const next = size.disabled ? undefined : steppedSize(size, direction)
+      if (next === undefined) return
+      void engine.dispatch(size.set(next))
     },
   }
+}
+
+/** The eraser is in the hand over shapes, which it can take whole. */
+function erasingShapes(engine: Engine): boolean {
+  const snapshot = engine.getSnapshot()
+  return snapshot.tool === "eraser" && markTarget(snapshot).onVectorLayer
 }
 
 /**
@@ -466,7 +441,24 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Eraser tool",
       category: "Tools",
       keybinds: ["e"],
-      ...dispatching({ type: "setTool", tool: "eraser" }),
+      // Pressed again over shapes, the key swaps what the eraser takes, as
+      // Erases on the brush card does; held down, it does not go on swapping.
+      repeat: false,
+      available: hasEngine,
+      run: ({ engine }, key) => {
+        if (!engine) return
+        void engine.dispatch(
+          key && erasingShapes(engine)
+            ? {
+                type: "setVectorEraser",
+                mode:
+                  engine.getSnapshot().vectorEraser === "pixel"
+                    ? "object"
+                    : "pixel",
+              }
+            : { type: "setTool", tool: "eraser" }
+        )
+      },
     },
     {
       // S, free of every other default; Shift+S is the node tool's.

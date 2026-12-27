@@ -2,25 +2,25 @@
 
 import type { ComponentProps, ReactNode } from "react"
 
-import type { EngineSnapshot, ShapeStyle } from "@/engine"
+import type { EngineSnapshot } from "@/engine"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
 
-import type { OpenPanels } from "../lib/studio-panels"
+import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { BrushChooser, type BrushChooserProps } from "./brush-chooser"
-import { BrushDot } from "./brush-dot"
+import { BrushDot, type BrushDotProps } from "./brush-dot"
 import { ColourSwatches } from "./colour-swatches"
 import { QuickSettings } from "./quick-settings"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { ViewControls } from "./view-controls"
 
 /**
- * The bottom edge: what the tool in the hand marks with, in the middle; its
- * other settings on the left; and how large the painting is seen on the right.
+ * The bottom edge: what the tool in the hand marks with, in the middle, and
+ * how large the painting is seen on the right. Everything in the middle is one
+ * size for every tool, so nothing moves as they change.
  */
 export function BottomEdge({
   snapshot,
-  shapeOptions,
   palettes,
   open,
   colourPanel,
@@ -29,22 +29,26 @@ export function BottomEdge({
   runCommand,
   engine,
   intoMask,
+  onVectorLayer,
   setOpen,
-  onToggleBrushEditor,
-  brushEditorButtonRef,
+  onSizing,
+  onEditBrush,
+  brushDotRef,
   penStore,
   ...chooser
-}: Omit<BrushChooserProps, "snapshot"> &
-  Omit<ComponentProps<typeof QuickSettings>, "open" | "snapshot"> & {
+}: Omit<BrushChooserProps, "open" | "setOpen" | "snapshot"> &
+  Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> &
+  Pick<ComponentProps<typeof QuickSettings>, "penStore"> & {
     snapshot: EngineSnapshot
-    /** The selected objects' style, or with none selected what the tool gives. */
-    shapeOptions: ShapeStyle
     palettes: PaletteStore
     open: OpenPanels
+    setOpen: SetPanelOpen
     /** Opens in place above the swatches, and hides with the edge. */
     colourPanel: ReactNode
     onToggleColour(): void
     edges: StudioEdges
+    /** The brush dot, which takes focus back when the brush editor closes. */
+    brushDotRef: BrushDotProps["ref"]
   }) {
   return (
     <StudioEdge edge="bottom" edges={edges}>
@@ -58,19 +62,14 @@ export function BottomEdge({
           {colourPanel}
         </aside>
       )}
-      {/* On a window too narrow for all three, these stand above the row. They
-          start clear of the corner, where Next puts its badge in development. */}
-      <div className="absolute bottom-9 left-18 flex h-8 items-center max-[940px]:bottom-21">
+      {/* Clear of the corner, where Next puts its badge in development. */}
+      <div className="absolute bottom-9 left-18 flex h-8 items-center">
         <QuickSettings
           engine={engine}
           snapshot={snapshot}
-          intoMask={intoMask}
           open={open}
           setOpen={setOpen}
-          onToggleBrushEditor={onToggleBrushEditor}
-          brushEditorButtonRef={brushEditorButtonRef}
           penStore={penStore}
-          runCommand={runCommand}
         />
       </div>
       <div className="absolute bottom-9 left-1/2 flex h-8 -translate-x-1/2 items-center">
@@ -92,9 +91,16 @@ export function BottomEdge({
           />
         </div>
         <BrushDot
+          ref={brushDotRef}
           engine={engine}
           snapshot={snapshot}
-          shapeOptions={shapeOptions}
+          intoMask={intoMask}
+          onVectorLayer={onVectorLayer}
+          open={open}
+          setOpen={setOpen}
+          onSizing={onSizing}
+          onEditBrush={onEditBrush}
+          runCommand={runCommand}
         />
       </div>
       <div className="absolute right-6 bottom-9 flex h-8 items-center">

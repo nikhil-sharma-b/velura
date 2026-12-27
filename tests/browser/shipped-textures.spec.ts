@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, openBrushEditor } from "./studio-test"
 
 /**
  * The textures shipped from Krita's default resources (brush library 01).
@@ -22,8 +22,7 @@ async function openEditor(page: Page, fetched: string[]) {
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Brush editor" }).click()
-  return page.getByRole("region", { name: "Brush editor" })
+  return openBrushEditor(page)
 }
 
 test("a shipped paper is offered at once and fetched only when chosen", async ({

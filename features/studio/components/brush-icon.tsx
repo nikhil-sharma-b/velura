@@ -8,7 +8,6 @@ import {
   SprayBottleIcon,
   MarkerCircleIcon,
   EraserIcon,
-  SquareIcon,
   WaveformIcon,
 } from "@phosphor-icons/react"
 
@@ -123,20 +122,6 @@ export function SmudgeToolIcon({ className }: { className?: string }) {
         />
       </g>
     </svg>
-  )
-}
-
-/** The eraser that takes whole shapes, badged with one. */
-export function ShapeEraserIcon({ className }: { className?: string }) {
-  return (
-    <span className="relative inline-flex size-5 items-center justify-center">
-      <EraserIcon className={className} />
-      <SquareIcon
-        aria-hidden="true"
-        className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-primary p-px text-primary-foreground"
-        weight="fill"
-      />
-    </span>
   )
 }
 

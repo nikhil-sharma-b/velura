@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, openBrushEditor } from "./studio-test"
 
 import type { Brush } from "../../engine/brush/brush"
 import { FLUID_BRUSHES } from "../../engine/brush/presets"
@@ -103,7 +103,7 @@ for (const name of NAMES)
     await paintWith(page, name).click()
     // Choosing a brush puts it in the hand and closes the library.
     await expect(library(page)).toHaveCount(0)
-    await page.getByRole("button", { name: "Brush editor" }).click()
+    await openBrushEditor(page)
     await expect(editor(page)).toContainText(name)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
     await expect(
@@ -130,7 +130,7 @@ for (const name of NAMES)
       })
     ).toBeVisible()
     await paintWith(page, `${name} copy`).click()
-    await page.getByRole("button", { name: "Brush editor" }).click()
+    await openBrushEditor(page)
     await expect(editor(page)).toContainText(`${name} copy`)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
     await expect(

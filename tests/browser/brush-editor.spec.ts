@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import {
+  expect,
+  test,
+  brushDot,
+  openBrushCard,
+  openBrushEditor,
+} from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -29,8 +35,7 @@ function editor(page: Page) {
 
 async function openEditor(page: Page) {
   await openStudio(page)
-  await page.getByRole("button", { name: "Brush editor" }).click()
-  await expect(editor(page)).toBeVisible()
+  await openBrushEditor(page)
 }
 
 /**
@@ -42,8 +47,8 @@ function slider(page: Page, name: string) {
 }
 
 /**
- * The diameter the size field holds, in the "12.0" form it is written in — the
- * unit sits beside the field, so the value alone is what is compared.
+ * The diameter the size field holds, as it is written there — the unit sits
+ * beside the field, so the value alone is what is compared.
  *
  * Read rather than assumed: the studio opens on a brush from the library (25),
  * so what size it starts at is a property of that brush and not of this spec.
@@ -53,14 +58,14 @@ async function diameter(page: Page, offsetPixels = 0): Promise<string> {
   const radius = Number(
     await slider(page, "Size").getAttribute("aria-valuenow")
   )
-  return `${(radius * 2 + offsetPixels).toFixed(1)}`
+  return `${Number((radius * 2 + offsetPixels).toFixed(1))}`
 }
 
 /**
  * The typed field of a setting, as against its slider.
  *
- * By attribute rather than by role: the size popover and the editor each carry
- * a copy of a setting under the same name, and both are what is under test.
+ * By attribute rather than by role: the brush card and the editor each carry a
+ * copy of a setting under the same name, and both are what is under test.
  */
 function field(page: Page, name: string) {
   return page.locator(`input[aria-label="${name}"]`)
@@ -71,15 +76,12 @@ test("size and opacity stay adjustable without opening the editor", async ({
 }) => {
   await openStudio(page)
   await expect(editor(page)).toHaveCount(0)
-  await page.getByRole("button", { name: /^Size:/ }).click()
+  await openBrushCard(page)
   const size = slider(page, "Size")
-  // One press is half a pixel of radius, which is a whole pixel of diameter.
-  const wider = await diameter(page, 1)
+  const wider = Number(await field(page, "Size").inputValue()) + 1
   await size.focus()
   await size.press("ArrowRight")
-  await expect(field(page, "Size")).toHaveValue(wider)
-  await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: /^Opacity:/ }).click()
+  await expect(field(page, "Size")).toHaveValue(`${wider}`)
   const opacity = slider(page, "Opacity")
   await opacity.focus()
   await opacity.press("ArrowLeft")
@@ -87,19 +89,17 @@ test("size and opacity stay adjustable without opening the editor", async ({
 
   // And typing into the field is the other half of the same control: a size
   // asked for exactly, rather than arrived at by dragging.
-  await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: /^Size:/ }).click()
   await field(page, "Size").fill("48")
   await field(page, "Size").press("Enter")
-  await expect(slider(page, "Size")).toHaveAttribute("aria-valuenow", "24")
+  await expect(slider(page, "Size")).toHaveAttribute("aria-valuenow", "48")
 
   // Arrows step it by the same amount the slider moves by — a whole pixel of
   // diameter — and shift takes ten at a time.
   await field(page, "Size").press("ArrowUp")
-  await expect(field(page, "Size")).toHaveValue("49.0")
+  await expect(field(page, "Size")).toHaveValue("49")
   await field(page, "Size").press("Shift+ArrowDown")
-  await expect(field(page, "Size")).toHaveValue("39.0")
-  await expect(slider(page, "Size")).toHaveAttribute("aria-valuenow", "19.5")
+  await expect(field(page, "Size")).toHaveValue("39")
+  await expect(slider(page, "Size")).toHaveAttribute("aria-valuenow", "39")
 })
 
 test("the editor covers shape, grain, rendering and dynamics", async ({
@@ -191,9 +191,9 @@ test("an edit paints immediately and is kept only when it is saved", async ({
   await size.focus()
   await size.press("ArrowRight")
   await expect(field(page, "Size")).toHaveValue(wider)
-  await expect(
-    page.locator(`button[aria-label="Size: ${wider} px"]`)
-  ).toHaveCount(1)
+  await expect(brushDot(page)).toHaveAccessibleName(
+    new RegExp(`: size ${wider} px`)
+  )
 
   const hardness = panel.getByRole("slider", { name: "Hardness" })
   await hardness.focus()
@@ -205,9 +205,9 @@ test("an edit paints immediately and is kept only when it is saved", async ({
   await panel.getByRole("button", { name: "Revert" }).click()
   await expect(panel.getByText("No changes")).toBeVisible()
   await expect(field(page, "Size")).toHaveValue(started)
-  await expect(
-    page.locator(`button[aria-label="Size: ${started} px"]`)
-  ).toHaveCount(1)
+  await expect(brushDot(page)).toHaveAccessibleName(
+    new RegExp(`: size ${started} px`)
+  )
 
   await hardness.focus()
   await hardness.press("ArrowLeft")
@@ -246,7 +246,7 @@ test("a brush is made wet on the Rendering tab, and saved wet it is wet after a 
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await editor(page).getByRole("tab", { name: "Rendering" }).click()
   await expect(
     editor(page).getByRole("switch", { name: "Wet" })
@@ -320,7 +320,7 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
   await expect(wet).toHaveAttribute("aria-checked", "true")
   await expect(pickup).toHaveAttribute("aria-valuenow", "0.8")
@@ -476,7 +476,7 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Brush editor" }).click()
+  await openBrushEditor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
   await expect(fluid).toHaveAttribute("aria-checked", "true")
   for (const [index, name] of settings.entries())
@@ -596,7 +596,7 @@ test("the editor is dismissed from the keyboard and leaves the canvas keys alone
   await panel.getByRole("tab", { name: "Shape" }).focus()
   await page.keyboard.press("Escape")
   await expect(panel).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Brush editor" })).toBeFocused()
+  await expect(brushDot(page)).toBeFocused()
 })
 
 test("at the narrowest window the editor leaves canvas to paint on", async ({

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, brushDot, openBrushEditor } from "./studio-test"
 
 /**
  * What closing a dialog or panel does with focus. Closed by a key, focus goes
@@ -46,16 +46,13 @@ test("the brush editor closed by a click leaves no tooltip; closed by Escape, fo
   page,
 }) => {
   await openStudio(page)
-  const trigger = page.getByRole("button", { name: "Brush editor" })
-  const editor = page.getByRole("region", { name: "Brush editor" })
-
-  await trigger.click()
-  await expect(editor).toBeVisible()
+  const trigger = brushDot(page)
+  const editor = await openBrushEditor(page)
   await editor.getByRole("button", { name: "Close brush editor" }).click()
   await expect(editor).toHaveCount(0)
   await expectNoTooltipOn(page, trigger)
 
-  await trigger.click()
+  await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Shape" }).focus()
   await page.keyboard.press("Escape")
   await expect(editor).toHaveCount(0)

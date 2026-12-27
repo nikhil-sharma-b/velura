@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test } from "./studio-test"
+import { expect, test, openBrushCard } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -70,7 +70,7 @@ test("the app is set in Inter, and sizes and zoom in tabular figures", async ({
     .locator("body")
     .evaluate((body) => getComputedStyle(body).fontFamily)
   expect(family).toMatch(/^"?Inter/)
-  await page.getByRole("button", { name: /^Size:/ }).click()
+  await openBrushCard(page)
   for (const name of ["Zoom level", "Size"])
     await expect(
       page.getByRole("textbox", { name, exact: true, includeHidden: true })
