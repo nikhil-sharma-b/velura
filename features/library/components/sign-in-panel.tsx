@@ -4,9 +4,9 @@ import { Authenticated, AuthLoading, Unauthenticated } from "convex/react"
 import { useRouter } from "next/navigation"
 import { useEffect } from "react"
 
+import { Logo } from "@/components/logo"
 import { Spinner } from "@/components/ui/spinner"
 import { SignInForm } from "@/features/library/components/sign-in-form"
-import { APP_NAME } from "@/lib/constants"
 
 export function SignInPanel() {
   return (
@@ -16,7 +16,9 @@ export function SignInPanel() {
       </AuthLoading>
       <Unauthenticated>
         <div className="flex flex-col gap-2">
-          <h1 className="text-page-title">Sign in to {APP_NAME}</h1>
+          <h1 className="text-page-title text-ink">
+            Sign in to <Logo />
+          </h1>
           <p className="text-sm text-muted-foreground">
             A code arrives by email. Nothing to remember, nothing to leak.
           </p>
