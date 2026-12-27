@@ -101,6 +101,20 @@ test("a tiny brush keeps a ring that can be seen, and a large one gets a dot", a
   expect(dot.y + 2).toBeCloseTo(MIDDLE.y, 0)
 })
 
+test("the ring is back under a pointer that rested while a dialog was open", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await expect(ring(page)).toBeVisible()
+  await page.keyboard.press("ControlOrMeta+k")
+  const search = page.getByRole("combobox", { name: "Search commands" })
+  await expect(search).toBeFocused()
+  await expect(ring(page)).toBeHidden()
+  await page.keyboard.press("Escape")
+  await expect(search).toBeHidden()
+  await expect(ring(page)).toBeVisible()
+})
+
 test("every tool with a tip has the ring, and no other", async ({ page }) => {
   await openStudio(page)
   for (const key of ["e", "s", "b"]) {

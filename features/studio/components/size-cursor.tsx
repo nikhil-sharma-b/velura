@@ -51,10 +51,13 @@ export function SizeCursor({
       // A stroke that runs off the canvas still has the pointer captured.
       if (event.buttons === 0) at.current = null
     }
+    // Entered without a move, as when a dialog over a resting pointer closes.
+    canvas.addEventListener("pointerenter", move)
     canvas.addEventListener("pointermove", move)
     canvas.addEventListener("pointerdown", move)
     canvas.addEventListener("pointerleave", leave)
     return () => {
+      canvas.removeEventListener("pointerenter", move)
       canvas.removeEventListener("pointermove", move)
       canvas.removeEventListener("pointerdown", move)
       canvas.removeEventListener("pointerleave", leave)
@@ -98,11 +101,13 @@ export function SizeCursor({
     // After the effect above has recorded where the pointer went: listeners
     // on one element run in the order they were added.
     place()
+    canvas.addEventListener("pointerenter", place)
     canvas.addEventListener("pointermove", place)
     canvas.addEventListener("pointerdown", place)
     canvas.addEventListener("pointerleave", place)
     return () => {
       observer.disconnect()
+      canvas.removeEventListener("pointerenter", place)
       canvas.removeEventListener("pointermove", place)
       canvas.removeEventListener("pointerdown", place)
       canvas.removeEventListener("pointerleave", place)

@@ -166,6 +166,8 @@ test("pointing at a row dims the canvas around it and previews it larger", async
         clip: { x: box.x + 150, y: box.y + 250, width: 500, height: 100 },
       })
     ).toString("base64")
+  // Clear of the stretch, which the brush's ring would be in.
+  await page.mouse.move(box.x + 300, box.y + 400)
   const plain = await shot()
 
   // Layer 1 picked out: the stroke on Layer 2 is what dims.
