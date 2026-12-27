@@ -429,6 +429,34 @@ describe("status", () => {
     expect(sync.status()).toBe("saved-locally")
   })
 
+  test("a flush asked for while one is failing is tried, and says how it went", async () => {
+    const { remote } = createFakeRemote()
+    const commitFlush = remote.commitFlush
+    let cutOff = () => {}
+    remote.commitFlush = () =>
+      new Promise((_, reject) => {
+        cutOff = () => reject(new Error("network outage"))
+      })
+    const errors: unknown[] = []
+    const sync = createCloudSync({
+      remote,
+      snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
+      tiles: async (hash) => texelsFor(hash),
+      onError: (error) => errors.push(error),
+    })
+
+    const first = sync.flush()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    // The connection is back, and asks for a flush, before the one it took
+    // down has given up.
+    remote.commitFlush = commitFlush
+    const second = sync.flush()
+    cutOff()
+    await Promise.all([first, second])
+    expect(sync.status()).toBe("fully-synced")
+    expect(errors).toEqual([])
+  })
+
   test("a flush cut off by the connection has not failed, only not gone yet", async () => {
     const { remote } = createFakeRemote()
     remote.commitFlush = async () => {

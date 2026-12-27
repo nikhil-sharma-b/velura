@@ -367,25 +367,28 @@ export function createCloudSync(options: {
     } while (queued)
   }
 
+  async function attempt(): Promise<void> {
+    try {
+      await write()
+      failed = false
+    } catch (error) {
+      // One asked for meanwhile is still owed. It may well be the connection,
+      // back in time to be told of what it had cut off.
+      if (queued) return attempt()
+      failed = connected()
+      options.onError?.(error)
+    }
+  }
+
   function flush(): Promise<void> {
     if (running) {
       queued = true
       return running
     }
-    running = write()
-      .then(
-        () => {
-          failed = false
-        },
-        (error) => {
-          failed = connected()
-          options.onError?.(error)
-        }
-      )
-      .finally(() => {
-        running = undefined
-        options.onStatusChange?.()
-      })
+    running = attempt().finally(() => {
+      running = undefined
+      options.onStatusChange?.()
+    })
     // After `running` is set, so the host reading `status()` sees "syncing".
     options.onStatusChange?.()
     return running
