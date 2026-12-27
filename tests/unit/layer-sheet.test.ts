@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
-import { blendModes, type LayerSummary } from "../../engine"
+import { blendModes, filterRefusal, type LayerSummary } from "../../engine"
 import { BLEND_GROUPS } from "../../features/studio/lib/blend-groups"
-import { filterRefusal } from "../../features/studio/lib/filter-refusal"
 import { dropAt, ROW_HEIGHT } from "../../features/studio/lib/layer-drop"
 import { layerRows } from "../../features/studio/lib/layer-tree"
 
@@ -143,8 +142,7 @@ describe("where a dragged layer lands", () => {
 })
 
 describe("why a layer can't take a filter", () => {
-  const reason = (of: LayerSummary, empty = false) =>
-    filterRefusal(of, empty)?.reason
+  const reason = (of: LayerSummary) => filterRefusal(of)?.reason
 
   test("in a word, or nothing where it can", () => {
     expect(reason(layer("Sun"))).toBeUndefined()
@@ -153,11 +151,11 @@ describe("why a layer can't take a filter", () => {
     expect(reason(layer("Photo", { image: {} }))).toBe("Image")
     expect(reason(layer("Branches", { locked: true }))).toBe("Locked")
     expect(reason(layer("Wash", { visible: false }))).toBe("Hidden")
-    expect(reason(layer("Glow"), true)).toBe("Empty")
+    expect(reason(layer("Glow", { empty: true }))).toBe("Empty")
   })
 
   test("and what to do about it, by the layer's name", () => {
-    expect(filterRefusal(layer("Glow"), true)).toEqual({
+    expect(filterRefusal(layer("Glow", { empty: true }))).toEqual({
       reason: "Empty",
       wrong: "Nothing on Glow yet",
       todo: "paint first",

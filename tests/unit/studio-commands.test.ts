@@ -687,6 +687,7 @@ describe("filter commands", () => {
       raster("locked", { locked: true }),
       raster("image", { image: {} } as Partial<LayerSummary>),
       raster("hidden", { visible: false }),
+      raster("bare", { empty: true }),
       group,
       raster("ok"),
     ])
@@ -696,6 +697,7 @@ describe("filter commands", () => {
       expect(why("locked")).toBe("locked is locked")
       expect(why("image")).toBe("image is a placed image")
       expect(why("hidden")).toBe("hidden is hidden")
+      expect(why("bare")).toBe("Nothing on bare yet")
       expect(why("g")).toBe("g is a group")
       expect(why("ok")).toBeUndefined()
     }

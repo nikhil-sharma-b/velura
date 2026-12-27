@@ -107,6 +107,12 @@ test("hovering a row selects it, and the arrows go on from there", async ({
   page,
 }) => {
   await openStudio(page)
+  // Something for Brightness/contrast to work on, or it can't run.
+  await page.mouse.move(500, 300)
+  await page.mouse.down()
+  await page.mouse.move(600, 300, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled()
   const search = await openPalette(page)
   await search.fill("br")
   const row = (name: RegExp) => page.getByRole("option", { name })

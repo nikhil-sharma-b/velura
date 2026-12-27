@@ -5,6 +5,7 @@ import {
   type EngineCommand,
   type FilterKind,
   type LayerSummary,
+  filterRefusal,
   type NodeTransform,
   canJoin,
   type JoinMode,
@@ -12,7 +13,6 @@ import {
 } from "@/engine"
 import { createRegistry, type Command } from "@/features/commands/lib/registry"
 
-import { filterRefusal } from "./filter-refusal"
 import { findSummary, leafCount } from "./layer-tree"
 import { writeRulersVisible } from "./ruler-preference"
 import { markTarget, steppedSize, toolSize } from "./tool-settings"
@@ -974,8 +974,7 @@ export const studioCommands = createRegistry<StudioContext>(
         category: "Filters",
         ...onLayer(
           (layer) => ({ type: "beginFilter", id: layer.id, kind }),
-          // Whether anything is painted on it, only the engine knows (13).
-          (layer) => filterRefusal(layer, false)?.wrong
+          (layer) => filterRefusal(layer)?.wrong
         ),
       })
     ),

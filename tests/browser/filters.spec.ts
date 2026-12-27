@@ -24,12 +24,17 @@ const FILTERS: Filter[] = [
   { kind: "blur", radius: 8 },
 ]
 
-async function openCanvas(page: Page): Promise<{ x: number; y: number }> {
+async function openCanvas(
+  page: Page,
+  documentId?: string
+): Promise<{ x: number; y: number }> {
   await page.goto("http://127.0.0.1:3101/tests/harness/")
   await page.waitForFunction(() => !!window.engine)
   await page.evaluate(
-    async ([width, height]) => {
-      window.remountEngine()
+    async ([width, height, documentId]) => {
+      window.remountEngine(
+        documentId ? { persistence: { documentId } } : undefined
+      )
       await window.engine.dispatch({
         type: "resize",
         width,
@@ -41,7 +46,7 @@ async function openCanvas(page: Page): Promise<{ x: number; y: number }> {
       await window.engine.dispatch({ type: "setBrush", radius: 10 })
       await window.engine.dispatch({ type: "addLayer" })
     },
-    [WIDTH, HEIGHT] as const
+    [WIDTH, HEIGHT, documentId] as const
   )
   const box = (await page.locator("canvas").boundingBox())!
   return { x: box.x, y: box.y }
@@ -246,27 +251,193 @@ test("another command cancels an open filter; settings that change nothing recor
   expect(await steps(page)).toBe(stepsBefore)
 })
 
-test("a locked or empty layer is not filtered", async ({ page }) => {
-  await openCanvas(page)
+test("an empty, locked or hidden layer is not filtered", async ({ page }) => {
+  const origin = await openCanvas(page)
   const id = await activeId(page)
+  const opens = () =>
+    page.evaluate(async (id) => {
+      await window.engine.dispatch({ type: "beginFilter", id, kind: "blur" })
+      const opened = !!window.engine.getSnapshot().filter
+      await window.engine.dispatch({ type: "cancelFilter" })
+      return opened
+    }, id)
+  const set = (change: { locked?: boolean; visible?: boolean }) =>
+    page.evaluate(
+      ([id, change]) =>
+        window.engine.dispatch({ type: "setLayer", id, ...change }),
+      [id, change] as const
+    )
+
+  expect(await opens()).toBe(false)
+  await paintBands(page, origin)
+  expect(await opens()).toBe(true)
+  await set({ locked: true })
+  expect(await opens()).toBe(false)
+  await set({ locked: false, visible: false })
+  expect(await opens()).toBe(false)
+  await set({ visible: true })
+  expect(await opens()).toBe(true)
+})
+
+test("a layer says it is empty until something is painted on it", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  const empty = () =>
+    page.evaluate(() => {
+      const { layers, activeLayerId } = window.engine.getSnapshot()
+      const layer = layers.find(({ id }) => id === activeLayerId)
+      return layer?.kind === "raster" && layer.empty
+    })
+  expect(await empty()).toBe(true)
+  await stroke(page, origin, "#d0402a", 30)
+  await expect.poll(empty).toBe(false)
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  await expect.poll(empty).toBe(true)
+  await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
+  await expect.poll(empty).toBe(false)
+})
+
+test("a selection that holds none of the layer leaves the filter nothing to change", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paintBands(page, origin)
+  const reach = () =>
+    page.evaluate(() => window.engine.getSnapshot().filter?.reach)
+  const select = (x: number, y: number, width: number, height: number) =>
+    page.evaluate(
+      (box) =>
+        window.engine.dispatch({ type: "selectShape", shape: "rect", ...box }),
+      { x, y, width, height }
+    )
+  const blur: Filter = { kind: "blur", radius: 40 }
+
+  await preview(page, blur)
+  expect(await reach()).toBe("layer")
+
+  // Under the bands and in the same tile as they are, near enough for a blur
+  // to have brought paint in.
+  await select(20, 90, 100, 20)
+  const original = await painted(page)
+  const stepsBefore = await steps(page)
+  await preview(page, blur)
+  expect(await reach()).toBe("nothing")
+  expect(await painted(page)).toEqual(original)
+  // Applying is refused, and the card's Cancel is what closes it.
+  await page.evaluate(() => window.engine.dispatch({ type: "applyFilter" }))
+  expect(await reach()).toBe("nothing")
+  expect(await steps(page)).toBe(stepsBefore)
+  await page.evaluate(() => window.engine.dispatch({ type: "cancelFilter" }))
+
+  await select(20, 70, 100, 20)
+  await preview(page, blur)
+  expect(await reach()).toBe("selection")
+  expect(await painted(page)).not.toEqual(original)
+})
+
+/** Has the harness's device be lost, and the next one wait to be given. */
+async function holdDevices(page: Page) {
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    let gate: Promise<unknown> = Promise.resolve()
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      await gate
+      const device = await request.apply(this, args)
+      Object.assign(window, {
+        loseDevice() {
+          gate = new Promise((give, refuse) =>
+            Object.assign(window, {
+              giveDevice: give,
+              refuseDevice: () => refuse(new Error("No device")),
+            })
+          )
+          device.destroy()
+        },
+      })
+      return device
+    }
+  })
+  const call = (name: string) => () =>
+    page.evaluate(
+      (name) => (window as unknown as Record<string, () => void>)[name]!(),
+      name
+    )
+  return {
+    lose: call("loseDevice"),
+    give: call("giveDevice"),
+    refuse: call("refuseDevice"),
+  }
+}
+
+test("a lost device stops the preview, which returns with the settings and the selection", async ({
+  page,
+}) => {
+  const device = await holdDevices(page)
+  const origin = await openCanvas(page, `doc-${Date.now()}`)
+  await paintBands(page, origin)
   await page.evaluate(
-    (id) => window.engine.dispatch({ type: "beginFilter", id, kind: "blur" }),
-    id
+    (box) =>
+      window.engine.dispatch({ type: "selectShape", shape: "rect", ...box }),
+    BOX
   )
-  expect(
-    await page.evaluate(() => window.engine.getSnapshot().filter)
-  ).toBeNull()
-  await page.evaluate(
-    (id) => window.engine.dispatch({ type: "setLayer", id, locked: true }),
-    id
-  )
-  await page.evaluate(
-    (id) => window.engine.dispatch({ type: "beginFilter", id, kind: "blur" }),
-    id
-  )
-  expect(
-    await page.evaluate(() => window.engine.getSnapshot().filter)
-  ).toBeNull()
+  const original = await painted(page)
+  const wanted: Filter = { kind: "hsl", hue: 90, saturation: 0, lightness: 0 }
+  await preview(page, wanted)
+  const previewed = await painted(page)
+  await preview(page, { ...wanted, hue: -60 })
+
+  const open = () => page.evaluate(() => window.engine.getSnapshot().filter)
+  await device.lose()
+  await expect.poll(async () => (await open())?.stopped).toBe(true)
+  // The settings still answer, and nothing can be applied.
+  await page.evaluate(async (filter) => {
+    await window.engine.dispatch({ type: "previewFilter", filter })
+    await window.engine.dispatch({ type: "applyFilter" })
+  }, wanted)
+  expect(await open()).toMatchObject({ filter: wanted, stopped: true })
+
+  await device.give()
+  await expect.poll(async () => (await open())?.stopped).toBe(false)
+  expect(await open()).toMatchObject({ filter: wanted, reach: "selection" })
+  await expect.poll(() => painted(page)).toEqual(previewed)
+  await page.evaluate(() => window.engine.dispatch({ type: "cancelFilter" }))
+  expect(await painted(page)).toEqual(original)
+
+  // It is a filter like any other: one step, and one undo.
+  await preview(page, wanted)
+  await apply(page)
+  expect(await painted(page)).toEqual(previewed)
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  expect(await painted(page)).toEqual(original)
+})
+
+test("a stopped filter closes when it is cancelled, or the canvas does not return", async ({
+  page,
+}) => {
+  const device = await holdDevices(page)
+  const origin = await openCanvas(page, `doc-${Date.now()}`)
+  await paintBands(page, origin)
+  const original = await painted(page)
+  const snapshot = () =>
+    page.evaluate(() => {
+      const { status, filter } = window.engine.getSnapshot()
+      return { status, open: !!filter }
+    })
+
+  await preview(page, { kind: "blur", radius: 8 })
+  await device.lose()
+  await expect.poll(snapshot).toEqual({ status: "initializing", open: true })
+  await page.evaluate(() => window.engine.dispatch({ type: "cancelFilter" }))
+  await device.give()
+  await expect.poll(snapshot).toEqual({ status: "ready", open: false })
+  expect(await painted(page)).toEqual(original)
+
+  await preview(page, { kind: "blur", radius: 8 })
+  await device.lose()
+  await expect.poll(snapshot).toEqual({ status: "initializing", open: true })
+  await device.refuse()
+  await expect.poll(snapshot).toEqual({ status: "failed", open: false })
 })
 
 test("hidden, a preview gives way to the untouched pixels and keeps its settings", async ({

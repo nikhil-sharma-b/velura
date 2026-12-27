@@ -1,7 +1,7 @@
 "use client"
 
 import { ImageIcon, FolderSimpleIcon, PenNibIcon } from "@phosphor-icons/react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 
 import {
   Tooltip,
@@ -40,7 +40,6 @@ export function LayerThumbnail({
   badge,
   hiddenBy,
   painting = false,
-  onEmpty,
 }: {
   engine: Engine
   id: string
@@ -50,8 +49,6 @@ export function LayerThumbnail({
   hiddenBy: LayerRow["hiddenBy"]
   /** It is a mask, and the pen is painting it. */
   painting?: boolean
-  /** Hears whether the layer has anything on it; must be stable. */
-  onEmpty?(empty: boolean): void
 }) {
   const [state, setState] = useState<"loading" | "empty" | "shown">("loading")
   const onDrawn = useCallback(
@@ -60,7 +57,6 @@ export function LayerThumbnail({
   )
   const empty = state === "empty"
   const loading = !folder && state === "loading"
-  useEffect(() => onEmpty?.(empty), [empty, onEmpty])
   const Badge = badge && BADGES[badge]
   return (
     // Nothing in the preview can be used, so it closes the moment the pointer

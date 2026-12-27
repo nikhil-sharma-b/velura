@@ -871,6 +871,11 @@ export function CanvasHost({
 
   const unavailable = snapshot.status === "unavailable"
   const failed = snapshot.status === "failed"
+  /**
+   * The canvas and its edges are there, and so they are while an open filter
+   * waits for a lost graphics device: its card says what happened (25d).
+   */
+  const standing = snapshot.status === "ready" || !!snapshot.filter?.stopped
   return (
     <main
       ref={setStudio}
@@ -1003,7 +1008,7 @@ export function CanvasHost({
                   : "crosshair",
         }}
       />
-      {snapshot.status === "ready" && (
+      {standing && (
         <StudioVeils
           hidden={controlsAway}
           rulersVisible={snapshot.rulersVisible}
@@ -1017,7 +1022,7 @@ export function CanvasHost({
       {/* What is on the canvas itself, selection and transform boxes, comes
           first, so the guides are over it and can be taken hold of there. It
           is the artwork's, not a control, so it stays in zen. */}
-      {snapshot.status === "ready" && (
+      {standing && (
         <>
           {engine && (
             <>
@@ -1057,7 +1062,7 @@ export function CanvasHost({
           )}
         </>
       )}
-      {snapshot.status === "ready" && engine && (
+      {standing && engine && (
         <>
           <RulersAndGuides
             engine={engine}
@@ -1091,7 +1096,7 @@ export function CanvasHost({
           />
         </>
       )}
-      {snapshot.status === "ready" && engine && (
+      {standing && engine && (
         <StudioChrome
           hidden={controlsAway}
           rulersVisible={snapshot.rulersVisible}
@@ -1229,10 +1234,10 @@ export function CanvasHost({
       <div
         ref={setRulerLayer}
         className="pointer-events-none absolute inset-0"
-        hidden={controlsAway || snapshot.status !== "ready"}
+        hidden={controlsAway || !standing}
       />
       {zen && snapshot.status === "ready" && <ZenHint back={edges.peeking} />}
-      {snapshot.status !== "ready" && (
+      {!standing && (
         <div className="absolute inset-0 grid place-items-center bg-background p-6">
           <section
             className="max-w-md space-y-4"
