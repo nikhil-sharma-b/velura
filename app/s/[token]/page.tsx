@@ -43,8 +43,8 @@ export default async function SharePage({ params }: SharePageProps) {
   if (share === null) notFound()
 
   return (
-    <main className="flex min-h-svh flex-col bg-background text-foreground dark:bg-neutral-950 dark:text-neutral-100">
-      <header className="border-b border-border px-5 py-4 dark:border-white/10">
+    <main className="flex min-h-svh flex-col bg-background text-foreground">
+      <header className="border-b border-border px-5 py-4">
         <h1 className="font-heading text-2xl">Shared from {APP_NAME}</h1>
       </header>
       <div className="flex flex-1 items-center justify-center p-4 sm:p-8">
@@ -54,7 +54,7 @@ export default async function SharePage({ params }: SharePageProps) {
         <img
           src={`/s/${encodeURIComponent(token)}/image?v=${share.previewVersion}`}
           alt="Shared artwork"
-          className="max-h-[calc(100svh-7rem)] max-w-full rounded-lg object-contain shadow-2xl"
+          className="max-h-[calc(100svh-7rem)] max-w-full rounded-lg object-contain shadow-2xl dark:shadow-black/60"
         />
       </div>
     </main>

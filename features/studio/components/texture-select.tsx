@@ -1,6 +1,5 @@
 "use client"
 
-import { useTheme } from "next-themes"
 import { type ReactNode, useEffect, useRef } from "react"
 
 import {
@@ -14,6 +13,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { builtinTextures, type GrayscaleTexture } from "@/engine/brush/texture"
+import { usePageTheme } from "@/hooks/use-page-theme"
 import { cn } from "@/lib/utils"
 
 import type { StoredTexture } from "../lib/brush-store"
@@ -72,7 +72,7 @@ function TextureThumb({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // Drawn in the theme's ink, so drawn again when that changes.
-  const { resolvedTheme } = useTheme()
+  const theme = usePageTheme()
   const mine = own.get(id)?.texture
 
   useEffect(() => {
@@ -123,7 +123,7 @@ function TextureThumb({
     return () => {
       wanted = false
     }
-  }, [id, kind, mine, shipped, resolvedTheme])
+  }, [id, kind, mine, shipped, theme])
 
   return (
     <canvas

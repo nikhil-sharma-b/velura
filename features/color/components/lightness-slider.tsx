@@ -62,7 +62,7 @@ export function LightnessSlider({
           aria-labelledby={id}
           aria-valuetext={percent}
           className={cn(
-            "block rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.35)] after:absolute after:-inset-2",
+            "block rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.35)] after:absolute after:-inset-2 dark:shadow-[0_1px_3px_rgb(0_0_0/0.6)]",
             KNOB_FOCUS
           )}
           style={{ width: KNOB, height: KNOB, backgroundColor: hex }}

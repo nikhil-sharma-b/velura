@@ -3,6 +3,7 @@
 import type { Ref } from "react"
 
 import type { Engine } from "@/engine"
+import { lostOn } from "@/features/color/lib/contrast"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
 
 import { IconButton } from "./icon-button"
@@ -43,7 +44,9 @@ export function ColourSwatches({
         key={other}
         label={`Paint with ${other}`}
         onClick={() => void engine.dispatch({ type: "setColor", hex: other })}
-        className="size-5 rounded-full border-ink/15"
+        data-lost={lostOn(other)}
+        // The ring follows the theme, though what is under it does not (5a).
+        className="size-5 rounded-full data-[lost=light]:border-ink/15 dark:data-[lost=dark]:border-[#ece6da]/24"
         style={{ backgroundColor: other }}
       >
         <span />

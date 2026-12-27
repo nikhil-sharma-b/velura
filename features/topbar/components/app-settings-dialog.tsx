@@ -69,7 +69,7 @@ export function AppSettingsDialog() {
             {APP_SETTINGS_ITEMS.map((tab) => (
               <TabsTrigger
                 key={tab}
-                className="data-active:border-transparent data-active:border-l-primary data-active:bg-transparent data-active:text-primary dark:data-active:border-transparent dark:data-active:border-l-primary dark:data-active:bg-transparent dark:data-active:text-primary"
+                className="data-active:border-transparent data-active:border-l-primary data-active:bg-transparent data-active:text-primary"
                 value={tab.toLowerCase()}
               >
                 {tab}

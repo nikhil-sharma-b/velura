@@ -16,9 +16,9 @@ const design = readFileSync("DESIGN.md", "utf8")
 const css = readFileSync("app/globals.css", "utf8")
 
 /** The custom properties a block of globals.css declares. */
-function declarations(selector: string): Map<string, string> {
-  const start = css.indexOf(`\n${selector} {`)
-  if (start < 0) throw new Error(`globals.css has no ${selector} block`)
+function declarations(...selectors: string[]): Map<string, string> {
+  const start = css.indexOf(`\n${selectors.join(",\n")} {`)
+  if (start < 0) throw new Error(`globals.css has no ${selectors} block`)
   const block = css
     .slice(css.indexOf("{", start) + 1, css.indexOf("\n}", start))
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -30,8 +30,12 @@ function declarations(selector: string): Map<string, string> {
   )
 }
 
-const light = declarations(":root")
-const dark = declarations(".dark")
+/** Each theme's own values, for the page, a painting's paper and a card. */
+const light = declarations(":root", '[data-paper="light"]', ".raised")
+const dark = declarations(".dark", '[data-paper="dark"]', ".dark .raised")
+/** The names pointed at them, the same in both. */
+const names = declarations(":root", "[data-paper]", ".raised")
+const page = declarations(":root")
 const shared = declarations("@theme static")
 
 /** Every colour in DESIGN.md's two token tables; no dark is "unchanged". */
@@ -45,12 +49,21 @@ const designTokens = [
   darkHex: darkHex?.toLowerCase(),
 }))
 
-/** What a light token comes to, through the names it points at. */
-function resolve(name: string): { name: string; hex: string } {
-  const value = light.get(name)
-  if (!value) throw new Error(`--${name} has no light value`)
+type Theme = "light" | "dark"
+
+/** What a token comes to in a theme, through the names it points at. */
+function resolve(
+  name: string,
+  theme: Theme = "light"
+): { name: string; hex: string } {
+  const value =
+    (theme === "dark" ? dark.get(name) : undefined) ??
+    light.get(name) ??
+    names.get(name) ??
+    page.get(name)
+  if (!value) throw new Error(`--${name} has no value`)
   const next = /^var\(--([\w-]+)\)$/.exec(value)
-  return next ? resolve(next[1]) : { name, hex: value }
+  return next ? resolve(next[1], theme) : { name, hex: value }
 }
 
 type Rgb = readonly [number, number, number]
@@ -94,7 +107,7 @@ const sources = [
   .sort()
   .map((path) => ({ path, text: readFileSync(path, "utf8") }))
 
-describe("the light tokens", () => {
+describe("the tokens", () => {
   test("every colour in DESIGN.md exists by its design name", () => {
     expect(designTokens.length).toBe(25)
     for (const { name, hex } of designTokens) {
@@ -104,23 +117,40 @@ describe("the light tokens", () => {
   })
 
   test("the names the components use point at a design token", () => {
-    const names = new Set(designTokens.map((token) => token.name))
-    for (const name of dark.keys())
-      if (!name.startsWith("brand-") && !name.endsWith("-shadow"))
-        expect({ name, known: names.has(resolve(name).name) }).toEqual({
-          name,
-          known: true,
-        })
+    const known = new Set(designTokens.map((token) => token.name))
+    expect(names.size).toBeGreaterThan(30)
+    for (const name of names.keys())
+      expect({ name, known: known.has(resolve(name).name) }).toEqual({
+        name,
+        known: true,
+      })
   })
 
   test("dark swaps each for its twin", () => {
-    for (const { name, hex, darkHex } of designTokens) {
-      // Lighter than its twin until the surfaces it lies on have theirs (06).
-      if (name === "ink-3") continue
+    for (const { name, hex, darkHex } of designTokens)
       expect({ name, hex: dark.get(name) ?? hex }).toEqual({
         name,
         hex: darkHex ?? hex,
       })
+    expect(dark.get("mist-ink")).toBe("#8e9ba3")
+  })
+
+  test("dark declares nothing light does not, and only its own values", () => {
+    for (const [name, value] of dark) {
+      expect({ name, light: light.has(name) }).toEqual({ name, light: true })
+      expect(value).not.toBe(light.get(name)!)
+    }
+  })
+
+  test("shadows in dark are black at 2.5 times the light opacity, to 60%", () => {
+    const opacities = (value: string) =>
+      [...value.matchAll(/\/ ([\d.]+)\)/g)].map(([, alpha]) => Number(alpha))
+    for (const name of ["dialog-shadow", "choice-shadow", "swatch-shadow"]) {
+      const shadow = dark.get(name)!
+      expect(shadow.replace(/rgb\(0 0 0 /g, "")).not.toContain("rgb(")
+      expect(opacities(shadow)).toEqual(
+        opacities(light.get(name)!).map((alpha) => Math.min(0.6, alpha * 2.5))
+      )
     }
   })
 
@@ -130,13 +160,14 @@ describe("the light tokens", () => {
   })
 })
 
-describe("contrast in light", () => {
+describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
+  const colour = (name: string) => rgb(resolve(name, theme).hex)
+
   test("text is at least 4.5:1 and icons 3:1 on both papers", () => {
     for (const surface of SURFACES) {
-      const under = rgb(resolve(surface).hex)
-      for (const text of ["ink", "ink-2", "vermilion-ink"])
-        expect(contrast(rgb(resolve(text).hex), under)).toBeGreaterThan(4.5)
-      expect(contrast(rgb(resolve("vermilion").hex), under)).toBeGreaterThan(3)
+      for (const text of ["ink", "ink-2", "vermilion-ink", "mist-ink"])
+        expect(contrast(colour(text), colour(surface))).toBeGreaterThan(4.5)
+      expect(contrast(colour("vermilion"), colour(surface))).toBeGreaterThan(3)
     }
   })
 
@@ -146,20 +177,21 @@ describe("contrast in light", () => {
       for (const [match, variants, name, faded] of text.matchAll(
         /((?:[^\s"'`]+:)?)text-([a-z][a-z0-9-]*)(?:\/(\d+))?(?=[\s"'`])/g
       )) {
-        // Dark has its own values, and a label on a fill is not on paper.
-        if (variants.includes("dark:") || !light.has(name)) continue
+        // A label on a fill is not on paper.
+        if (!light.has(name) && !names.has(name)) continue
         if (LABELS_ON_FILLS.has(name)) continue
         // The design's own exceptions: what is disabled may be faint, and so
-        // may a hidden layer's row. In a tooltip the same colour lies on the
-        // pill.
+        // may a hidden layer's row. In a tooltip, or the pill that says how to
+        // leave zen, the same colour lies on ink.
         if (
           name === "ink-3" &&
-          /disabled|data-hidden|tooltip-content/.test(variants)
+          (/disabled|data-hidden|tooltip-content/.test(variants) ||
+            path.endsWith("/studio-chrome.tsx"))
         )
           continue
-        const ink = rgb(resolve(name).hex)
+        const ink = colour(name)
         for (const surface of SURFACES) {
-          const under = rgb(resolve(surface).hex)
+          const under = colour(surface)
           const seen = over(ink, under, Number(faded ?? 100) / 100)
           if (contrast(seen, under) < 4.5) weak.push(`${path}: ${match}`)
         }
@@ -170,9 +202,9 @@ describe("contrast in light", () => {
   test("a tool dimmed for the layer in hand is still at least 3:1", () => {
     const edge = sources.find(({ path }) => path.endsWith("/left-edge.tsx"))!
     const [, dimmed] = /DIMMED_TOOL =\s*"opacity-(\d+) /.exec(edge.text)!
-    const ink = rgb(resolve("ink").hex)
+    const ink = colour("ink")
     for (const surface of SURFACES) {
-      const under = rgb(resolve(surface).hex)
+      const under = colour(surface)
       const seen = over(ink, under, Number(dimmed) / 100)
       expect(contrast(seen, under)).toBeGreaterThan(3)
     }
@@ -190,13 +222,11 @@ describe("contrast in light", () => {
       ["choice-on-selected", "choice-selected"],
       ["choice-idle", "choice-track"],
     ])
-      expect(
-        contrast(rgb(resolve(label).hex), rgb(resolve(fill).hex))
-      ).toBeGreaterThan(4.5)
+      expect(contrast(colour(label), colour(fill))).toBeGreaterThan(4.5)
     // A tooltip is ink at 90% over whatever it covers, paper at the worst.
-    const pill = over(rgb(resolve("ink").hex), rgb(resolve("paper").hex), 0.9)
+    const pill = over(colour("ink"), colour("paper"), 0.9)
     for (const label of ["paper", "ink-3"])
-      expect(contrast(rgb(resolve(label).hex), pill)).toBeGreaterThan(4.5)
+      expect(contrast(colour(label), pill)).toBeGreaterThan(4.5)
   })
 })
 

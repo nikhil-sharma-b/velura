@@ -37,6 +37,7 @@ import { toast } from "@/lib/toast"
 import { brushCommand } from "../lib/brush-draft"
 import { resolveLibraryBrush } from "../lib/brush-shelf"
 import type { BrushStore } from "../lib/brush-store"
+import { canvasTheme, DOCUMENT_PAPER } from "../lib/canvas-theme"
 import {
   dragCarriesFile,
   firstImageFile,
@@ -854,6 +855,11 @@ export function CanvasHost({
     snapshot.wet
   )
 
+  // Once there is a painting, what lies on it is read against its paper, a
+  // graphics device that stops included. Before that there is only the theme.
+  const [painted, setPainted] = useState(false)
+  if (snapshot.status === "ready" && !painted) setPainted(true)
+
   const unavailable = snapshot.status === "unavailable"
   const failed = snapshot.status === "failed"
   return (
@@ -861,6 +867,7 @@ export function CanvasHost({
       ref={setStudio}
       className="fixed inset-0 overflow-hidden bg-canvas-matting"
       data-engine-status={snapshot.status}
+      data-paper={painted ? canvasTheme(DOCUMENT_PAPER) : undefined}
       onDragOver={(event) => {
         // A drag's contents cannot be read until it is dropped, so a file of
         // any kind is welcomed here and the drop says whether it was an image.
@@ -1199,9 +1206,9 @@ export function CanvasHost({
           {imageOverCanvas && (
             <div
               role="status"
-              className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-vermilion bg-studio-surface/20 dark:border-brand-gold/70"
+              className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-vermilion bg-paper-raised/20"
             >
-              <span className="rounded-lg bg-studio-surface/95 px-4 py-2 text-sm shadow-lg">
+              <span className="rounded-lg bg-paper-raised/95 px-4 py-2 text-sm shadow-dialog">
                 Drop to place the image on its own layer
               </span>
             </div>

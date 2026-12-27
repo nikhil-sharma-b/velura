@@ -10,7 +10,7 @@ import { PNG } from "pngjs"
  */
 
 const PAPER = [244, 240, 232]
-const DARK_MATTING = [48, 49, 54]
+const DARK_PAPER = [26, 25, 23]
 
 async function openStudio(page: Page) {
   await page.goto("/")
@@ -47,8 +47,8 @@ test("the canvas surround is the theme's, in the page and the engine", async ({
 
   // By key, which changes React's theme before the class on the page.
   await page.keyboard.press("d")
-  await expect.poll(() => surround(page)).toEqual(DARK_MATTING)
-  expect(await pageSurround(page)).toBe(`rgb(${DARK_MATTING.join(", ")})`)
+  await expect.poll(() => surround(page)).toEqual(DARK_PAPER)
+  expect(await pageSurround(page)).toBe(`rgb(${DARK_PAPER.join(", ")})`)
   await page.keyboard.press("d")
   await expect.poll(() => surround(page)).toEqual(PAPER)
 })
@@ -59,7 +59,7 @@ test("a studio opened in dark starts with the dark surround", async ({
   await page.emulateMedia({ colorScheme: "dark" })
   await openStudio(page)
   for (let i = 0; i < 4; i++) await page.keyboard.press("-")
-  await expect.poll(() => surround(page)).toEqual(DARK_MATTING)
+  await expect.poll(() => surround(page)).toEqual(DARK_PAPER)
 })
 
 test("the app is set in Inter, and sizes and zoom in tabular figures", async ({

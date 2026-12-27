@@ -11,6 +11,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
+import { lostOn } from "../lib/contrast"
+
 /** Eight to a row; the rest go to the next. */
 const PER_ROW = 8
 
@@ -90,11 +92,12 @@ export function Swatch({
       {...props}
       type="button"
       data-swatch
+      data-lost={lostOn(hex)}
       aria-label={label}
       title={hex}
       className={cn(
         // Pressed anywhere up to half way to the next one.
-        "relative block size-6 rounded-full border border-[#1e1c19]/10 after:absolute after:-inset-[5px] after:rounded-full",
+        "relative block size-6 rounded-full border border-transparent after:absolute after:-inset-[5px] after:rounded-full data-[lost=light]:border-ink/10 dark:data-[lost=dark]:border-picker-keyline",
         className
       )}
       style={{ backgroundColor: hex }}

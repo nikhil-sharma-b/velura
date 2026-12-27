@@ -1,11 +1,11 @@
 "use client"
 
-import { useTheme } from "next-themes"
 import { useEffect, useRef } from "react"
 
 import type { Brush } from "@/engine/brush/brush"
 import type { VectorBrush } from "@/engine/brush/vector-brush"
 import { GRAIN_CUT } from "@/engine/shaders/grain"
+import { usePageTheme } from "@/hooks/use-page-theme"
 
 import { adjustHsl, type PreviewBox, previewStroke } from "../lib/brush-preview"
 import { previewVectorStroke } from "../lib/vector-brush-preview"
@@ -137,7 +137,7 @@ export function BrushPreview({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The ink is the text colour, read as the stroke is drawn; a theme change
   // swaps it, so it redraws rather than leave a light stroke on a light panel.
-  const { resolvedTheme } = useTheme()
+  const theme = usePageTheme()
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -194,7 +194,7 @@ export function BrushPreview({
       seen.disconnect()
       resized.disconnect()
     }
-  }, [brush, cached, lazy, resolvedTheme])
+  }, [brush, cached, lazy, theme])
 
   return (
     <canvas

@@ -22,6 +22,7 @@ import { Segmented } from "@/components/ui/segmented"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import type { AlignAnchor, Engine, EngineCommand, ShapeStyle } from "@/engine"
+import { lostOn } from "@/features/color/lib/contrast"
 import { cn } from "@/lib/utils"
 
 import { ALIGN_ANCHORS, type RunCommand } from "../lib/studio-commands"
@@ -370,8 +371,9 @@ function PaintRow({
         className={cn(
           "relative flex h-7 w-14 items-center justify-center rounded-sm border border-hairline focus-ring-within",
           editable ? "cursor-pointer" : "opacity-50",
-          !on && "bg-background"
+          on ? "dark:data-[lost=dark]:border-ink/24" : "bg-background"
         )}
+        data-lost={on ? lostOn(color) : undefined}
         style={on ? { backgroundColor: color } : undefined}
         title={on ? color : "None"}
       >
