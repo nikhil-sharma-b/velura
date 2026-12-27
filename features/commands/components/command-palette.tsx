@@ -1,5 +1,6 @@
 "use client"
 
+import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { useEffect, useId, useRef, useState } from "react"
 
 import {
@@ -8,17 +9,12 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Kbd } from "@/components/ui/kbd"
+import { Kbd, KeyHint, KeyHints } from "@/components/ui/kbd"
 import { cn } from "@/lib/utils"
 
 import { usePlatform } from "../hooks/use-keybinds"
 import { chordFromEvent, formatChord } from "../lib/chord"
-import {
-  closesPalette,
-  paletteSections,
-  rememberRecent,
-  type PaletteEntry,
-} from "../lib/palette"
+import { closesPalette, paletteEntries, rememberRecent } from "../lib/palette"
 import type { Registry } from "../lib/registry"
 
 const RECENT_KEY = "velura.recentCommands"
@@ -43,12 +39,17 @@ function writeRecent(recent: readonly string[]) {
 }
 
 /**
- * Every command in a registry, searchable by name. The command that opens it
- * is left out — running it from here would only close what is already open —
- * but its chord still closes the palette while the search field has focus,
- * since the window's keybinds leave keys typed into a field alone. A chord
- * the search needs for itself, such as a plain letter, is typed instead
- * (see `closesPalette`).
+ * Every command in a registry, searchable by name; before anything is typed,
+ * the ones run last. A command that can't run stays listed with the reason and
+ * is passed over by the arrows, the pointer and Enter alike. There is no
+ * scrim, so the painting stays in view, and the sheet is held by its top, so
+ * it grows downward only.
+ *
+ * The command that opens it is left out: running it from here would only close
+ * what is already open. Its chord still closes the palette while the search
+ * field has focus, since the window's keybinds leave keys typed into a field
+ * alone. A chord the search needs for itself, such as a plain letter, is typed
+ * instead (see `closesPalette`).
  */
 export function CommandPalette<Context>({
   registry,
@@ -56,12 +57,15 @@ export function CommandPalette<Context>({
   open,
   onOpenChange,
   toggleId,
+  whereItLives,
 }: {
   registry: Registry<Context>
   context: Context
   open: boolean
   onOpenChange: (open: boolean) => void
   toggleId: string
+  /** Where to look for what no command matches. */
+  whereItLives: (query: string) => string
 }) {
   const platform = usePlatform()
   const listId = useId()
@@ -102,25 +106,27 @@ export function CommandPalette<Context>({
     if (open) search.current?.focus()
   }, [open])
 
-  const sections = open
-    ? paletteSections(registry, context, query, recent, [toggleId])
+  const searching = !!query.trim()
+  const entries = open
+    ? paletteEntries(registry, context, query, recent, [toggleId])
     : []
-  // The arrow keys walk the rows in the order they are shown, across headings.
-  const entries = sections.flatMap((section) => section.entries)
-  const highlighted = Math.min(active, Math.max(0, entries.length - 1))
+  // Those that can run lead, so they are the rows to walk.
+  const runnable = entries.filter((entry) => !entry.unavailable).length
+  const unavailable = entries.length - runnable
+  const highlighted = runnable ? Math.min(active, runnable - 1) : -1
 
-  // The arrow keys can walk past the rows in view; the row they land on is
-  // brought into it, its heading too when it is a section's first.
+  // The arrow keys can walk past the rows in view, and a new search starts from
+  // its first; the row in hand is brought into view.
   useEffect(() => {
     if (!open) return
     document
       .getElementById(`${listId}-${highlighted}`)
       ?.scrollIntoView({ block: "nearest" })
-  }, [open, listId, highlighted])
+  }, [open, listId, highlighted, query])
 
   const run = (index: number) => {
     const entry = entries[index]
-    if (!entry?.available) return
+    if (!entry || entry.unavailable) return
     const next = rememberRecent(recent, entry.command.id)
     setRecent(next)
     writeRecent(next)
@@ -139,8 +145,7 @@ export function CommandPalette<Context>({
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault()
       const step = event.key === "ArrowDown" ? 1 : -1
-      const count = entries.length || 1
-      setActive((highlighted + step + count) % count)
+      if (runnable) setActive((highlighted + step + runnable) % runnable)
     } else if (event.key === "Enter") {
       // Enter that confirms an IME composition is the input's, not a run.
       event.preventDefault()
@@ -148,101 +153,142 @@ export function CommandPalette<Context>({
     }
   }
 
-  /** A command's row; under a heading it leaves its category unsaid. */
-  const row = (
-    entry: PaletteEntry<Context>,
-    index: number,
-    showCategory: boolean
-  ) => (
-    <li
-      key={entry.command.id}
-      id={`${listId}-${index}`}
-      role="option"
-      aria-selected={index === highlighted}
-      aria-disabled={!entry.available}
-      onPointerMove={() => setActive(index)}
-      onClick={() => run(index)}
-      className={cn(
-        "flex min-h-8 cursor-default items-center gap-2 rounded-sm px-2",
-        index === highlighted && "bg-ink/6",
-        !entry.available && "opacity-50"
-      )}
-    >
-      <span className="flex-1 truncate">{entry.command.label}</span>
-      {showCategory && (
-        <span className="text-muted-foreground">{entry.command.category}</span>
-      )}
-      {entry.keybinds[0] !== undefined && (
-        <Kbd>{formatChord(entry.keybinds[0], platform)}</Kbd>
-      )}
-    </li>
-  )
+  const openKey = registry.keybinds(toggleId)[0]
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent
         showCloseButton={false}
-        className="top-[20%] translate-y-0 gap-0 p-0 sm:max-w-md"
+        overlayClassName="bg-transparent"
+        className="top-30 translate-y-0 grid-cols-1 gap-0 overflow-hidden p-0 sm:max-w-140"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <DialogDescription className="sr-only">
           Search for a command and press Enter to run it.
         </DialogDescription>
-        <input
-          ref={search}
-          role="combobox"
-          aria-label="Search commands"
-          aria-expanded
-          aria-controls={listId}
-          aria-activedescendant={
-            entries.length ? `${listId}-${highlighted}` : undefined
-          }
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Search commands…"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value)
-            setActive(0)
-          }}
-          onKeyDown={onKeyDown}
-          className="h-10 w-full border-b border-hairline bg-transparent px-3 text-label outline-none"
-        />
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label="Commands"
-          className="scroll-rounded max-h-80 overflow-y-auto p-1 [--scroll-inset:0.25rem]"
-        >
-          {entries.length === 0 && (
-            <li className="px-2 py-3 text-center text-muted-foreground">
-              No commands match.
-            </li>
-          )}
-          {sections.map((section, i) => {
-            const first = sections
-              .slice(0, i)
-              .reduce((count, { entries }) => count + entries.length, 0)
-            const rows = section.entries.map((entry, offset) =>
-              row(entry, first + offset, !section.title)
-            )
-            return section.title ? (
-              <li key={section.title} role="presentation">
-                <ul role="group" aria-label={section.title}>
-                  <li
-                    role="presentation"
-                    className="px-2 pt-2 pb-1 text-muted-foreground"
-                  >
-                    {section.title}
-                  </li>
-                  {rows}
-                </ul>
-              </li>
+        <div className="flex h-13 items-center gap-2.5 border-b border-hairline px-4">
+          <MagnifyingGlassIcon
+            aria-hidden
+            weight="light"
+            className="size-5 shrink-0 opacity-60"
+          />
+          <input
+            ref={search}
+            role="combobox"
+            aria-label="Search commands"
+            aria-expanded
+            aria-controls={listId}
+            aria-activedescendant={
+              runnable ? `${listId}-${highlighted}` : undefined
+            }
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Search commands…"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActive(0)
+            }}
+            onKeyDown={onKeyDown}
+            className="h-full min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-ink-2"
+          />
+          <Kbd size="lg">Esc</Kbd>
+        </div>
+        <div className="p-1.5">
+          <p
+            role="status"
+            className={cn(
+              "text-ink-2",
+              entries.length
+                ? "px-2.5 pt-2 pb-1 text-meta"
+                : "px-2.5 py-7 text-center leading-5 wrap-anywhere"
+            )}
+          >
+            {entries.length ? (
+              searching ? (
+                <>
+                  {entries.length}{" "}
+                  {entries.length === 1 ? "command" : "commands"}
+                  {unavailable > 0 &&
+                    ` · ${unavailable} not available right now`}
+                </>
+              ) : (
+                "Recent"
+              )
+            ) : searching ? (
+              <>
+                No commands match “{query.trim()}”.
+                <br />
+                {whereItLives(query)}
+              </>
             ) : (
-              rows
-            )
-          })}
-        </ul>
+              <>
+                Commands you run are listed here.
+                <br />
+                Type to find one by name.
+              </>
+            )}
+          </p>
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Commands"
+            className="scroll-rounded max-h-[min(18rem,calc(100dvh-17.5rem))] overflow-y-auto [--scroll-inset:0px]"
+          >
+            {entries.map(
+              ({ command, keybinds, unavailable: reason }, index) => (
+                <li
+                  key={command.id}
+                  id={`${listId}-${index}`}
+                  role="option"
+                  aria-selected={index === highlighted}
+                  aria-disabled={!!reason}
+                  onPointerMove={reason ? undefined : () => setActive(index)}
+                  onClick={() => run(index)}
+                  className={cn(
+                    "group/row flex h-9 cursor-default items-center gap-2 rounded-sm px-2.5 aria-disabled:text-ink-3",
+                    index === highlighted && "bg-ink/6"
+                  )}
+                >
+                  <span className="truncate">{command.label}</span>
+                  <span className="min-w-0 flex-1 truncate text-meta text-ink-2 group-aria-disabled/row:text-ink-3">
+                    {reason ?? command.category}
+                  </span>
+                  {keybinds[0] !== undefined && (
+                    <Kbd
+                      size="lg"
+                      className="group-aria-disabled/row:bg-transparent group-aria-disabled/row:text-ink-3"
+                    >
+                      {formatChord(keybinds[0], platform)}
+                    </Kbd>
+                  )}
+                </li>
+              )
+            )}
+          </ul>
+        </div>
+        <div className="flex h-9 items-center justify-between border-t border-hairline px-4">
+          <KeyHints size="lg">
+            <KeyHint size="lg" keys="↑↓">
+              Move
+            </KeyHint>
+            <KeyHint size="lg" keys="↵">
+              Run
+            </KeyHint>
+            <KeyHint size="lg" keys="Esc">
+              Close
+            </KeyHint>
+          </KeyHints>
+          {openKey !== undefined && (
+            <KeyHint
+              size="lg"
+              keys={formatChord(openKey, platform)}
+              className="max-sm:hidden"
+            >
+              opens this anywhere
+            </KeyHint>
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   )

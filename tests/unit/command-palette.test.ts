@@ -3,7 +3,6 @@ import {
   closesPalette,
   fuzzyScore,
   paletteEntries,
-  paletteSections,
   rememberRecent,
 } from "../../features/commands/lib/palette"
 import {
@@ -50,19 +49,33 @@ describe("paletteEntries", () => {
   const registry = createRegistry([
     command("a", "Undo", { keybinds: ["mod+z"] }),
     command("b", "Redo"),
-    command("c", "Zoom in", { available: ({ on }) => on }),
+    command("c", "Zoom in", {
+      unavailable: ({ on }) => (on ? undefined : "Needs it on"),
+    }),
   ])
 
-  test("lists every command with its keybinds and availability", () => {
-    const entries = paletteEntries(registry, { on: false }, "", [])
-    expect(entries.map((entry) => entry.command.id)).toEqual(["a", "b", "c"])
-    expect(entries[0].keybinds).toEqual(["mod+z"])
-    expect(entries[2].available).toBe(false)
+  test("with nothing typed, lists only what ran last, the latest first", () => {
+    const ids = (recent: string[]) =>
+      paletteEntries(registry, { on: true }, " ", recent).map(
+        (entry) => entry.command.id
+      )
+    expect(ids(["c", "a"])).toEqual(["c", "a"])
+    expect(ids([])).toEqual([])
+    // One remembered from before that is no longer a command.
+    expect(ids(["gone", "b"])).toEqual(["b"])
   })
 
-  test("puts recent commands first, most recent first", () => {
-    const entries = paletteEntries(registry, { on: true }, "", ["c", "b"])
-    expect(entries.map((entry) => entry.command.id)).toEqual(["c", "b", "a"])
+  test("carries the keybinds, and the reason a command can't run", () => {
+    const [undo] = paletteEntries(registry, { on: false }, "undo", [])
+    expect(undo.keybinds).toEqual(["mod+z"])
+    expect(undo.unavailable).toBeUndefined()
+    const [zoom] = paletteEntries(registry, { on: false }, "zoom", [])
+    expect(zoom.unavailable).toBe("Needs it on")
+  })
+
+  test("what can't run comes after everything that can", () => {
+    const entries = paletteEntries(registry, { on: false }, "", ["c", "b"])
+    expect(entries.map((entry) => entry.command.id)).toEqual(["b", "c"])
   })
 
   test("filters by the query, best match first, recent breaking ties", () => {
@@ -76,8 +89,44 @@ describe("paletteEntries", () => {
   })
 
   test("leaves out commands the palette is told to hide", () => {
-    const entries = paletteEntries(registry, { on: true }, "", [], ["a"])
-    expect(entries.map((entry) => entry.command.id)).toEqual(["b", "c"])
+    const entries = paletteEntries(registry, { on: true }, "do", [], ["a"])
+    expect(entries.map((entry) => entry.command.id)).toEqual(["b"])
+  })
+})
+
+describe("ranking", () => {
+  const tools = { category: "Tools" }
+  const registry = createRegistry([
+    command("select", "Rectangle selection tool", tools),
+    command("rect", "Rectangle tool", tools),
+    command("size", "Increase brush size", { category: "Brush" }),
+    command("dry", "Dry now", { category: "Brush" }),
+    command("clean", "Clean brush", tools),
+    command("brush", "Brush tool", tools),
+    command("bright", "Brightness/contrast…", { category: "Filters" }),
+    command("undo", "Undo", { unavailable: () => "Nothing to undo" }),
+    command("nudge", "Nudge nodes down"),
+  ])
+  const ids = (query: string) =>
+    paletteEntries(registry, { on: true }, query, []).map(
+      (entry) => entry.command.id
+    )
+
+  test("labels the query starts lead, the shorter first, as 10b and 10c", () => {
+    expect(ids("br")).toEqual(["brush", "bright", "clean", "size", "dry"])
+    expect(ids("re")).toEqual(["rect", "select"])
+  })
+
+  test("then what the category matches", () => {
+    expect(ids("tools")).toEqual(["select", "rect", "clean", "brush"])
+    expect(ids("bright filters")).toEqual(["bright"])
+  })
+
+  test("an abbreviation counts only when nothing is matched outright", () => {
+    // "Nudge nodes down" has u, n, d, o in order too, and Enter would run it.
+    expect(fuzzyScore("undo", "Nudge nodes down")).toBeDefined()
+    expect(ids("undo")).toEqual(["undo"])
+    expect(ids("cln br")).toEqual(["clean"])
   })
 })
 
@@ -121,37 +170,5 @@ describe("closesPalette", () => {
     expect(closesPalette(registry(["mod+k"]), "mod+j", "palette.toggle")).toBe(
       false
     )
-  })
-})
-
-describe("paletteSections", () => {
-  const registry = createRegistry(
-    [
-      command("a", "Alpha", { category: "Late" }),
-      command("b", "Beta", { category: "Early" }),
-      command("c", "Gamma", { category: "Late" }),
-    ],
-    ["Early", "Late"]
-  )
-  const sections = (query: string, recent: string[]) =>
-    paletteSections(registry, { on: true }, query, recent).map((section) => [
-      section.title,
-      section.entries.map((entry) => entry.command.id),
-    ])
-
-  test("with nothing typed, recent first, then categories in order", () => {
-    expect(sections("", ["c"])).toEqual([
-      ["Recent", ["c"]],
-      ["Early", ["b"]],
-      ["Late", ["a"]],
-    ])
-    expect(sections("", [])).toEqual([
-      ["Early", ["b"]],
-      ["Late", ["a", "c"]],
-    ])
-  })
-
-  test("a search is one ranked list with no headings", () => {
-    expect(sections("gam", ["a"])).toEqual([[undefined, ["c"]]])
   })
 })

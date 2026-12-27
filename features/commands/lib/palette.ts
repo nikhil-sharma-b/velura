@@ -32,16 +32,43 @@ export function fuzzyScore(query: string, label: string): number | undefined {
   return score
 }
 
+/**
+ * Where a text answers a query word for word: each word of the query starts a
+ * word of the text, in order. Gives where the first of them stands, or nothing
+ * when one of them is not there.
+ */
+function wordsStart(query: string, text: string): number | undefined {
+  const lower = text.toLowerCase()
+  let first: number | undefined
+  let at = 0
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    let found = lower.indexOf(word, at)
+    while (found > 0 && /[a-z0-9]/.test(lower[found - 1]))
+      found = lower.indexOf(word, found + 1)
+    if (found < 0) return
+    first ??= found
+    at = found + word.length
+  }
+  return first
+}
+
 export interface PaletteEntry<Context> {
   command: Command<Context>
   keybinds: readonly Chord[]
-  available: boolean
+  /** Why it can't run right now; nothing when it can. */
+  unavailable?: string
 }
 
 /**
- * The palette's rows for a query: every command that matches, best first,
- * with commands run recently ahead of the rest when the query cannot tell
- * them apart — which, for an empty query, is always.
+ * The palette's rows for a query. With nothing typed, the commands run last,
+ * the latest first. Otherwise what matches by its label, best first, then what
+ * matches by its category: words the query starts, or, when it starts none
+ * anywhere, labels it abbreviates ("clr lay"). An abbreviation finds much that
+ * was not meant, so it waits until nothing was: "undo" with nothing to undo
+ * must not offer Enter some other command.
+ *
+ * What can't run comes after everything that can, so the rows to pick from are
+ * the first ones.
  */
 export function paletteEntries<Context>(
   registry: Registry<Context>,
@@ -50,67 +77,58 @@ export function paletteEntries<Context>(
   recent: readonly string[],
   hidden: readonly string[] = []
 ): PaletteEntry<Context>[] {
-  const recency = (id: string) => {
-    const index = recent.indexOf(id)
-    return index < 0 ? recent.length : index
-  }
-  return registry
+  const commands = registry
     .list()
     .filter((command) => !hidden.includes(command.id))
-    .flatMap((command, order) => {
-      const score = fuzzyScore(query, command.label)
-      return score === undefined ? [] : [{ command, score, order }]
-    })
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        recency(a.command.id) - recency(b.command.id) ||
-        a.order - b.order
-    )
-    .map(({ command }) => ({
-      command,
-      keybinds: registry.keybinds(command.id),
-      available: !command.available || command.available(context),
-    }))
-}
-
-/** A run of palette rows under one heading; a search's rows have none. */
-export interface PaletteSection<Context> {
-  title?: string
-  entries: PaletteEntry<Context>[]
-}
-
-/**
- * The rows as the palette lays them out. A search is one ranked list, best
- * first. With nothing typed there is nothing to rank by, so the rows are
- * shown as a browsable index: what ran recently, then each category in the
- * registry's order. Each command appears once.
- */
-export function paletteSections<Context>(
-  registry: Registry<Context>,
-  context: Context,
-  query: string,
-  recent: readonly string[],
-  hidden: readonly string[] = []
-): PaletteSection<Context>[] {
-  const entries = paletteEntries(registry, context, query, recent, hidden)
-  if (query.trim()) return [{ entries }]
-  // An empty query ranks by recency alone, so the recent rows lead.
-  const ran = new Set(recent)
-  const sections: PaletteSection<Context>[] = [
-    {
-      title: "Recent",
-      entries: entries.filter((entry) => ran.has(entry.command.id)),
-    },
-    ...registry.categories().map((category) => ({
-      title: category,
-      entries: entries.filter(
-        (entry) =>
-          entry.command.category === category && !ran.has(entry.command.id)
-      ),
-    })),
+  const entries = (
+    query.trim()
+      ? search(commands, query, recent)
+      : recent.flatMap((id) => commands.find((it) => it.id === id) ?? [])
+  ).map((command) => ({
+    command,
+    keybinds: registry.keybinds(command.id),
+    unavailable: command.unavailable?.(context),
+  }))
+  return [
+    ...entries.filter((entry) => !entry.unavailable),
+    ...entries.filter((entry) => entry.unavailable),
   ]
-  return sections.filter((section) => section.entries.length)
+}
+
+/** The commands a query matches, best first; `recent` settles a tie. */
+function search<Context>(
+  commands: readonly Command<Context>[],
+  query: string,
+  recent: readonly string[]
+): Command<Context>[] {
+  const recency = (command: Command<Context>) => {
+    const index = recent.indexOf(command.id)
+    return index < 0 ? recent.length : index
+  }
+  // Sorting is stable, so a tie `recent` leaves keeps the order given.
+  const ranked = (
+    from: readonly Command<Context>[],
+    score: (command: Command<Context>) => number | undefined
+  ) =>
+    from
+      .flatMap((command) => {
+        const at = score(command)
+        return at === undefined ? [] : [{ command, at }]
+      })
+      .sort((a, b) => a.at - b.at || recency(a.command) - recency(b.command))
+      .map(({ command }) => command)
+
+  // Of two labels a query starts, the shorter is nearer to what was typed.
+  const shortest = commands.toSorted((a, b) => a.label.length - b.label.length)
+  const byLabel = ranked(shortest, ({ label }) => wordsStart(query, label))
+  const byCategory = ranked(commands, ({ label, category }) =>
+    wordsStart(query, `${label} ${category}`) === undefined ? undefined : 0
+  ).filter((command) => !byLabel.includes(command))
+  if (byLabel.length || byCategory.length) return [...byLabel, ...byCategory]
+  return ranked(commands, ({ label }) => {
+    const score = fuzzyScore(query, label)
+    return score === undefined ? undefined : -score
+  })
 }
 
 /** The recent list after running a command: it first, the oldest let go. */

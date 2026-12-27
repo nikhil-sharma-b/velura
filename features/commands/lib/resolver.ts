@@ -72,16 +72,16 @@ export function createKeybindResolver<Context>(
       if (command.momentary) {
         if (held?.command === command) return true
         const ctx = context()
-        if (command.available && !command.available(ctx)) return false
+        if (command.unavailable?.(ctx)) return false
         end()
         held = { command, key: chordKey(chord) }
         command.momentary.start(ctx)
         return true
       }
       // A command that would do nothing leaves the key to the browser, as it
-      // was before there was anything to bind it to.
+      // was before there was anything to bind it to, unless it keeps its keys.
       const ctx = context()
-      if (command.available && !command.available(ctx)) return false
+      if (!command.ownsKeys && command.unavailable?.(ctx)) return false
       event.preventDefault()
       if (event.repeat && command.repeat === false) return true
       command.run(ctx, { repeat: event.repeat })
