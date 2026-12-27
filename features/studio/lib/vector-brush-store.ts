@@ -1,13 +1,15 @@
 import type { VectorBrush } from "@/engine/brush/vector-brush"
 
-export type VectorBrushLibrary = Readonly<{
-  brushes: readonly VectorBrush[]
-  loaded: boolean
-}>
-export type VectorBrushStore = Readonly<{
-  useVectorBrushLibrary(): VectorBrushLibrary
-  save(brush: VectorBrush): Promise<string>
-  update(id: string, brush: VectorBrush): Promise<unknown>
-  rename(id: string, name: string): Promise<unknown>
-  remove(id: string): Promise<unknown>
-}>
+import type { LibraryState, LibraryStore } from "./brush-store"
+
+/**
+ * The artist's vector brushes, kept and shelved as their paint brushes are.
+ * A vector brush is named by its definition, which `update` may rename.
+ */
+export type VectorBrushLibrary = LibraryState<VectorBrush>
+
+export type VectorBrushStore = LibraryStore<VectorBrush> &
+  Readonly<{
+    /** A React hook, as `useBrushLibrary` is. */
+    useVectorBrushLibrary(): VectorBrushLibrary
+  }>

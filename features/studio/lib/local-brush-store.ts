@@ -11,7 +11,6 @@ import {
   normaliseSetName,
   normaliseStoredTexture,
   normaliseTextureName,
-  reorderBrushes,
 } from "@/convex/lib/brush"
 import type { Brush } from "@/engine/brush/brush"
 import { isSmudge, type Smudge } from "@/engine/brush/smudge"
@@ -24,6 +23,7 @@ import type {
   StoredBrush,
   StoredTexture,
 } from "./brush-store"
+import { byOrder, moved, readFavourites, starred } from "./local-shelf"
 
 const STORAGE_KEY = "velura.brushes"
 
@@ -44,17 +44,24 @@ export function createLocalBrushes(storage: KeyValueStorage) {
   const listeners = new Set<() => void>()
   let lastUsedByDocument = readLastUsed(storage)
 
-  function commit(next: Omit<BrushLibraryState, "lastUsed" | "loaded">) {
+  function commit(
+    next: Partial<Omit<BrushLibraryState, "lastUsed" | "loaded">>
+  ) {
     // Kept in the artist's order, as the account-backed store's `list` is:
     // a panel reading either one groups by set and finds each already
     // arranged, rather than sorting in one host and not the other.
-    state = Object.freeze({ ...state, ...next, brushes: byOrder(next.brushes) })
+    state = Object.freeze({
+      ...state,
+      ...next,
+      brushes: byOrder(next.brushes ?? state.brushes),
+    })
     try {
       storage.setItem(
         STORAGE_KEY,
         JSON.stringify({
           brushes: state.brushes,
           textures: state.textures.map(writeTexture),
+          favourites: state.favourites,
           lastUsed: lastUsedByDocument,
         })
       )
@@ -90,7 +97,6 @@ export function createLocalBrushes(storage: KeyValueStorage) {
             brush: normaliseBrushDefinition(brush),
           },
         ],
-        textures: state.textures,
       })
       return id
     },
@@ -100,7 +106,6 @@ export function createLocalBrushes(storage: KeyValueStorage) {
         brushes: state.brushes.map((existing) =>
           existing.id === id ? { ...existing, brush: definition } : existing
         ),
-        textures: state.textures,
       })
     },
     async rename(id: string, name: string) {
@@ -110,27 +115,19 @@ export function createLocalBrushes(storage: KeyValueStorage) {
             ? { ...existing, name: normaliseBrushName(name) }
             : existing
         ),
-        textures: state.textures,
       })
     },
     async remove(id: string) {
       commit({
         brushes: state.brushes.filter((existing) => existing.id !== id),
-        textures: state.textures,
+        favourites: starred(state.favourites, id, false),
       })
     },
     async move(id: string, set: string, index: number) {
-      const changes = reorderBrushes(state.brushes, id, set, index)
-      const moved = new Map(changes.map((change) => [change.id, change]))
-      commit({
-        brushes: state.brushes.map((existing) => {
-          const change = moved.get(existing.id)
-          return change
-            ? { ...existing, set: change.set, order: change.order }
-            : existing
-        }),
-        textures: state.textures,
-      })
+      commit({ brushes: moved(state.brushes, id, set, index) })
+    },
+    async setFavourite(id: string, favourite: boolean) {
+      commit({ favourites: starred(state.favourites, id, favourite) })
     },
     async saveTexture(name: string, texture: GrayscaleTexture) {
       const id = crypto.randomUUID()
@@ -141,7 +138,6 @@ export function createLocalBrushes(storage: KeyValueStorage) {
         data: texture.data,
       })
       commit({
-        brushes: state.brushes,
         textures: [
           ...state.textures,
           { id, name: normaliseTextureName(name), texture: stored },
@@ -161,11 +157,11 @@ export function createLocalBrushes(storage: KeyValueStorage) {
         ...lastUsedByDocument,
         [documentId]: { brushId, radius, ...(kept ? { smudge: kept } : {}) },
       }
-      commit({ brushes: state.brushes, textures: state.textures })
+      commit({})
     },
-    /** Drops the brushes that have been carried into an account (22/25). */
-    keepOnly(brushes: readonly StoredBrush[]) {
-      commit({ brushes, textures: state.textures })
+    /** Drops what has been carried into an account (22/25). */
+    keepOnly(brushes: readonly StoredBrush[], favourites: readonly string[]) {
+      commit({ brushes, favourites })
     },
   }
 }
@@ -225,16 +221,12 @@ function read(storage: KeyValueStorage): BrushLibraryState {
   return Object.freeze({
     brushes: byOrder(readBrushes(stored.brushes)),
     textures: readTextures(stored.textures),
+    favourites: readFavourites(stored.favourites),
     // Which document was left with which brush is answered per document by
     // `lastUsed`, so the shared state carries none of them.
     lastUsed: null,
     loaded: true,
   })
-}
-
-/** The shelf order: within a set, what `reorderBrushes` numbered. */
-function byOrder(brushes: readonly StoredBrush[]): StoredBrush[] {
-  return [...brushes].sort((a, b) => a.order - b.order)
 }
 
 function readBrushes(value: unknown): StoredBrush[] {
@@ -349,6 +341,7 @@ export function createLocalBrushStore(
     rename: local.rename,
     remove: local.remove,
     move: local.move,
+    setFavourite: local.setFavourite,
     saveTexture: local.saveTexture,
     recordLastUsed: local.recordLastUsed,
   }

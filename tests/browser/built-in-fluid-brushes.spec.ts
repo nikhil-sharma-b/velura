@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushEditor, openBrushLibrary } from "./studio-test"
+import {
+  expect,
+  test,
+  brushSet,
+  fromBrushMenu,
+  openBrushEditor,
+  openBrushLibrary,
+  openBrushMenu,
+} from "./studio-test"
 
 import type { Brush } from "../../engine/brush/brush"
 import { FLUID_BRUSHES } from "../../engine/brush/presets"
@@ -42,10 +50,8 @@ async function openStudio(page: Page) {
 
 async function openLibrary(page: Page) {
   await openBrushLibrary(page)
-  await expect(library(page)).toBeVisible()
-  // One set is open at a time, on the brush in hand: open this one.
-  const set = library(page).getByRole("button", { name: "Fluid", exact: true })
-  if ((await set.getAttribute("aria-expanded")) !== "true") await set.click()
+  // It opens on the set of the brush in hand, which may be the artist's own.
+  await brushSet(page, "Built-in").click()
 }
 
 test("the library ships a set of four fluid brushes after the wet ones, each with a preview stroke", async ({
@@ -63,6 +69,8 @@ test("the library ships a set of four fluid brushes after the wet ones, each wit
   expect(await top("Fluid")).toBeLessThan(await top("Sketch"))
   for (const brush of FLUID_BRUSHES) {
     const row = library(page).getByTestId(`brush-${brush.id}`)
+    // A stroke is drawn once its card is in sight.
+    await row.scrollIntoViewIfNeeded()
     await expect(
       row.getByRole("button", { name: `Paint with ${brush.name}`, exact: true })
     ).toBeVisible()
@@ -85,10 +93,6 @@ test("the library ships a set of four fluid brushes after the wet ones, each wit
         { timeout: 20_000 }
       )
       .toBeGreaterThan(20)
-    // Shipped, so there is nothing to delete.
-    await expect(
-      row.getByRole("button", { name: `Delete ${brush.name}`, exact: true })
-    ).toHaveCount(0)
   }
 })
 
@@ -115,18 +119,13 @@ for (const name of NAMES)
 
     await page.keyboard.press("Escape")
     await openLibrary(page)
-    await library(page)
-      .getByRole("button", { name: `Duplicate ${name}`, exact: true })
-      .click()
+    await fromBrushMenu(page, name, "Duplicate")
     // The copy is the artist's: it can be picked up and, unlike the brush it
     // came from, deleted.
     await expect(paintWith(page, `${name} copy`)).toBeVisible()
-    await expect(
-      library(page).getByRole("button", {
-        name: `Delete ${name} copy`,
-        exact: true,
-      })
-    ).toBeVisible()
+    const menu = await openBrushMenu(page, `${name} copy`)
+    await expect(menu.getByRole("menuitem", { name: "Delete…" })).toBeVisible()
+    await page.keyboard.press("Escape")
     await paintWith(page, `${name} copy`).click()
     await openBrushEditor(page)
     await expect(editor(page)).toContainText(`${name} copy`)

@@ -18,14 +18,15 @@ import type { GrayscaleTexture } from "@/engine/brush/texture"
  * artist made.
  */
 
-export type StoredBrush = Readonly<{
+/** A saved brush of either kind: a paint brush unless it says otherwise. */
+export type StoredBrush<Kind = Brush> = Readonly<{
   id: string
   name: string
   /** The set it is shelved in. Sets are names, not rows: an empty one is gone. */
   set: string
   /** Position within its set, counted from the top. */
   order: number
-  brush: Brush
+  brush: Kind
 }>
 
 /**
@@ -51,32 +52,51 @@ export type LastUsedBrush = Readonly<{
   smudge?: Smudge
 }>
 
-export type BrushLibraryState = Readonly<{
-  brushes: readonly StoredBrush[]
-  textures: readonly StoredTexture[]
-  /** Null when this document has never been painted in on this account. */
-  lastUsed: LastUsedBrush | null
+/** What the library shows of either kind of brush. */
+export type LibraryState<Kind> = Readonly<{
+  brushes: readonly StoredBrush<Kind>[]
+  /**
+   * The ids of the brushes starred, the first starred first. Shipped brushes
+   * have no row to be starred on, so it is a list beside them; on the account
+   * it is one list for both kinds, so it may name a brush of the other.
+   */
+  favourites: readonly string[]
   /** False while the first read is outstanding, so the panel can wait. */
   loaded: boolean
 }>
 
-export type BrushStore = Readonly<{
-  /** A React hook: called once, unconditionally, at the top of the panel. */
-  useBrushLibrary(documentId?: string): BrushLibraryState
+/** What the library can do to either kind of brush. */
+export type LibraryStore<Kind> = Readonly<{
   /** Resolves with the new brush's id, so the caller can select it. */
-  save(name: string, set: string, brush: Brush): Promise<string>
-  /** Replaces a saved brush's definition, leaving its name and place alone. */
-  update(id: string, brush: Brush): Promise<unknown>
+  save(name: string, set: string, brush: Kind): Promise<string>
+  /** Replaces a saved brush's definition, leaving its place alone. */
+  update(id: string, brush: Kind): Promise<unknown>
   rename(id: string, name: string): Promise<unknown>
+  /** Its star goes with it. */
   remove(id: string): Promise<unknown>
   /** Shelves a brush in a set, at a position counted from the top. */
   move(id: string, set: string, index: number): Promise<unknown>
-  saveTexture(name: string, texture: GrayscaleTexture): Promise<string>
-  /** Remembers the brush and size a document was left with, and the smudge's. */
-  recordLastUsed(
-    documentId: string,
-    brushId: string,
-    radius: number,
-    smudge?: Smudge
-  ): Promise<unknown>
+  /** Stars a brush, shipped or saved, or takes its star away. */
+  setFavourite(id: string, favourite: boolean): Promise<unknown>
 }>
+
+export type BrushLibraryState = LibraryState<Brush> &
+  Readonly<{
+    textures: readonly StoredTexture[]
+    /** Null when this document has never been painted in on this account. */
+    lastUsed: LastUsedBrush | null
+  }>
+
+export type BrushStore = LibraryStore<Brush> &
+  Readonly<{
+    /** A React hook: called once, unconditionally, at the top of the panel. */
+    useBrushLibrary(documentId?: string): BrushLibraryState
+    saveTexture(name: string, texture: GrayscaleTexture): Promise<string>
+    /** Remembers the brush and size a document was left with, and the smudge's. */
+    recordLastUsed(
+      documentId: string,
+      brushId: string,
+      radius: number,
+      smudge?: Smudge
+    ): Promise<unknown>
+  }>

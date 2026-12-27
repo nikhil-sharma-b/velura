@@ -17,20 +17,24 @@ import type { StoredBrush, StoredTexture } from "./brush-store"
  * carried up unchanged would arrive pointing at a texture that does not exist
  * and draw untextured — the failure being invisible until the artist noticed
  * their paper had gone.
+ *
+ * Favourites go last, once each brush has the id it is starred by up there.
  */
 
 export type LocalBrushes = {
   read(): {
     brushes: readonly StoredBrush[]
     textures: readonly StoredTexture[]
+    favourites: readonly string[]
   }
   /** Replaces what is kept on this device with what has not made it up yet. */
-  keepOnly(brushes: readonly StoredBrush[]): void
+  keepOnly(brushes: readonly StoredBrush[], favourites: readonly string[]): void
 }
 
 export type BrushUpload = {
   save(name: string, set: string, definition: Brush): Promise<string>
   saveTexture(name: string, texture: GrayscaleTexture): Promise<string>
+  setFavourite(id: string, favourite: boolean): Promise<unknown>
 }
 
 export type BrushMigrationResult = Readonly<{
@@ -52,7 +56,7 @@ export async function migrateLocalBrushes(options: {
   local: LocalBrushes
   remote: BrushUpload
 }): Promise<BrushMigrationResult> {
-  const { brushes, textures } = options.local.read()
+  const { brushes, textures, favourites } = options.local.read()
   const ids = new Map<string, string>()
   for (const texture of textures) {
     try {
@@ -79,22 +83,40 @@ export async function migrateLocalBrushes(options: {
     )
 
   const stranded: StoredBrush[] = []
-  let migrated = 0
+  /** What each brush that made it up is called there. */
+  const carried = new Map<string, string>()
   for (const stored of brushes) {
     try {
       if (!assetsArrived(stored.brush))
         throw new Error("Its texture has not been carried up yet.")
-      await options.remote.save(
-        stored.name,
-        stored.set,
-        rehomed(stored.brush, ids)
+      carried.set(
+        stored.id,
+        await options.remote.save(
+          stored.name,
+          stored.set,
+          rehomed(stored.brush, ids)
+        )
       )
-      migrated++
     } catch {
       stranded.push(stored)
     }
   }
 
-  if (migrated > 0) options.local.keepOnly(stranded)
-  return { migrated, remaining: stranded.length }
+  const unstarred: string[] = []
+  for (const local of favourites) {
+    // A shipped brush has the one id everywhere, and so has one of the
+    // artist's that went up last time and left only its star to carry.
+    const id = carried.get(local) ?? local
+    try {
+      if (stranded.some((brush) => brush.id === local))
+        throw new Error("Its brush has not been carried up yet.")
+      await options.remote.setFavourite(id, true)
+    } catch {
+      unstarred.push(id)
+    }
+  }
+
+  if (carried.size > 0 || unstarred.length < favourites.length)
+    options.local.keepOnly(stranded, unstarred)
+  return { migrated: carried.size, remaining: stranded.length }
 }

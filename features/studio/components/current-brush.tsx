@@ -8,7 +8,6 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,10 +23,9 @@ import type { Engine, EngineCommand, EngineSnapshot, Tool } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
 import { type EraserKind, eraserBrush } from "@/engine/brush/eraser"
 import type { VectorBrush } from "@/engine/brush/vector-brush"
-import { lastInputWasPointer } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
-import { brushCommand, isBrushEdited } from "../lib/brush-draft"
+import { brushCommand } from "../lib/brush-draft"
 import { BUILTIN_SET, brushShelf, searchShelf } from "../lib/brush-shelf"
 import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
@@ -38,10 +36,9 @@ import type {
   VectorBrushLibrary as VectorBrushLibraryState,
   VectorBrushStore,
 } from "../lib/vector-brush-store"
-import { BrushLibrary } from "./brush-library"
+import { BrushLibrary, type LibraryKind } from "./brush-library"
 import { BrushPreview } from "./brush-preview"
 import { IconButton } from "./icon-button"
-import { VectorBrushLibrary } from "./vector-brush-library"
 
 /** One row of the picker, and the edge of the list it is in. */
 const ROW =
@@ -73,8 +70,7 @@ export type CurrentBrushProps = {
   setOpen: SetPanelOpen<"brushPicker">
   library: BrushLibraryState
   brushStore: BrushStore
-  /** The brush as it was last saved, which the one in the hand may be ahead of. */
-  savedBrush: Brush
+  /** Told what the brush in the hand was saved as, for edits to be told from it. */
   onSavedBrush(brush: Brush): void
   vectorBrushLibrary: VectorBrushLibraryState
   vectorBrushStore: VectorBrushStore
@@ -94,7 +90,6 @@ export function CurrentBrush({
   setOpen,
   library,
   brushStore,
-  savedBrush,
   onSavedBrush,
   vectorBrushLibrary,
   vectorBrushStore,
@@ -120,7 +115,7 @@ export function CurrentBrush({
    * the one it was while it fades.
    */
   const [browsing, setBrowsing] = useState<{
-    kind: "paint" | "vector"
+    kind: LibraryKind
     open: boolean
   }>({ kind: "paint", open: false })
   const trigger = useRef<HTMLButtonElement>(null)
@@ -130,15 +125,7 @@ export function CurrentBrush({
     [library.brushes]
   )
   const vectorSets = useMemo(
-    () =>
-      vectorBrushShelf(vectorBrushLibrary.brushes).map((set) => ({
-        name: set.name,
-        brushes: set.brushes.map((each) => ({
-          id: each.id,
-          name: each.name,
-          brush: each,
-        })),
-      })),
+    () => vectorBrushShelf(vectorBrushLibrary.brushes),
     [vectorBrushLibrary.brushes]
   )
 
@@ -162,18 +149,19 @@ export function CurrentBrush({
     hold(next)
     takeUp("brush")
   }
-  const pickVector = (next: VectorBrush) => {
+  const holdVector = (next: VectorBrush) =>
     send({ type: "setVectorBrush", brush: next })
+  const pickVector = (next: VectorBrush) => {
+    holdVector(next)
     // Another tool would let go of the shapes that are selected, and the brush
     // may be meant for them: the library applies it.
     if (vectorSelection.length === 0) takeUp("pressure")
   }
   const close = () => setOpen("brushPicker", false)
-  const browse = (which: "paint" | "vector") => () => {
+  const browse = (which: LibraryKind) => () => {
     close()
     setBrowsing({ kind: which, open: true })
   }
-  const closeLibrary = () => setBrowsing((was) => ({ ...was, open: false }))
 
   const { noun, name, preview } = {
     eraser: {
@@ -281,69 +269,40 @@ export function CurrentBrush({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
-      <Dialog
-        open={browsing.open}
-        onOpenChange={(next) => {
-          if (!next) closeLibrary()
+      <BrushLibrary
+        {...browsing}
+        onKindChange={(next) => setBrowsing((was) => ({ ...was, kind: next }))}
+        onClose={() => setBrowsing((was) => ({ ...was, open: false }))}
+        opener={trigger}
+        paint={{
+          library,
+          store: brushStore,
+          current: brush,
+          pick: pickPaint,
+          hold,
+          importFiles: (files, options) =>
+            studioImport(files, {
+              ...options,
+              store: brushStore,
+              shipped: KRITA_TEXTURES,
+              register: (id, texture) =>
+                engine.dispatch({ type: "registerTexture", id, texture }),
+            }),
         }}
-      >
-        <DialogContent
-          aria-describedby={undefined}
-          // The paint brushes' library has a Close of its own.
-          showCloseButton={browsing.kind === "vector"}
-          onCloseAutoFocus={(event) => {
-            // The row it was opened from has gone.
-            event.preventDefault()
-            if (!lastInputWasPointer()) trigger.current?.focus()
-          }}
-          className={cn(
-            "block max-h-[min(36rem,calc(100dvh-4rem))] w-80 overflow-y-auto",
-            browsing.kind === "vector" ? "p-4" : "p-0"
-          )}
-        >
-          <DialogTitle className="sr-only">
-            {browsing.kind === "vector" ? "All vector brushes" : "All brushes"}
-          </DialogTitle>
-          {browsing.kind === "vector" ? (
-            <VectorBrushLibrary
-              library={vectorBrushLibrary}
-              store={vectorBrushStore}
-              current={vectorBrush}
-              select={pickVector}
-              apply={(next) => send({ type: "applyVectorBrush", brush: next })}
-              canApply={vectorSelection.length > 0}
-              makeArt={(art) =>
-                art === "scatter"
-                  ? engine.scatterBrushFromSelection()
-                  : engine.patternBrushFromSelection()
-              }
-              close={closeLibrary}
-            />
-          ) : (
-            <BrushLibrary
-              library={library}
-              store={brushStore}
-              brush={brush}
-              edited={isBrushEdited(savedBrush, brush)}
-              onSelect={(next, keepOpen) => {
-                if (keepOpen) return hold(next)
-                pickPaint(next)
-                closeLibrary()
-              }}
-              onClose={closeLibrary}
-              onImport={(files, options) =>
-                studioImport(files, {
-                  ...options,
-                  store: brushStore,
-                  shipped: KRITA_TEXTURES,
-                  register: (id, texture) =>
-                    engine.dispatch({ type: "registerTexture", id, texture }),
-                })
-              }
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        vector={{
+          library: vectorBrushLibrary,
+          store: vectorBrushStore,
+          current: vectorBrush,
+          pick: pickVector,
+          hold: holdVector,
+          canApply: vectorSelection.length > 0,
+          apply: (next) => send({ type: "applyVectorBrush", brush: next }),
+          makeArt: (art) =>
+            art === "scatter"
+              ? engine.scatterBrushFromSelection()
+              : engine.patternBrushFromSelection(),
+        }}
+      />
     </>
   )
 }

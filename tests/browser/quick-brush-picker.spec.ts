@@ -224,7 +224,9 @@ test("All brushes… opens the full library, and a brush picked there closes it"
   await openStudio(page)
   const library = await openBrushLibrary(page)
   await expect(brushPicker(page)).toHaveCount(0)
-  await library.getByRole("button", { name: "Paint with Airbrush" }).click()
+  await library
+    .getByRole("button", { name: "Paint with Airbrush", exact: true })
+    .click()
   await expect(library).toHaveCount(0)
   await expect(currentBrush(page)).toHaveAccessibleName(
     "Choose brush: Airbrush"
@@ -296,7 +298,7 @@ test("a vector brush picked with a shape selected leaves it selected, to be appl
   await row(page, "All brushes…").click()
   await expect(
     page
-      .getByRole("dialog", { name: "All vector brushes" })
+      .getByRole("dialog", { name: "Brushes", exact: true })
       .getByRole("button", { name: "Apply brush" })
   ).toBeEnabled()
 })

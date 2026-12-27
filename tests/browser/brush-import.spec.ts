@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushEditor, openBrushLibrary } from "./studio-test"
+import {
+  expect,
+  test,
+  brushSet,
+  currentBrush,
+  openBrushEditor,
+  openBrushLibrary,
+} from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -74,21 +81,38 @@ async function openLibrary(page: Page) {
   await expect(page.getByTestId("brush-library")).toBeVisible()
 }
 
+/** Where the browser's own picker puts what was chosen. */
+const picked = (page: Page) =>
+  page.getByTestId("brush-library").locator("input[type=file]")
+
 async function importFiles(
   page: Page,
   files: { name: string; buffer: Buffer }[]
 ) {
-  await page
-    .getByTestId("brush-library")
-    .getByLabel("Import brush")
-    .setInputFiles(
-      files.map((file) => ({ ...file, mimeType: "application/octet-stream" }))
-    )
+  await picked(page).setInputFiles(
+    files.map((file) => ({ ...file, mimeType: "application/octet-stream" }))
+  )
+}
+
+const importReport = (page: Page) =>
+  page.getByRole("region", { name: "Import report" })
+
+const adaptOption = (page: Page) =>
+  page.getByTestId("brush-library").getByRole("checkbox", {
+    name: "Adapt Krita presets to watercolour",
+  })
+
+/** Closes the library, whatever an Escape would do first. */
+async function leaveLibrary(page: Page) {
+  const library = page.getByTestId("brush-library")
+  if (await library.isVisible())
+    await library.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(library).toHaveCount(0)
 }
 
 /** Paints one stroke across the canvas and says whether it left a mark. */
 async function paintsAMark(page: Page) {
-  await page.keyboard.press("Escape")
+  await leaveLibrary(page)
   const canvas = page.locator("canvas").first()
   const box = (await canvas.boundingBox())!
   const before = await canvas.screenshot()
@@ -103,20 +127,15 @@ async function paintsAMark(page: Page) {
   }).toPass()
 }
 
-test("watercolour adaptation is opt-in, survives cancellation, resets, and paints a real Krita preset as fluid", async ({
+test("watercolour adaptation is opt-in, keeps its value, and paints a real Krita preset as fluid", async ({
   page,
 }) => {
   await openLibrary(page)
-  const library = page.getByTestId("brush-library")
-  const adapt = library.getByRole("checkbox", {
-    name: "Adapt Krita presets to watercolour",
-  })
+  const adapt = adaptOption(page)
   await expect(adapt).not.toBeChecked()
   await adapt.check()
   // The browser's cancellation event must not clear the artist's choice.
-  await library
-    .getByLabel("Import brush", { exact: true })
-    .dispatchEvent("cancel")
+  await picked(page).dispatchEvent("cancel")
   await expect(adapt).toBeChecked()
   await importFiles(page, [
     {
@@ -126,13 +145,13 @@ test("watercolour adaptation is opt-in, survives cancellation, resets, and paint
       ),
     },
   ])
-  const report = page.getByRole("region", { name: "Import report" })
+  const report = importReport(page)
   await expect(report).toContainText(
     "Adapted to Velura watercolour using wash defaults; source appearance may differ."
   )
   await expect(report).not.toContainText("Everything carried over.")
-  await expect(adapt).not.toBeChecked()
-  await page.keyboard.press("Escape")
+  await expect(adapt).toBeChecked()
+  await leaveLibrary(page)
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await expect(editor.getByRole("switch", { name: /^Fluid / })).toBeChecked()
@@ -158,16 +177,17 @@ test("a Krita preset is imported, reports what it lost, and paints", async ({
       ),
     },
   ])
-  const report = page.getByRole("region", { name: "Import report" })
+  const report = importReport(page)
   await expect(report.getByText("Imported 1 brush")).toBeVisible()
   await expect(report.getByText("Imported Round")).toBeVisible()
   await expect(report.getByText("mirroring")).toBeVisible()
 
   // Shelved in the artist's own library, and already in the hand.
   const library = page.getByTestId("brush-library")
-  await expect(
-    library.getByRole("heading", { name: "Imported", exact: true })
-  ).toBeVisible()
+  await expect(brushSet(page, "Imported")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
   await expect(
     library.getByRole("button", { name: "Paint with Imported Round" })
   ).toHaveAttribute("aria-pressed", "true")
@@ -194,14 +214,14 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   await importFiles(page, [
     { name: "wet-mixer.kpp", buffer: kpp("colorsmudge", ...params) },
   ])
-  const report = page.getByRole("region", { name: "Import report" })
+  const report = importReport(page)
   for (const option of [
     "smudge radius option",
     "smearing/dulling mode switch",
     "overlay mode",
   ])
-    await expect(report.getByText(option, { exact: true })).toBeVisible()
-  await page.keyboard.press("Escape")
+    await expect(report).toContainText(option)
+  await leaveLibrary(page)
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
   await expect(editor.getByRole("switch", { name: /Wet/ })).toBeChecked()
@@ -302,11 +322,142 @@ test("a preset for another Krita engine is refused with the reason", async ({
 }) => {
   await openLibrary(page)
   await importFiles(page, [{ name: "smudge.kpp", buffer: kpp("spraybrush") }])
+  await expect(importReport(page)).toContainText("Couldn't import smudge.kpp")
+  await expect(importReport(page)).toContainText(
+    "Only Krita's pixel brush and colour-smudge engines can be imported, not spraybrush."
+  )
+})
+
+/** The library is as it was before the import. */
+async function nothingChanged(page: Page) {
+  await expect(brushSet(page, "Imported")).toHaveCount(0)
+  await expect(brushSet(page, "Built-in")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
   await expect(
-    page.getByText(
-      "smudge.kpp: Only Krita's pixel brush and colour-smudge engines can be imported, not spraybrush."
-    )
+    page.getByRole("button", { name: "Paint with Pencil", exact: true })
+  ).toHaveAttribute("aria-pressed", "true")
+}
+
+test("when every file is refused each says why, and the brushes stay as they were", async ({
+  page,
+}) => {
+  await openLibrary(page)
+  await importFiles(page, [
+    { name: "notes.txt", buffer: Buffer.from("notes") },
+    { name: "wet ink.kpp", buffer: Buffer.from("not a png") },
+    { name: "chalk.kpp", buffer: Buffer.from("nor this") },
+  ])
+  const report = importReport(page)
+  await expect(report).toContainText("Couldn't import 3 files")
+  await expect(report.getByRole("listitem")).toHaveText([
+    "notes.txtOnly .kpp, .gbr, .gih or .png files can be imported.",
+    "wet ink.kppA .kpp must be a PNG.",
+    "chalk.kppA .kpp must be a PNG.",
+  ])
+  await nothingChanged(page)
+
+  // The report goes first, and the library is still there under it.
+  await page.keyboard.press("Escape")
+  await expect(report).toHaveCount(0)
+  await expect(page.getByTestId("brush-library")).toBeVisible()
+})
+
+test("a damaged preset says how to get a whole one", async ({ page }) => {
+  await openLibrary(page)
+  await importFiles(page, [
+    { name: "wet ink.kpp", buffer: Buffer.from("not a png") },
+  ])
+  const report = importReport(page)
+  await expect(report).toContainText("Couldn't import wet ink.kpp")
+  await expect(report).toContainText("A .kpp must be a PNG.")
+  await expect(report).toContainText(
+    "The file may be damaged or only partly downloaded. Export the preset from Krita again and import the new file."
+  )
+  await expect(
+    report.getByRole("button", { name: "Choose other files…" })
   ).toBeVisible()
+  await nothingChanged(page)
+  await report.getByRole("button", { name: "Dismiss" }).click()
+  await expect(report).toHaveCount(0)
+})
+
+test("an import that breaks says so, and leaves the brushes as they were", async ({
+  page,
+}) => {
+  await openLibrary(page)
+  await page.evaluate(() => {
+    Blob.prototype.arrayBuffer = () => Promise.reject(new Error("Gone."))
+  })
+  await importFiles(page, [{ name: "pebbles.gbr", buffer: gbr("a", 24) }])
+  await expect(importReport(page).getByRole("alert")).toContainText(
+    "Those files could not be imported."
+  )
+  await expect(importReport(page)).not.toContainText("Gone.")
+  await nothingChanged(page)
+})
+
+/** Files go unread until the function this resolves with is called. */
+async function holdFiles(page: Page) {
+  await page.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer
+    const held = new Promise<void>((resolve) => {
+      window.addEventListener("test:release", () => resolve(), { once: true })
+    })
+    Blob.prototype.arrayBuffer = async function () {
+      await held
+      return read.call(this)
+    }
+  })
+  return () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("test:release"))
+    })
+}
+
+test("a failed import leaves the artist in the set they went to meanwhile", async ({
+  page,
+}) => {
+  await openLibrary(page)
+  const letIn = await holdFiles(page)
+  await importFiles(page, [{ name: "notes.txt", buffer: Buffer.from("notes") }])
+  await expect(brushSet(page, "Imported")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+  await brushSet(page, "Favourites").click()
+  await letIn()
+  await expect(importReport(page)).toContainText("Couldn't import notes.txt")
+  await expect(brushSet(page, "Favourites")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  )
+})
+
+test("the watercolour option is one for both libraries, and waits while files come in", async ({
+  page,
+}) => {
+  await openLibrary(page)
+  const adapt = adaptOption(page)
+  await adapt.check()
+  await page.getByRole("radio", { name: "Vector" }).click()
+  await expect(adapt).toBeChecked()
+
+  const letIn = await holdFiles(page)
+  await importFiles(page, [{ name: "pebbles.gbr", buffer: gbr("Pebbles", 24) }])
+  await expect(adapt).toBeDisabled()
+  await expect(adapt).toBeChecked()
+  // The files are raster brushes, so that is the library they are seen in.
+  await expect(page.getByRole("radio", { name: "Raster" })).toBeChecked()
+
+  await letIn()
+  await expect(importReport(page)).toContainText("Imported 1 brush")
+  await expect(adapt).toBeEnabled()
+  await expect(adapt).toBeChecked()
+  await expect(brushSet(page, "Imported")).toHaveText("Imported1")
+  await leaveLibrary(page)
+  await expect(currentBrush(page)).toHaveAccessibleName("Choose brush: Pebbles")
 })
 
 async function openEditor(page: Page) {

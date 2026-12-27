@@ -119,6 +119,7 @@ export function BrushPreview({
   brush,
   className,
   cached = false,
+  lazy = false,
 }: {
   brush: Brush | VectorBrush
   className?: string
@@ -127,6 +128,11 @@ export function BrushPreview({
    * brushes do not change under them; the editor's live preview leaves it off.
    */
   cached?: boolean
+  /**
+   * Draw the stroke once it comes into sight. For a list too long to draw at
+   * one go without holding up the press that opened it.
+   */
+  lazy?: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // The ink is the text colour, read as the stroke is drawn; a theme change
@@ -170,13 +176,25 @@ export function BrushPreview({
         thumbnails.set(brush, sizes)
       }
     }
-    draw()
     // The box is what the stroke is laid out in, so a panel that resizes
     // redraws rather than stretching a stale picture.
-    const observer = new ResizeObserver(draw)
-    observer.observe(canvas)
-    return () => observer.disconnect()
-  }, [brush, cached, resolvedTheme])
+    const resized = new ResizeObserver(draw)
+    const start = () => {
+      draw()
+      resized.observe(canvas)
+    }
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some(({ isIntersecting }) => isIntersecting)) return
+      seen.disconnect()
+      start()
+    })
+    if (lazy) seen.observe(canvas)
+    else start()
+    return () => {
+      seen.disconnect()
+      resized.disconnect()
+    }
+  }, [brush, cached, lazy, resolvedTheme])
 
   return (
     <canvas

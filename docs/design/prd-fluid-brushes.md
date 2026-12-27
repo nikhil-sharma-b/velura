@@ -180,9 +180,10 @@ watercolour classification or a faithful reproduction of Krita's simulation.
 Watercolour-named presets may use the generic pixel-brush engine; names never
 select the medium.
 
-The choice is captured for the selected batch and resets after a nonempty file
-selection. Cancelling the picker leaves it unchanged. Ordinary import is the
-default. Companion assets, standalone PNG/GIMP tip imports, unsupported-engine
+The choice is captured for the selected batch and keeps its value for the next
+one, until the studio is closed (app redesign code 23; it used to reset after
+each selection). It cannot be changed while files are coming in. Ordinary import
+is the default. Companion assets, standalone PNG/GIMP tip imports, unsupported-engine
 refusal and per-file failures retain their existing rules. Existing library
 brushes, shipped presets and document paper are not changed. There is no new
 preview or tuning screen: the resulting brush is editable in the brush editor.
@@ -219,7 +220,7 @@ Adapted imports never claim unqualified “Everything carried over.”
 The public importer tests preserve compatible definitions and exact flow,
 remove pickup, validate the resulting medium, and cover unchanged ordinary and
 mixed-file imports. The browser import flow verifies opt-in, cancellation and
-reset, imports the real CC0 Krita `j)_Watercolor_Texture.kpp` fixture, opens it
+that the choice is kept, imports the real CC0 Krita `j)_Watercolor_Texture.kpp` fixture, opens it
 as fluid in the editor and paints a mark. Fixture provenance is recorded beside
 `tests/fixtures/krita-watercolour.kpp`. No screenshot match to Krita is promised.
 Native brush file round-trip remains fluid brushes 29.

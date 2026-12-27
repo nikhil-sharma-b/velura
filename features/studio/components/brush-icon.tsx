@@ -1,40 +1,5 @@
 import { useId } from "react"
 
-import {
-  PencilIcon,
-  PencilSimpleIcon,
-  PenNibIcon,
-  PaintBrushIcon,
-  SprayBottleIcon,
-  MarkerCircleIcon,
-  WaveformIcon,
-} from "@phosphor-icons/react"
-
-/** What each built-in brush is, as a silhouette beside its name in the library. */
-export function BrushIcon({
-  id,
-  className,
-}: {
-  id: string
-  className?: string
-}) {
-  const Icon =
-    {
-      "builtin:pencil": PencilIcon,
-      "builtin:charcoal": PencilSimpleIcon,
-      "builtin:ink": PenNibIcon,
-      "builtin:round": PaintBrushIcon,
-      "builtin:airbrush": SprayBottleIcon,
-      "builtin:marker": MarkerCircleIcon,
-    }[id] ?? PaintBrushIcon
-  return (
-    <Icon
-      className={className}
-      weight={id === "builtin:charcoal" ? "fill" : undefined}
-    />
-  )
-}
-
 /**
  * A fingertip dragging paint behind it, the one icon Phosphor does not have:
  * drawn on the design's Icons page, at the stroke of Phosphor Light.
@@ -98,28 +63,5 @@ export function SmudgeToolIcon({ className }: { className?: string }) {
         />
       </g>
     </svg>
-  )
-}
-
-/** The vector brush: the waveform badge signals a width that follows pressure. */
-export function VectorBrushToolIcon({
-  kind,
-  className,
-}: {
-  kind: "solid" | "pressure"
-  className?: string
-}) {
-  if (kind === "solid")
-    return <PaintBrushIcon className={className} weight="fill" />
-
-  return (
-    <span className="relative inline-flex size-5 items-center justify-center">
-      <PaintBrushIcon className={className} />
-      <WaveformIcon
-        aria-hidden="true"
-        className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-primary p-px text-primary-foreground"
-        weight="bold"
-      />
-    </span>
   )
 }

@@ -19,6 +19,7 @@ import {
   normaliseTextureName,
   reorderBrushes,
 } from "./lib/brush"
+import { listFavourites, setFavourite as star } from "./lib/favourites"
 
 /**
  * The brush library on the account (25) — which is the whole of what "my
@@ -150,6 +151,7 @@ export const remove = mutation({
   handler: async (ctx, { brushId }) => {
     const brush = await requireOwnBrush(ctx, brushId)
     await ctx.db.delete(brush._id)
+    await star(ctx, brush.ownerId, brushId, false)
   },
 })
 
@@ -173,6 +175,22 @@ export const move = mutation({
         order: change.order,
         updatedAt,
       })
+  },
+})
+
+/** The starred brushes' ids, of both kinds: the vector library reads it too. */
+export const favourites = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx)
+    return userId === null ? [] : await listFavourites(ctx, userId)
+  },
+})
+
+export const setFavourite = mutation({
+  args: { brushId: v.string(), favourite: v.boolean() },
+  handler: async (ctx, { brushId, favourite }) => {
+    await star(ctx, await requireUserId(ctx), brushId, favourite)
   },
 })
 

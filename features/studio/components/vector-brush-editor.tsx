@@ -1,19 +1,7 @@
 "use client"
 
 import { Fragment, useState, type ReactNode } from "react"
-import {
-  CaretRightIcon,
-  CopyIcon,
-  DotsNineIcon,
-  MagnifyingGlassIcon,
-  PencilSimpleIcon,
-  PlusIcon,
-  SquaresFourIcon,
-  TrashIcon,
-} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
-import { IconButton } from "@/components/ui/icon-button"
-import { ButtonGroup } from "@/components/ui/button-group"
 import {
   FieldDescription,
   FieldGroup,
@@ -38,10 +26,7 @@ import {
   MIN_SCATTER_SPACING,
   MIN_PRESSURE_CURVE,
   VECTOR_BRUSH_KIND_NAMES,
-  ART_BRUSH_KINDS,
   isArtBrushKind,
-  type ArtBrush,
-  type ArtBrushKind,
   type PatternParams,
   type ScatterParams,
   type ProfileParams,
@@ -54,18 +39,6 @@ import {
 } from "@/engine/doc/vector-brush"
 import { pathData } from "@/engine/store/export-svg"
 import { toast } from "@/lib/toast"
-import { searchShelf } from "../lib/brush-shelf"
-import {
-  OWN_VECTOR_SET,
-  homeSet,
-  vectorBrushShelf,
-} from "../lib/vector-brush-shelf"
-import type {
-  VectorBrushLibrary as Library,
-  VectorBrushStore,
-} from "../lib/vector-brush-store"
-import { VectorBrushToolIcon } from "./brush-icon"
-
 /** What every kind's editor section is handed. */
 type SectionProps = {
   brush: VectorBrush
@@ -77,31 +50,15 @@ type SectionProps = {
   remake(source: PatternSource): void
 }
 
-/**
- * Each kind's editor section and one-line summary; art kinds also say how
- * a fresh brush is made from the selection. A new kind is one entry here.
- */
+/** Each kind's editor section. A new kind is one entry here. */
 const KINDS: {
   [K in VectorBrushKind]: {
     label: string
-    describe(brush: Extract<VectorBrush, { kind: K }>): string
     Section(props: SectionProps): ReactNode
   }
 } = {
   profile: {
     label: "Width profile",
-    describe: ({ params }) => {
-      if (params.grain > 0.2) return "Graphite on the paper's tooth"
-      if (params.wiggle) return "A line that wanders either side of the spine"
-      if (params.tremor > 0.2) return "Blotchy width that swells and pinches"
-      if (params.pressure)
-        return params.thinning
-          ? "Wider when pressed, thinner when fast"
-          : "Press harder for a wider line"
-      return params.caps === "flat"
-        ? "Constant width with square ends"
-        : "Constant width at any pressure"
-    },
     Section: ({ brush, change }) => (
       <ProfileSection
         params={brush.params}
@@ -114,26 +71,14 @@ const KINDS: {
   },
   calligraphy: {
     label: "Calligraphy",
-    describe: ({ params }) =>
-      params.fixation < 1
-        ? "A nib that turns as the pen leans"
-        : "A broad nib held at a fixed angle",
     Section: (props) => <CalligraphySection {...props} />,
   },
   pattern: {
     label: "Pattern",
-    describe: ({ pattern }) =>
-      pattern.mode === "repeat"
-        ? "Art repeated along the stroke"
-        : "Art stretched along the stroke",
     Section: (props) => <PatternSection {...props} />,
   },
   scatter: {
     label: "Scatter",
-    describe: ({ scatter }) =>
-      scatter.align
-        ? "Art dropped along the stroke, turned with it"
-        : "Art dropped along the stroke",
     Section: (props) => <ScatterSection {...props} />,
   },
 }
@@ -145,49 +90,33 @@ const KINDS: {
 const shows = (editing: VectorBrushKind, section: VectorBrushKind) =>
   !isArtBrushKind(editing) || section === "profile" || section === editing
 
-/** A one-line summary of what a brush does with the hand. */
-const describe = (brush: VectorBrush): string =>
-  (KINDS[brush.kind].describe as (brush: VectorBrush) => string)(brush)
+/** A vector brush being made or changed, under the id it is saved by, if any. */
+export type VectorBrushDraft = Readonly<{
+  id: string | null
+  brush: VectorBrush
+}>
 
-export function VectorBrushLibrary({
-  library,
-  store,
-  current,
-  select,
-  apply,
-  canApply,
-  makeArt,
-  close,
+/**
+ * What a vector brush is made of, for the ones the artist made. The brush in
+ * it is a copy: nothing of it is kept until it is saved.
+ */
+export function VectorBrushEditor({
+  draft,
+  onChange,
+  onSave,
 }: {
-  library: Library
-  store: VectorBrushStore
-  current: VectorBrush
-  select(brush: VectorBrush): void
-  apply(brush: VectorBrush): void
-  canApply: boolean
-  /** A pattern or scatter brush made of the selected objects; throws when it cannot be. */
-  makeArt(kind: ArtBrushKind): ArtBrush
-  close(): void
+  draft: VectorBrushDraft | null
+  onChange(draft: VectorBrushDraft | null): void
+  onSave(draft: VectorBrushDraft): Promise<unknown>
 }) {
-  const [editing, setEditing] = useState<VectorBrush | null>(null)
-  const [sourceId, setSourceId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [query, setQuery] = useState("")
-  const shelf = vectorBrushShelf(library.brushes)
-  /**
-   * The one group the artist has held open, or `null` for none. Opening
-   * another closes it. Until the artist picks, the group holding the brush in
-   * hand is open, so it is never hidden.
-   */
-  const [chosen, setChosen] = useState<string | null | undefined>()
-  const openName = chosen !== undefined ? chosen : homeSet(shelf, current).name
-  const searching = query.trim() !== ""
-  const shown = searchShelf(shelf, query)
-  const toggle = (name: string) => setChosen(openName === name ? null : name)
-  async function work(action: () => Promise<unknown>) {
+  const editing = draft?.brush
+  const setEditing = (brush: VectorBrush) =>
+    onChange({ id: draft?.id ?? null, brush })
+  async function save(ready: VectorBrushDraft) {
     setBusy(true)
     try {
-      await action()
+      await onSave(ready)
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -198,278 +127,91 @@ export function VectorBrushLibrary({
       setBusy(false)
     }
   }
-  function edit(brush: VectorBrush, id: string | null) {
-    setSourceId(id)
-    setEditing(structuredClone(brush))
-  }
   return (
-    <>
-      <h2 className="mb-2 flex h-8 items-center text-sm font-medium">
-        Vector brushes
-      </h2>
-      <div className="relative mb-2">
-        <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          type="search"
-          value={query}
-          aria-label="Search vector brushes"
-          placeholder="Search vector brushes"
-          className="h-7 pl-7 text-xs"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </div>
-      {searching && shown.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          No vector brush is called that.
-        </p>
-      )}
-      {shown.map(({ name, brushes }) => {
-        const open = searching || openName === name
-        return (
-          <section key={name} className="mb-2">
-            <h3 className="mb-1 text-xs font-medium text-muted-foreground">
-              <button
-                type="button"
-                aria-expanded={open}
-                disabled={searching}
-                className="flex w-full items-center gap-1 rounded-sm px-1 py-1 text-left"
-                onClick={() => toggle(name)}
-              >
-                <CaretRightIcon
-                  className={`size-3 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-                />
-                {name}
-                <span
-                  aria-hidden
-                  className="ml-auto font-normal text-muted-foreground"
-                >
-                  {brushes.length}
-                </span>
-              </button>
-            </h3>
-            {open &&
-              brushes.map((brush) => (
-                <div
-                  key={brush.id}
-                  data-selected={current.id === brush.id}
-                  className="group/row mb-1 flex items-stretch rounded-lg border border-border hover:bg-brush-hover data-[selected=true]:border-primary data-[selected=true]:bg-brush-current dark:hover:bg-muted dark:data-[selected=true]:bg-primary/10"
-                >
-                  <button
-                    type="button"
-                    aria-label={`${brush.name} vector brush`}
-                    aria-pressed={current.id === brush.id}
-                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2.5 text-left"
-                    onClick={() => {
-                      select(brush)
-                      close()
-                    }}
-                  >
-                    <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted/60 group-data-[selected=true]/row:bg-primary/20">
-                      <VectorBrushToolIcon
-                        kind={brush.params.pressure ? "pressure" : "solid"}
-                        className="size-5"
-                      />
-                    </span>
-                    <span className="min-w-0">
-                      <span
-                        title={brush.name}
-                        className="line-clamp-2 block text-xs font-medium break-words"
-                      >
-                        {name === OWN_VECTOR_SET
-                          ? brush.name
-                          : `${brush.name} vector brush`}
-                      </span>
-                      <span className="block text-[10px] text-muted-foreground">
-                        {describe(brush)}
-                      </span>
-                    </span>
-                  </button>
-                  {name === OWN_VECTOR_SET && (
-                    <div className="flex shrink-0 flex-col justify-center border-l border-border/60 px-1">
-                      <IconButton
-                        size="icon-sm"
-                        label="Edit"
-                        aria-label={`Edit ${brush.name}`}
-                        onClick={() => edit(brush, brush.id)}
-                      >
-                        <PencilSimpleIcon />
-                      </IconButton>
-                      <IconButton
-                        size="icon-sm"
-                        label="Delete"
-                        disabled={busy}
-                        aria-label={`Delete ${brush.name}`}
-                        onClick={() => void work(() => store.remove(brush.id))}
-                      >
-                        <TrashIcon />
-                      </IconButton>
-                    </div>
-                  )}
-                </div>
-              ))}
-          </section>
-        )
-      })}
-      {!library.loaded && (
-        <p className="text-xs text-muted-foreground">Loading brushes…</p>
-      )}
-      {/* Making a brush comes in two pairs — from a brush, and from art —
-          each joined into one control, with applying the pick set apart
-          below as what the panel is for. */}
-      <div className="mt-2 flex flex-col gap-2 border-t pt-3">
-        <ButtonGroup className="w-full *:flex-1">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label="New brush"
-            onClick={() => edit({ ...current, name: "My vector brush" }, null)}
+    <Dialog
+      open={draft !== null}
+      onOpenChange={(open) => {
+        if (!open && !busy) onChange(null)
+      }}
+    >
+      <DialogContent className="max-h-[min(34rem,calc(100dvh-4rem))] overflow-y-auto sm:max-w-md">
+        <DialogTitle>
+          {draft?.id ? "Edit vector brush" : "Create vector brush"}
+        </DialogTitle>
+        <DialogDescription>
+          Name your brush and choose its width profile.
+        </DialogDescription>
+        {draft && editing && (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void save(draft)
+            }}
           >
-            <PlusIcon />
-            New
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label="Duplicate brush"
-            onClick={() =>
-              edit({ ...current, name: `${current.name} copy` }, null)
-            }
-          >
-            <CopyIcon />
-            Duplicate
-          </Button>
-        </ButtonGroup>
-        <ButtonGroup className="w-full *:flex-1">
-          {ART_BRUSH_KINDS.map((kind) => (
-            <Button
-              key={kind}
-              size="sm"
-              variant="outline"
-              disabled={!canApply}
-              aria-label={`Make ${kind} brush`}
-              onClick={() => {
-                try {
-                  edit(makeArt(kind), null)
-                } catch (error) {
-                  toast.error(
-                    error instanceof Error
-                      ? error.message
-                      : `Could not make a ${kind} brush.`
-                  )
+            <Label className="flex-col items-stretch gap-1.5">
+              Brush name
+              <Input
+                aria-label="Vector brush name"
+                required
+                maxLength={100}
+                value={editing.name}
+                onChange={(event) =>
+                  setEditing({ ...editing, name: event.target.value })
                 }
-              }}
-            >
-              {kind === "pattern" ? <SquaresFourIcon /> : <DotsNineIcon />}
-              <span className="capitalize">{kind}</span>
-            </Button>
-          ))}
-        </ButtonGroup>
-        <Button
-          className="w-full"
-          disabled={!canApply}
-          onClick={() => {
-            apply(current)
-            close()
-          }}
-        >
-          Apply brush
-        </Button>
-      </div>
-      <Dialog
-        open={editing !== null}
-        onOpenChange={(open) => {
-          if (!open && !busy) setEditing(null)
-        }}
-      >
-        <DialogContent className="max-h-[min(34rem,calc(100dvh-4rem))] overflow-y-auto sm:max-w-md">
-          <DialogTitle>
-            {sourceId ? "Edit vector brush" : "Create vector brush"}
-          </DialogTitle>
-          <DialogDescription>
-            Name your brush and choose its width profile.
-          </DialogDescription>
-          {editing && (
-            <form
-              className="space-y-4"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void work(async () => {
-                  if (sourceId) {
-                    await store.update(sourceId, editing)
-                    select({ ...editing, id: sourceId })
-                  } else {
-                    const id = await store.save(editing)
-                    select({ ...editing, id })
-                  }
-                  setEditing(null)
-                  close()
-                })
-              }}
-            >
-              <Label className="flex-col items-stretch gap-1.5">
-                Brush name
-                <Input
-                  aria-label="Vector brush name"
-                  required
-                  maxLength={100}
-                  value={editing.name}
-                  onChange={(event) =>
-                    setEditing({ ...editing, name: event.target.value })
-                  }
-                />
-              </Label>
-              <FieldGroup className="gap-4">
-                {VECTOR_BRUSH_KIND_NAMES.filter((kind) =>
-                  shows(editing.kind, kind)
-                )
-                  .map((kind) => [kind, KINDS[kind]] as const)
-                  .map(([kind, { label, Section }], index) => (
-                    <Fragment key={kind}>
-                      {index >= 0 && <FieldSeparator />}
-                      <FieldSet aria-label={label} className="gap-3">
-                        <FieldLegend className="mb-3">{label}</FieldLegend>
-                        <Section
-                          brush={editing}
-                          change={setEditing}
-                          source={
-                            editing.kind === "pattern"
-                              ? (editing.pattern.source?.made ?? null)
-                              : null
+              />
+            </Label>
+            <FieldGroup className="gap-4">
+              {VECTOR_BRUSH_KIND_NAMES.filter((kind) =>
+                shows(editing.kind, kind)
+              )
+                .map((kind) => [kind, KINDS[kind]] as const)
+                .map(([kind, { label, Section }], index) => (
+                  <Fragment key={kind}>
+                    {index >= 0 && <FieldSeparator />}
+                    <FieldSet aria-label={label} className="gap-3">
+                      <FieldLegend className="mb-3">{label}</FieldLegend>
+                      <Section
+                        brush={editing}
+                        change={setEditing}
+                        source={
+                          editing.kind === "pattern"
+                            ? (editing.pattern.source?.made ?? null)
+                            : null
+                        }
+                        shapes={
+                          editing.kind === "pattern"
+                            ? (editing.pattern.source?.shapes.map(
+                                (s) => s.id
+                              ) ?? [])
+                            : []
+                        }
+                        remake={(next) => {
+                          if (editing.kind !== "pattern") return
+                          try {
+                            setEditing(remakePatternBrush(editing, next))
+                          } catch (error) {
+                            toast.error(
+                              error instanceof Error
+                                ? error.message
+                                : "Could not remake the pattern brush."
+                            )
                           }
-                          shapes={
-                            editing.kind === "pattern"
-                              ? (editing.pattern.source?.shapes.map(
-                                  (s) => s.id
-                                ) ?? [])
-                              : []
-                          }
-                          remake={(next) => {
-                            if (editing.kind !== "pattern") return
-                            try {
-                              setEditing(remakePatternBrush(editing, next))
-                            } catch (error) {
-                              toast.error(
-                                error instanceof Error
-                                  ? error.message
-                                  : "Could not remake the pattern brush."
-                              )
-                            }
-                          }}
-                        />
-                      </FieldSet>
-                    </Fragment>
-                  ))}
-              </FieldGroup>
-              <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end border-t bg-paper-raised px-6 py-4">
-                <Button type="submit" busy={busy && "Saving…"}>
-                  Save vector brush
-                </Button>
-              </div>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+                        }}
+                      />
+                    </FieldSet>
+                  </Fragment>
+                ))}
+            </FieldGroup>
+            <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end border-t bg-paper-raised px-6 py-4">
+              <Button type="submit" busy={busy && "Saving…"}>
+                Save vector brush
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

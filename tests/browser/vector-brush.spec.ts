@@ -4,7 +4,9 @@ import type { Page } from "@playwright/test"
 import {
   expect,
   test,
+  brushSet,
   currentBrush,
+  fromBrushMenu,
   showLayers,
   openBrushCard,
   openBrushLibrary,
@@ -40,8 +42,7 @@ test("the solid vector brush sets its tapers in the brush card, and a pressure o
   await expect(card).toBeHidden()
   await openBrushLibrary(page)
   await page
-    .getByRole("dialog", { name: "All vector brushes" })
-    .getByRole("button", { name: /Solid vector brush/ })
+    .getByRole("button", { name: "Paint with Solid", exact: true })
     .click()
   await openBrushCard(page)
   await start.fill("30")
@@ -69,7 +70,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await openBrushLibrary(page)
   await page
-    .getByRole("button", { name: "Solid vector brush", exact: true })
+    .getByRole("button", { name: "Paint with Solid", exact: true })
     .click()
   const box = (await page
     .getByRole("img", { name: "Drawing canvas" })
@@ -86,7 +87,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
   await page.mouse.click(x, y)
   await openBrushLibrary(page)
   await page
-    .getByRole("button", { name: "Pressure vector brush", exact: true })
+    .getByRole("button", { name: "Paint with Pressure", exact: true })
     .click()
   await openBrushLibrary(page)
   await expect(
@@ -101,9 +102,11 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
   ).toBeEnabled()
 })
 
-test("custom vector brushes can be created, renamed, duplicated, reloaded and deleted", async ({
+test("custom vector brushes are duplicated, edited, reloaded and deleted", async ({
   page,
 }) => {
+  const card = (name: string) =>
+    page.getByRole("button", { name: `Paint with ${name}`, exact: true })
   await page.goto("/")
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
@@ -113,21 +116,16 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
   await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await openBrushLibrary(page)
-  await page.getByRole("button", { name: "New brush", exact: true }).click()
-  await page.getByRole("textbox", { name: "Vector brush name" }).fill("My pen")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: My pen"
-  )
-  await openBrushLibrary(page)
-  await page.getByRole("button", { name: "Edit My pen", exact: true }).click()
+  await fromBrushMenu(page, "Solid", "Duplicate")
+  await fromBrushMenu(page, "Solid copy", "Edit…")
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("My ink")
   await page.getByRole("button", { name: "Save vector brush" }).click()
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: My ink"
+  )
   await openBrushLibrary(page)
-  await page
-    .getByRole("button", { name: "Duplicate brush", exact: true })
-    .click()
-  await page.getByRole("button", { name: "Save vector brush" }).click()
+  await fromBrushMenu(page, "My ink", "Duplicate")
+  await expect(card("My ink copy")).toBeVisible()
   await page.reload()
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
@@ -136,25 +134,16 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
   await showLayers(page)
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await openBrushLibrary(page)
-  // One group is open at a time, on the brush in hand, which a reload may not
-  // keep.
-  const mine = page.getByRole("button", { name: /^My brushes/ })
-  if ((await mine.getAttribute("aria-expanded")) !== "true") await mine.click()
-  await expect(
-    page.getByRole("button", { name: "My ink vector brush", exact: true })
-  ).toBeVisible()
-  await expect(
-    page.getByRole("button", { name: "My ink copy vector brush", exact: true })
-  ).toBeVisible()
-  await page.getByRole("button", { name: "Delete My ink", exact: true }).click()
-  await expect(
-    page.getByRole("button", { name: "My ink vector brush", exact: true })
-  ).toHaveCount(0)
-  const pens = page.getByRole("button", { name: /^Pens/ })
-  if ((await pens.getAttribute("aria-expanded")) !== "true") await pens.click()
-  await expect(
-    page.getByRole("button", { name: "Solid vector brush", exact: true })
-  ).toBeVisible()
+  // It opens on the brush in hand, which a reload may not keep.
+  await brushSet(page, "My brushes").click()
+  await expect(card("My ink")).toBeVisible()
+  await expect(card("My ink copy")).toBeVisible()
+  await fromBrushMenu(page, "My ink", "Delete…")
+  await page.getByRole("button", { name: "Delete brush" }).click()
+  await expect(card("My ink")).toHaveCount(0)
+  await expect(card("My ink copy")).toBeVisible()
+  await brushSet(page, "Built-in").click()
+  await expect(card("Solid")).toBeVisible()
 })
 
 test("applying to several legacy strokes preserves their spines and undoes as one step", async ({
@@ -707,7 +696,7 @@ test("a pattern brush's caps are picked from the selection", async ({
   )
   // Reopened, its kept art can still be reassigned.
   await openBrushLibrary(page)
-  await page.getByRole("button", { name: "Edit Capped" }).click()
+  await fromBrushMenu(page, "Capped", "Edit…")
   const reopened = page.getByRole("group", { name: "Pattern" })
   const role = reopened.getByRole("combobox", { name: "Shape 2 role" })
   await expect(role).toHaveValue("end")

@@ -25,10 +25,10 @@
 **Summary:** Export a brush or a brush set to a Velura brush file, and import such a file back through "Import brush…", for raster and vector brushes alike.
 
 **Current behavior:**
-Raster brushes are stored as `StoredBrush` rows: name, set, order and a `Brush` definition checked by `normaliseBrushDefinition`. A brush names its tip and paper textures by id. Textures the artist brought are `StoredTexture`s, checked by `normaliseStoredTexture` and held beside the brushes. A tip set is one texture with several frames. Built-in brushes and textures ship in the app and have no rows. Sets are names on brushes, not rows of their own. Vector brushes (profile, calligraphy, pattern, scatter) are stored apart, checked by `parseVectorBrush`, hold their pattern and scatter art inline, and have no sets. "Import brush…" reads `.kpp`, `.gbr`, `.gih` and PNG files. Nothing exports.
+Raster brushes are stored as `StoredBrush` rows: name, set, order and a `Brush` definition checked by `normaliseBrushDefinition`. A brush names its tip and paper textures by id. Textures the artist brought are `StoredTexture`s, checked by `normaliseStoredTexture` and held beside the brushes. A tip set is one texture with several frames. Built-in brushes and textures ship in the app and have no rows. Sets are names on brushes, not rows of their own. Vector brushes (profile, calligraphy, pattern, scatter) are stored apart, checked by `parseVectorBrush`, hold their pattern and scatter art inline, and are in sets as raster brushes are (since app redesign code 23). "Import brush…" reads `.kpp`, `.gbr`, `.gih` and PNG files. Nothing exports.
 
 **Desired behavior:**
-- **Export.** A raster brush's card and a vector brush's card each offer "Export brush…". A raster brush set's menu offers "Export set…". Each writes one file. Built-in brushes export too.
+- **Export.** A raster brush's card and a vector brush's card each offer "Export brush…". A brush set's menu, raster or vector, offers "Export set…". Each writes one file. Built-in brushes export too.
 - **The file.** One file, with the extension `.velbrush`, holding a format version, the brushes, and for a set its name and order. Each brush is stored as the library stores it, after normalisation. Every texture a raster brush names that is not built-in goes into the file with all its frames, its name and its pixels. A built-in texture goes in by its id alone. JSON with the texture bytes base64-encoded is fine.
 - **Import.** "Import brush…" also accepts `.velbrush`. Brushes come in as new custom brushes and never overwrite or merge into one already there. A set comes in as a set, in its order; if its name is taken, it comes in under a free name. Carried textures are saved to the library first, and the brushes are pointed at them. Built-in brushes come in as custom copies.
 - **Validation.** Raster definitions go through `normaliseBrushDefinition`, textures through `normaliseStoredTexture`, vector brushes through `parseVectorBrush`. If anything in the file fails, nothing is imported, and the artist is told which brush and what was wrong. A file whose format version is newer than the app's is refused, with a reason.
@@ -42,7 +42,7 @@ Raster brushes are stored as `StoredBrush` rows: name, set, order and a `Brush` 
 
 **Acceptance criteria:**
 - [ ] A raster brush exported and imported is the same brush: its normalised definition is equal, it has the same name, and it is a new brush in the library
-- [ ] A raster brush set exported and imported comes back as a set with the same brushes in the same order, under its name or a free one if that is taken
+- [ ] A brush set, raster or vector, exported and imported comes back as a set with the same brushes in the same order, under its name or a free one if that is taken
 - [ ] A vector brush of each kind (profile, calligraphy, pattern, scatter) exported and imported is the same brush, art included
 - [ ] A brush whose tip (a single frame and a multi-frame tip set) or paper was imported by the artist carries that texture. Imported on an account that never had it, the brush paints the same pixels as on the account it came from
 - [ ] A brush naming a built-in tip or paper carries only the texture's id, and imports and paints the same
@@ -56,7 +56,6 @@ Raster brushes are stored as `StoredBrush` rows: name, set, order and a `Brush` 
 
 **Out of scope:**
 - Exporting the whole library as one backup file
-- Sets for vector brushes, which have none
 - Writing Krita (`.kpp`), Photoshop (ABR) or other foreign brush formats
 - Reading brushes back out of exported SVG `data-` attributes
 - Sharing brushes by link

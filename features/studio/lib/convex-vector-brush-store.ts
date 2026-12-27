@@ -3,7 +3,9 @@ import { useConvex, useQuery } from "convex/react"
 import { useMemo } from "react"
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
-import { parseVectorBrush } from "@/engine/brush/vector-brush"
+import { parseVectorBrush, type VectorBrush } from "@/engine/brush/vector-brush"
+
+import type { StoredBrush } from "./brush-store"
 import type { VectorBrushStore } from "./vector-brush-store"
 
 export function useConvexVectorBrushStore(): VectorBrushStore {
@@ -13,22 +15,35 @@ export function useConvexVectorBrushStore(): VectorBrushStore {
       ({
         useVectorBrushLibrary() {
           const rows = useQuery(api.vectorBrushes.list)
+          const favourites = useQuery(api.brushes.favourites)
           return useMemo(
             () => ({
-              loaded: rows !== undefined,
-              brushes: (rows ?? []).flatMap((row) => {
-                try {
-                  return [parseVectorBrush({ ...row.definition, id: row._id })]
-                } catch {
-                  return []
+              loaded: rows !== undefined && favourites !== undefined,
+              favourites: favourites ?? [],
+              brushes: (rows ?? []).flatMap(
+                ({
+                  _id: id,
+                  set,
+                  order,
+                  definition,
+                }): StoredBrush<VectorBrush>[] => {
+                  try {
+                    const brush = parseVectorBrush({ ...definition, id })
+                    return [{ id, name: brush.name, set, order, brush }]
+                  } catch {
+                    return []
+                  }
                 }
-              }),
+              ),
             }),
-            [rows]
+            [rows, favourites]
           )
         },
-        save: (brush) =>
-          convex.mutation(api.vectorBrushes.save, { definition: brush }),
+        save: (name, set, brush) =>
+          convex.mutation(api.vectorBrushes.save, {
+            set,
+            definition: { ...brush, name },
+          }),
         update: (id, brush) =>
           convex.mutation(api.vectorBrushes.update, {
             brushId: id as Id<"vectorBrushes">,
@@ -43,6 +58,14 @@ export function useConvexVectorBrushStore(): VectorBrushStore {
           convex.mutation(api.vectorBrushes.remove, {
             brushId: id as Id<"vectorBrushes">,
           }),
+        move: (id, set, index) =>
+          convex.mutation(api.vectorBrushes.move, {
+            brushId: id as Id<"vectorBrushes">,
+            set,
+            index,
+          }),
+        setFavourite: (brushId, favourite) =>
+          convex.mutation(api.brushes.setFavourite, { brushId, favourite }),
       }) satisfies VectorBrushStore,
     [convex]
   )

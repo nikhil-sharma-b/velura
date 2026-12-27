@@ -12,7 +12,6 @@ import {
   WET_BRUSHES,
 } from "@/engine/brush/presets"
 import { BUILTIN_TEXTURE_IDS } from "@/engine/brush/texture"
-import { brushDescription } from "@/features/studio/lib/brush-description"
 import { previewStroke } from "@/features/studio/lib/brush-preview"
 import {
   brushShelf,
@@ -134,13 +133,6 @@ describe("the built-in wet brushes", () => {
       const preview = previewStroke(brush, { width: 56, height: 40 })
       expect(preview.dabs.some((dab) => dab.opacity > 0.05)).toBe(true)
     }
-  })
-
-  test("each says what it is for under its name", () => {
-    for (const brush of WET_BRUSHES)
-      expect(brushDescription(brush.id)).not.toBe(
-        brushDescription("someone's own")
-      )
   })
 })
 
