@@ -37,19 +37,134 @@ test("typing a command's name and pressing Enter runs it", async ({ page }) => {
   await expect(eraser).toHaveAttribute("aria-pressed", "true")
 })
 
-test("a command run from the palette is listed first next time", async ({
+test("nothing typed lists the last five commands run, remembered over a reload", async ({
   page,
 }) => {
   await openStudio(page)
   const search = await openPalette(page)
-  await search.fill("flip canvas")
-  await page.keyboard.press("Enter")
-  await expect(search).toBeHidden()
+  const options = page.getByRole("option")
+  await expect(
+    page.getByText("Commands you run are listed here.")
+  ).toBeVisible()
+  await expect(options).toHaveCount(0)
+  await page.keyboard.press("Escape")
 
+  const run = [
+    "Rotate left",
+    "Rotate right",
+    "Zoom in",
+    "Zoom out",
+    "Reset view",
+    "Flip canvas horizontally",
+  ]
+  for (const label of run) {
+    await openPalette(page)
+    await search.fill(label)
+    await expect(options.first()).toContainText(label)
+    await page.keyboard.press("Enter")
+    await expect(search).toBeHidden()
+  }
+
+  await page.reload()
+  await openStudio(page)
   await openPalette(page)
-  await expect(page.getByRole("option").first()).toContainText(
-    "Flip canvas horizontally"
+  await expect(page.getByText("Recent", { exact: true })).toBeVisible()
+  await expect(options).toHaveText(
+    run
+      .slice(1)
+      .reverse()
+      .map((label) => new RegExp(`^${label}View`))
   )
+})
+
+test("the sheet hangs 120 from the top at 560 wide and only its foot moves", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const search = await openPalette(page)
+  const sheet = page.getByRole("dialog", { name: "Command palette" })
+  const { width } = page.viewportSize()!
+  // Still once it has risen into place.
+  await expect
+    .poll(async () => (await sheet.boundingBox())!.y)
+    .toBeCloseTo(120, 1)
+  const heights: number[] = []
+  for (const query of ["watercolour", "re", "nodes"]) {
+    await search.fill(query)
+    const box = (await sheet.boundingBox())!
+    expect(box).toMatchObject({ x: (width - 560) / 2, y: 120, width: 560 })
+    heights.push(box.height)
+  }
+  expect(heights).toEqual(heights.toSorted((a, b) => a - b))
+  // No scrim: the painting is as it was.
+  await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCSS(
+    "background-color",
+    "rgba(0, 0, 0, 0)"
+  )
+})
+
+test("hovering a row selects it, and the arrows go on from there", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const search = await openPalette(page)
+  await search.fill("br")
+  const row = (name: RegExp) => page.getByRole("option", { name })
+  await expect(row(/^Brush tool/)).toHaveAttribute("aria-selected", "true")
+  await row(/^Clean brush/).hover()
+  await expect(row(/^Clean brush/)).toHaveAttribute("aria-selected", "true")
+  await expect(row(/^Brush tool/)).toHaveAttribute("aria-selected", "false")
+  await page.keyboard.press("ArrowUp")
+  await expect(row(/^Brightness/)).toHaveAttribute("aria-selected", "true")
+})
+
+test("what can't run says why, comes last and is passed over", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const search = await openPalette(page)
+  await search.fill("re")
+  const options = page.getByRole("option")
+  const redo = page.getByRole("option", { name: /^Redo/ })
+  await expect(redo).toContainText("Nothing to redo")
+  await expect(redo).toHaveAttribute("aria-disabled", "true")
+  const count = await options.count()
+  const refused = page.locator('[role="option"][aria-disabled="true"]')
+  const cannot = await refused.count()
+  await expect(
+    page.getByText(`${count} commands · ${cannot} not available right now`)
+  ).toBeVisible()
+
+  // Neither the pointer nor the arrows land on one: up from the first row is
+  // the last that can run.
+  await redo.hover()
+  await expect(options.first()).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("ArrowUp")
+  await expect(options.nth(count - cannot - 1)).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await redo.click({ force: true })
+  await expect(search).toBeVisible()
+})
+
+test("no match says so and where the thing lives", async ({ page }) => {
+  await openStudio(page)
+  const search = await openPalette(page)
+  await search.fill("watercolour")
+  const status = page.getByRole("dialog").getByRole("status")
+  await expect(status).toContainText("No commands match “watercolour”.")
+  await expect(status).toContainText(
+    "Brushes live in the brush library: press B, then pick one."
+  )
+  await search.fill("colour")
+  await expect(status).toContainText("Colours live in the colour picker")
+})
+
+test("a disabled Undo says why in its tooltip", async ({ page }) => {
+  await openStudio(page)
+  await page.getByRole("button", { name: "Undo" }).hover()
+  await expect(page.getByRole("tooltip")).toContainText("Nothing to undo")
 })
 
 test("the palette's own keybind closes it", async ({ page }) => {

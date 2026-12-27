@@ -12,6 +12,7 @@ import {
 } from "@/engine"
 import { createRegistry, type Command } from "@/features/commands/lib/registry"
 
+import { filterRefusal } from "./filter-refusal"
 import { findSummary, leafCount } from "./layer-tree"
 import { writeRulersVisible } from "./ruler-preference"
 import { markTarget, steppedSize, toolSize } from "./tool-settings"
@@ -72,17 +73,24 @@ export interface StudioContext {
 }
 
 type StudioCommand = Command<StudioContext>
+/** What a command does, and why it can't where it can't. */
+type Rule = Pick<StudioCommand, "unavailable" | "run">
 
 /** The command that opens the palette, which the palette itself leaves out. */
 export const PALETTE_COMMAND = "palette.toggle"
 
-const hasEngine = ({ engine }: StudioContext) => !!engine
+const NO_CANVAS = "The canvas isn't ready"
+const NO_SELECTION = "Needs a selection"
+const NO_NODES = "Needs the node tool and a selected node"
+
+const needsEngine = ({ engine }: StudioContext) =>
+  engine ? undefined : NO_CANVAS
 
 function dispatching(
   command: EngineCommand | ((context: StudioContext) => EngineCommand)
-): Pick<StudioCommand, "available" | "run"> {
+): Rule {
   return {
-    available: hasEngine,
+    unavailable: needsEngine,
     run: (context) =>
       void context.engine?.dispatch(
         typeof command === "function" ? command(context) : command
@@ -90,16 +98,35 @@ function dispatching(
   }
 }
 
+/**
+ * Undo or redo. Their keys always reach the engine: a stroke, a transform or
+ * an outline under way is undo's to take back before there is any step, and a
+ * step just made may not have been counted yet.
+ */
+function history(type: "undo" | "redo"): Rule & { ownsKeys: true } {
+  return {
+    ownsKeys: true,
+    unavailable: ({ engine, historyBusy }) => {
+      if (!engine) return NO_CANVAS
+      if (historyBusy()) return "A version is opening"
+      const { canUndo, canRedo } = engine.getSnapshot()
+      if (!(type === "undo" ? canUndo : canRedo)) return `Nothing to ${type}`
+    },
+    run: ({ engine, historyBusy }) => {
+      if (!historyBusy()) void engine?.dispatch({ type })
+    },
+  }
+}
+
 /** A command for the node tool only, so its keys stay free elsewhere. */
-function onNodeTool(
-  command: EngineCommand
-): Pick<StudioCommand, "available" | "run"> {
+function onNodeTool(command: EngineCommand): Rule {
   return {
     ...dispatching(command),
-    available: ({ engine }) =>
-      !!engine &&
-      engine.getSnapshot().tool === "node" &&
-      engine.getSnapshot().vectorPaths.length > 0,
+    unavailable: ({ engine }) =>
+      engine?.getSnapshot().tool === "node" &&
+      engine.getSnapshot().vectorPaths.length > 0
+        ? undefined
+        : "Needs the node tool and a shape",
   }
 }
 
@@ -109,17 +136,16 @@ const nodesSelected = (engine: Engine | null) =>
   engine.getSnapshot().tool === "node" &&
   engine.getSnapshot().vectorNodes.length > 0
 
+const needsNodes = ({ engine }: StudioContext) =>
+  nodesSelected(engine) ? undefined : NO_NODES
+
 /**
  * Nudges the selected nodes by `step` document pixels in the direction
  * (`x`, `y`); a held key's repeats join the first press as one undo step.
  */
-function nudging(
-  x: number,
-  y: number,
-  step: (engine: Engine) => number
-): Pick<StudioCommand, "available" | "run"> {
+function nudging(x: number, y: number, step: (engine: Engine) => number): Rule {
   return {
-    available: ({ engine }) => nodesSelected(engine),
+    unavailable: needsNodes,
     run: ({ engine }, input) => {
       if (!engine) return
       const by = step(engine)
@@ -141,10 +167,10 @@ function panOrNudge(
   x: number,
   y: number,
   step: (engine: Engine) => number = () => NODE_NUDGE
-): Pick<StudioCommand, "available" | "run"> {
+): Rule {
   const nudge = nudging(x, y, step)
   return {
-    available: hasEngine,
+    unavailable: needsEngine,
     run: (context, input) =>
       nodesSelected(context.engine)
         ? nudge.run(context, input)
@@ -157,12 +183,10 @@ function panOrNudge(
 }
 
 /** A command for the selected nodes, unavailable with none selected. */
-function onSelectedNodes(
-  command: EngineCommand
-): Pick<StudioCommand, "available" | "run"> {
+function onSelectedNodes(command: EngineCommand): Rule {
   return {
     ...dispatching(command),
-    available: ({ engine }) => nodesSelected(engine),
+    unavailable: needsNodes,
   }
 }
 
@@ -174,24 +198,24 @@ function segmentsSelected(engine: Engine | null): boolean {
 }
 
 /** A command for the selected segments, unavailable with none selected. */
-function onSelectedSegments(
-  command: EngineCommand
-): Pick<StudioCommand, "available" | "run"> {
+function onSelectedSegments(command: EngineCommand): Rule {
   return {
     ...dispatching(command),
-    available: ({ engine }) => segmentsSelected(engine),
+    unavailable: ({ engine }) =>
+      segmentsSelected(engine)
+        ? undefined
+        : "Needs the node tool and a selected segment",
   }
 }
 
 /** `command` with nodes selected, else what `otherwise` does. */
-function nodesOr(
-  command: EngineCommand | Pick<StudioCommand, "available" | "run">,
-  otherwise: Pick<StudioCommand, "available" | "run">
-): Pick<StudioCommand, "available" | "run"> {
+function nodesOr(command: EngineCommand | Rule, otherwise: Rule): Rule {
   const nodes = "type" in command ? onSelectedNodes(command) : command
   return {
-    available: (context) =>
-      nodesSelected(context.engine) || !!otherwise.available?.(context),
+    unavailable: (context) =>
+      nodesSelected(context.engine)
+        ? undefined
+        : otherwise.unavailable?.(context),
     run: (context, input) =>
       nodesSelected(context.engine)
         ? nodes.run(context, input)
@@ -203,11 +227,9 @@ function nodesOr(
  * Transforms the selected nodes by `step` (`<` `>` `[` `]` `H` `V`); a held
  * key's repeats join the first press as one undo step.
  */
-function transforming(
-  step: (engine: Engine) => NodeTransform
-): Pick<StudioCommand, "available" | "run"> {
+function transforming(step: (engine: Engine) => NodeTransform): Rule {
   return {
-    available: ({ engine }) => nodesSelected(engine),
+    unavailable: needsNodes,
     run: ({ engine }, input) =>
       void engine?.dispatch({
         type: "transformVectorNodes",
@@ -221,41 +243,35 @@ function transforming(
 const screenPixel = (engine: Engine) => 1 / engine.getSnapshot().view.zoom
 
 /** A join of the two selected end nodes, available only when they fit. */
-function onJoinableEnds(
-  command: EngineCommand,
-  mode: JoinMode
-): Pick<StudioCommand, "available" | "run"> {
+function onJoinableEnds(command: EngineCommand, mode: JoinMode): Rule {
   return {
     ...dispatching(command),
-    available: ({ engine }) => {
-      if (!engine) return false
+    unavailable: ({ engine }) => {
+      if (!engine) return NO_CANVAS
       const { vectorPaths, vectorNodes, vectorSelection, tool } =
         engine.getSnapshot()
       // Picked nodes say which ends only while the node tool is held.
-      return canJoin(
+      const joins = canJoin(
         vectorPaths,
         tool === "node" ? vectorNodes : [],
         mode,
         vectorSelection
       )
+      return joins ? undefined : "Needs two open ends"
     },
   }
 }
 
-function onVectorSelection(
-  command: EngineCommand
-): Pick<StudioCommand, "available" | "run"> {
+function onVectorSelection(command: EngineCommand): Rule {
   return {
     ...dispatching(command),
-    available: ({ engine }) => {
-      if (!engine) return false
+    unavailable: ({ engine }) => {
+      if (!engine) return NO_CANVAS
       const snapshot = engine.getSnapshot()
       const layer = findSummary(snapshot.layers, snapshot.activeLayerId)
-      return (
-        layer?.kind === "vector" &&
-        !layer.locked &&
-        snapshot.vectorSelection.length > 0
-      )
+      if (layer?.kind !== "vector") return "Needs a vector layer"
+      if (layer.locked) return `${layer.name} is locked`
+      if (!snapshot.vectorSelection.length) return "Needs a selected object"
     },
   }
 }
@@ -268,17 +284,17 @@ function targetLayer({ engine, layerId }: StudioContext) {
 }
 
 /**
- * A command on one layer, available while that layer exists and passes
- * `applies`; the layer is looked up when it runs, never closed over.
+ * A command on one layer, for as long as that layer exists and nothing
+ * `refuses` it; the layer is looked up when it runs, never closed over.
  */
 function onLayer(
   command: (layer: LayerSummary) => EngineCommand,
-  applies: (layer: LayerSummary, context: StudioContext) => boolean = () => true
-): Pick<StudioCommand, "available" | "run"> {
+  refuses?: (layer: LayerSummary, context: StudioContext) => string | undefined
+): Rule {
   return {
-    available: (context) => {
+    unavailable: (context) => {
       const layer = targetLayer(context)
-      return !!layer && applies(layer, context)
+      return layer ? refuses?.(layer, context) : "Needs a layer"
     },
     run: (context) => {
       const layer = targetLayer(context)
@@ -287,17 +303,26 @@ function onLayer(
   }
 }
 
-const isRaster = (layer: LayerSummary) => layer.kind === "raster"
-/** A layer with pixels of its own, raster or vector: anything but a group. */
-const isLeaf = (layer: LayerSummary) => layer.kind !== "group"
-/** A layer whose own pixels the artist may change: not locked, not an image. */
-const isPaintable = (layer: LayerSummary) =>
-  layer.kind === "raster" && !layer.locked && !layer.image
 const isPhoto = (layer: LayerSummary) =>
   layer.kind === "raster" && !!layer.image
-/** Paint, or a photo whose original is still there to draw it again from. */
-const isMovable = (layer: LayerSummary) =>
-  layer.kind === "raster" && (!layer.image || !!layer.placed)
+
+/** What a layer is, for a command that is not for one of its kind. */
+const isA = (layer: LayerSummary) =>
+  `${layer.name} is ${
+    layer.kind === "group"
+      ? "a group"
+      : layer.kind === "vector"
+        ? "a vector layer"
+        : "a placed image"
+  }`
+
+/** For what moves pixels: paint, or a photo with its original to redraw from. */
+const refusesMoving = (layer: LayerSummary) => {
+  if (layer.kind !== "raster") return isA(layer)
+  if (layer.image && !layer.placed) return `${layer.name}'s original is missing`
+}
+const refusesMaskless = (layer: LayerSummary) =>
+  layer.mask ? undefined : `${layer.name} has no mask`
 
 export const ALIGN_ANCHORS: readonly [AlignAnchor, string][] = [
   ["left", "left edges"],
@@ -325,9 +350,11 @@ function alignCommands(): StudioCommand[] {
           anchor,
           to,
         }),
-        (layer, { engine }) =>
-          isRaster(layer) &&
-          (to === "canvas" || !!engine?.getSnapshot().selection)
+        (layer, { engine }) => {
+          if (layer.kind !== "raster") return isA(layer)
+          if (to === "selection" && !engine?.getSnapshot().selection)
+            return NO_SELECTION
+        }
       ),
     }))
   )
@@ -337,9 +364,9 @@ function alignCommands(): StudioCommand[] {
  * Size is read from the engine rather than closed over, so holding the key
  * steps from the size the last press left rather than repeating one.
  */
-function resize(direction: 1 | -1): Pick<StudioCommand, "run" | "available"> {
+function resize(direction: 1 | -1): Rule {
   return {
-    available: hasEngine,
+    unavailable: needsEngine,
     run: ({ engine }) => {
       if (!engine) return
       // Whichever tool is in the hand keeps its own size.
@@ -416,16 +443,14 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Undo",
       category: "Edit",
       keybinds: ["mod+z"],
-      available: (context) => !!context.engine && !context.historyBusy(),
-      run: ({ engine }) => void engine?.dispatch({ type: "undo" }),
+      ...history("undo"),
     },
     {
       id: "edit.redo",
       label: "Redo",
       category: "Edit",
       keybinds: ["mod+shift+z", "mod+y", "mod+shift+y"],
-      available: (context) => !!context.engine && !context.historyBusy(),
-      run: ({ engine }) => void engine?.dispatch({ type: "redo" }),
+      ...history("redo"),
     },
     {
       id: "brush.clean",
@@ -449,7 +474,7 @@ export const studioCommands = createRegistry<StudioContext>(
       // Pressed again over shapes, the key swaps what the eraser takes, as
       // Erases on the brush card does; held down, it does not go on swapping.
       repeat: false,
-      available: hasEngine,
+      unavailable: needsEngine,
       run: ({ engine }, key) => {
         if (!engine) return
         void engine.dispatch(
@@ -504,7 +529,7 @@ export const studioCommands = createRegistry<StudioContext>(
       // On the node tool with segments selected, the key makes them lines
       // (Inkscape); everywhere else, and from the palette, it is the lasso.
       keybinds: ["shift+l"],
-      available: hasEngine,
+      unavailable: needsEngine,
       run: (context, key) =>
         void context.engine?.dispatch(
           key && segmentsSelected(context.engine)
@@ -604,10 +629,11 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Finish open pen path",
       category: "Tools",
       ...dispatching({ type: "finishPenPath" }),
-      available: ({ engine }) =>
-        !!engine &&
-        engine.getSnapshot().tool === "pen" &&
-        engine.getSnapshot().penNodes.length >= 2,
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().tool === "pen" &&
+        engine.getSnapshot().penNodes.length >= 2
+          ? undefined
+          : "Needs the pen tool and an open path",
     },
     {
       id: "path.closePolygon",
@@ -615,8 +641,10 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Tools",
       keybinds: ["enter"],
       ...dispatching({ type: "closePolygon" }),
-      available: ({ engine }) =>
-        !!engine && engine.getSnapshot().tool === "polygon",
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().tool === "polygon"
+          ? undefined
+          : "Needs the polygon tool",
     },
     {
       id: "node.delete",
@@ -797,7 +825,8 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Select",
       keybinds: ["escape"],
       ...dispatching({ type: "abandonSelectionGesture" }),
-      available: ({ engine }) => !!engine?.canAbandonGesture(),
+      unavailable: ({ engine }) =>
+        engine?.canAbandonGesture() ? undefined : "Nothing to cancel",
     },
     {
       id: "select.all",
@@ -825,7 +854,8 @@ export const studioCommands = createRegistry<StudioContext>(
       id: "select.feather",
       label: "Feather selection",
       category: "Select",
-      available: ({ engine }) => !!engine?.getSnapshot().selection,
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().selection ? undefined : NO_SELECTION,
       run: (context) => context.openFeather(),
     },
     {
@@ -879,7 +909,8 @@ export const studioCommands = createRegistry<StudioContext>(
       id: "brush.dryNow",
       label: "Dry now",
       category: "Brush",
-      available: ({ engine }) => !!engine?.getSnapshot().wet,
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().wet ? undefined : "Nothing is wet",
       run: ({ engine }) => void engine?.dispatch({ type: "dryNow" }),
     },
     {
@@ -923,8 +954,10 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "clearLayer", id: layer.id }),
-        (layer) =>
-          (layer.kind === "vector" && !layer.locked) || isPaintable(layer)
+        (layer) => {
+          if (layer.kind === "group" || isPhoto(layer)) return isA(layer)
+          if (layer.locked) return `${layer.name} is locked`
+        }
       ),
       // Clearing wipes every mark on the layer, so it waits for a yes.
       run: (context) => {
@@ -941,7 +974,8 @@ export const studioCommands = createRegistry<StudioContext>(
         category: "Filters",
         ...onLayer(
           (layer) => ({ type: "beginFilter", id: layer.id, kind }),
-          isPaintable
+          // Whether anything is painted on it, only the engine knows (13).
+          (layer) => filterRefusal(layer, false)?.wrong
         ),
       })
     ),
@@ -955,7 +989,8 @@ export const studioCommands = createRegistry<StudioContext>(
         (layer) => ({ type: "removeLayer", id: layer.id }),
         (layer, { engine }) => {
           const removed = layer.kind === "group" ? leafCount(layer.children) : 1
-          return leafCount(engine!.getSnapshot().layers) > removed
+          if (leafCount(engine!.getSnapshot().layers) <= removed)
+            return "The painting needs a layer"
         }
       ),
       // Deleting takes the layer and all on it, so it waits for a yes.
@@ -984,7 +1019,7 @@ export const studioCommands = createRegistry<StudioContext>(
           id: layer.id,
           locked: !(layer.kind !== "group" && layer.locked),
         }),
-        isLeaf
+        (layer) => (layer.kind === "group" ? isA(layer) : undefined)
       ),
     },
     {
@@ -1009,7 +1044,9 @@ export const studioCommands = createRegistry<StudioContext>(
         }),
         // A group's is painted beside a layer in it, so it has to hold one.
         (layer) =>
-          layer.kind !== "group" || !layer.mask || leafCount(layer.children) > 0
+          layer.kind === "group" && layer.mask && !leafCount(layer.children)
+            ? `${layer.name} is empty`
+            : undefined
       ),
     },
     {
@@ -1022,7 +1059,7 @@ export const studioCommands = createRegistry<StudioContext>(
           id: layer.id,
           enabled: !layer.mask?.enabled,
         }),
-        (layer) => !!layer.mask
+        refusesMaskless
       ),
     },
     {
@@ -1031,7 +1068,7 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "removeMask", id: layer.id }),
-        (layer) => !!layer.mask
+        refusesMaskless
       ),
     },
     {
@@ -1044,7 +1081,7 @@ export const studioCommands = createRegistry<StudioContext>(
           type: isPhoto(layer) ? "beginImageTransform" : "beginLayerTransform",
           id: layer.id,
         }),
-        isMovable
+        refusesMoving
       ),
     },
     {
@@ -1053,7 +1090,7 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "flipLayer", id: layer.id, axis: "horizontal" }),
-        isMovable
+        refusesMoving
       ),
     },
     {
@@ -1062,7 +1099,7 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "flipLayer", id: layer.id, axis: "vertical" }),
-        isMovable
+        refusesMoving
       ),
     },
     ...alignCommands(),
@@ -1072,7 +1109,8 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "makeLayerPaintable", id: layer.id }),
-        (layer) => layer.kind === "raster" && !!layer.image
+        (layer) =>
+          isPhoto(layer) ? undefined : `${layer.name} isn't a placed image`
       ),
     },
     {
@@ -1081,7 +1119,10 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "rasteriseLayer", id: layer.id }),
-        (layer) => layer.kind === "vector"
+        (layer) =>
+          layer.kind === "vector"
+            ? undefined
+            : `${layer.name} isn't a vector layer`
       ),
     },
     {
@@ -1152,7 +1193,7 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Toggle rulers",
       category: "View",
       keybinds: ["shift+r"],
-      available: hasEngine,
+      unavailable: needsEngine,
       // A preference (08), remembered as well as shown, so a reload keeps it.
       run: ({ engine }) => {
         const visible = !engine?.getSnapshot().rulersVisible
@@ -1174,7 +1215,8 @@ export const studioCommands = createRegistry<StudioContext>(
       id: "view.clearGuides",
       label: "Clear guides",
       category: "View",
-      available: ({ engine }) => !!engine?.getSnapshot().guides.length,
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().guides.length ? undefined : "No guides to clear",
       run: ({ engine }) => void engine?.dispatch({ type: "clearGuides" }),
     },
     {
@@ -1332,10 +1374,17 @@ export const studioCommands = createRegistry<StudioContext>(
  */
 export type RunCommand = (id: string, layerId?: string) => void
 
+/**
+ * Why a studio command would do nothing right now, for the tooltip of the
+ * button that runs it; nothing when it would do something.
+ */
+export function whyNotStudioCommand(id: string, context: StudioContext) {
+  return studioCommands.get(id)?.unavailable?.(context)
+}
+
 /** Whether a studio command would do anything, for the button that runs it. */
 export function canRunStudioCommand(id: string, context: StudioContext) {
-  const command = studioCommands.get(id)
-  return !!command && (!command.available || command.available(context))
+  return !!studioCommands.get(id) && !whyNotStudioCommand(id, context)
 }
 
 /** Runs a studio command by id, as a button does, if it is available. */

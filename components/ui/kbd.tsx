@@ -1,5 +1,6 @@
 import {
   ArrowDownIcon,
+  ArrowElbowDownLeftIcon,
   ArrowFatUpIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -29,10 +30,10 @@ function Kbd({
     <kbd
       data-slot="kbd"
       className={cn(
-        "pointer-events-none inline-flex w-fit shrink-0 items-center justify-center gap-0.5 rounded-[4px] border border-hairline bg-ink/6 font-[system-ui,-apple-system,sans-serif] leading-none text-ink-2 tabular-nums select-none in-data-[slot=tooltip-content]:h-auto in-data-[slot=tooltip-content]:min-w-0 in-data-[slot=tooltip-content]:border-0 in-data-[slot=tooltip-content]:bg-transparent in-data-[slot=tooltip-content]:p-0 in-data-[slot=tooltip-content]:text-[length:inherit] in-data-[slot=tooltip-content]:text-ink-3",
+        "pointer-events-none inline-flex w-fit shrink-0 items-center justify-center rounded-[4px] border border-hairline bg-ink/6 font-[system-ui,-apple-system,sans-serif] leading-none text-ink-2 tabular-nums select-none in-data-[slot=tooltip-content]:h-auto in-data-[slot=tooltip-content]:min-w-0 in-data-[slot=tooltip-content]:border-0 in-data-[slot=tooltip-content]:bg-transparent in-data-[slot=tooltip-content]:p-0 in-data-[slot=tooltip-content]:text-[length:inherit] in-data-[slot=tooltip-content]:text-ink-3",
         size === "lg"
-          ? "h-5 min-w-5 px-[5px] text-[12px]"
-          : "h-4 min-w-4 px-[3px] text-[10px]",
+          ? "h-5 min-w-5 gap-px px-1.5 text-[12px]"
+          : "h-4 min-w-4 gap-0.5 px-[3px] text-[10px]",
         className
       )}
       {...props}
@@ -65,8 +66,9 @@ const ICONS: Record<
   // Wide too, and with a cross to make out inside it, so it is let stand a
   // little over.
   "⌫": { Glyph: BackspaceIcon, extent: 160 },
+  "↵": { Glyph: ArrowElbowDownLeftIcon, extent: 176 },
 }
-const SYMBOLS = /([⌘⇧⌥←→↑↓⌫])/
+const SYMBOLS = /([⌘⇧⌥←→↑↓⌫↵])/
 
 function glyphs(text: string) {
   return text

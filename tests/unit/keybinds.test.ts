@@ -171,7 +171,7 @@ describe("resolution", () => {
         label: "Never",
         category: "Test",
         keybinds: ["n"],
-        available: () => false,
+        unavailable: () => "Never can",
         run: () => void ran.push("never"),
       },
     ])
@@ -179,6 +179,24 @@ describe("resolution", () => {
     expect(resolver.keydown(event)).toBe(false)
     expect(event.preventDefault).not.toHaveBeenCalled()
     expect(ran).toEqual([])
+  })
+
+  test("a command that owns its keys is run by them all the same", () => {
+    const { ran, resolver } = setup([
+      {
+        id: "undo",
+        label: "Undo",
+        category: "Test",
+        keybinds: ["n"],
+        ownsKeys: true,
+        unavailable: () => "Nothing to undo",
+        run: () => void ran.push("undo"),
+      },
+    ])
+    const event = key({ key: "n" })
+    expect(resolver.keydown(event)).toBe(true)
+    expect(event.preventDefault).toHaveBeenCalled()
+    expect(ran).toEqual(["undo"])
   })
 
   test("a command may refuse auto-repeat", () => {

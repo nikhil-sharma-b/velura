@@ -42,6 +42,7 @@ export function TopEdge({
   onCloseHistory,
   onVersionPreviewChange,
   edges,
+  whyNot,
   runCommand,
 }: {
   engine: Engine
@@ -68,6 +69,8 @@ export function TopEdge({
   onCloseHistory(): void
   onVersionPreviewChange(state: VersionPreviewState): void
   edges: StudioEdges
+  /** Why a command would do nothing right now, if it would. */
+  whyNot(id: string): string | undefined
   runCommand: RunCommand
 }) {
   return (
@@ -192,6 +195,7 @@ export function TopEdge({
           side="bottom"
           size="icon-lg"
           disabled={!snapshot.canUndo || historyBusy}
+          reason={whyNot("edit.undo")}
           onClick={() => runCommand("edit.undo")}
           className="ml-4"
         >
@@ -203,6 +207,7 @@ export function TopEdge({
           side="bottom"
           size="icon-lg"
           disabled={!snapshot.canRedo || historyBusy}
+          reason={whyNot("edit.redo")}
           onClick={() => runCommand("edit.redo")}
           className="mr-6"
         >

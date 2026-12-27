@@ -28,7 +28,10 @@ import type { PaletteStore } from "@/features/color/lib/palette-store"
 import { CommandPalette } from "@/features/commands/components/command-palette"
 import { PreferencesPanel } from "@/features/commands/components/preferences-panel"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
-import { useKeybinds } from "@/features/commands/hooks/use-keybinds"
+import {
+  useKeybindLabel,
+  useKeybinds,
+} from "@/features/commands/hooks/use-keybinds"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { useOnline } from "@/hooks/use-online"
 import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
@@ -50,6 +53,7 @@ import { createLocalVectorBrushStore } from "../lib/local-vector-brush-store"
 import { useRasterMagnification } from "../lib/magnification-preference"
 import { useRulersVisible } from "../lib/ruler-preference"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
+import { whereItLives } from "../lib/palette-places"
 import {
   canRunStudioCommand,
   PALETTE_COMMAND,
@@ -57,6 +61,7 @@ import {
   studioCommands,
   type StudioContext,
   transformCommand,
+  whyNotStudioCommand,
 } from "../lib/studio-commands"
 import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
@@ -715,6 +720,7 @@ export function CanvasHost({
   // The artist's own keybinds over the defaults. While preferences are open
   // the keys are being rebound, not used.
   const commands = useBoundRegistry(studioCommands)
+  const brushKey = useKeybindLabel(commands, "tool.brush")
   useKeybinds(commands, commandContext, !preferencesOpen)
 
   /**
@@ -1168,6 +1174,7 @@ export function CanvasHost({
             onCloseHistory={() => void closeHistory()}
             onVersionPreviewChange={setVersionPreview}
             edges={edges}
+            whyNot={(id) => whyNotStudioCommand(id, commandContext)}
             runCommand={runCommand}
           />
           <StudioNotices
@@ -1309,6 +1316,7 @@ export function CanvasHost({
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         toggleId={PALETTE_COMMAND}
+        whereItLives={(query) => whereItLives(query, brushKey)}
       />
     </main>
   )

@@ -20,3 +20,4 @@
 ## Notes
 
 - The feather card was done in 27. Opening it from the bar's Feather field (9g) is 28's.
+- A rule is `unavailable`, returning the reason (31). A refused key goes to the browser unless the command has `ownsKeys`: ⌘D would open its bookmark dialog.

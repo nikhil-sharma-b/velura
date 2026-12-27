@@ -10,8 +10,12 @@ export interface Command<Context> {
   id: string
   label: string
   category: string
-  /** Whether running would do anything right now. Absent means always. */
-  available?: (context: Context) => boolean
+  /**
+   * Why running would do nothing right now, in a few words ("Nothing to
+   * redo"), for the palette's row and a button's tooltip; nothing while it
+   * would do something. Absent means it always would.
+   */
+  unavailable?: (context: Context) => string | undefined
   /**
    * `input` is there when a key ran it, `repeat` whether a held key's
    * auto-repeat did; a button or the palette passes none.
@@ -20,6 +24,12 @@ export interface Command<Context> {
   keybinds?: readonly string[]
   /** Whether a held key's auto-repeat runs it again. Absent means it does. */
   repeat?: boolean
+  /**
+   * Whether its keys run it whatever `unavailable` says, for a command that
+   * finds out for itself that there is nothing to do. The browser never gets
+   * such a key: ⌘Y, refused, would open its history.
+   */
+  ownsKeys?: boolean
   /**
    * Hold-to-use: pressing the chord starts the command and letting go of its
    * key ends it, instead of running it once.

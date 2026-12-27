@@ -13,6 +13,7 @@ import {
   studioCommands,
   type StudioContext,
   transformCommand,
+  whyNotStudioCommand,
 } from "../../features/studio/lib/studio-commands"
 
 const raster = (id: string, extra: Partial<LayerSummary> = {}) =>
@@ -105,8 +106,9 @@ describe("layer commands", () => {
 
   test("the last paintable layer cannot be deleted", () => {
     const { engine, sent } = fakeEngine([raster("a")])
-    const command = studioCommands.get("layer.delete")!
-    expect(command.available!(context(engine, "a"))).toBe(false)
+    expect(whyNotStudioCommand("layer.delete", context(engine, "a"))).toBe(
+      "The painting needs a layer"
+    )
     runStudioCommand("layer.delete", context(engine, "a"))
     expect(sent).toEqual([])
   })
@@ -189,10 +191,11 @@ describe("layer commands", () => {
       raster("locked", { locked: true }),
       raster("photo", { image: true } as Partial<LayerSummary>),
     ])
-    for (const id of ["g", "locked", "photo"])
-      expect(
-        studioCommands.get("layer.clear")!.available!(context(engine, id))
-      ).toBe(false)
+    const why = (id: string) =>
+      whyNotStudioCommand("layer.clear", context(engine, id))
+    expect(why("g")).toBe("g is a group")
+    expect(why("locked")).toBe("locked is locked")
+    expect(why("photo")).toBe("photo is a placed image")
   })
 
   test("a layer that is not there is not acted on", () => {
@@ -554,14 +557,14 @@ describe("snapping and alignment", () => {
       ...context(engine),
       openFeather: asked,
     })
-    expect(feather.available!(ask(without.engine))).toBe(false)
+    expect(feather.unavailable!(ask(without.engine))).toBe("Needs a selection")
     runStudioCommand("select.feather", ask(without.engine))
     expect(asked).not.toHaveBeenCalled()
 
     const withSelection = fakeEngine([raster("a")], "a", {
       selection: { bounds: { x: 0, y: 0, width: 5, height: 5 } },
     })
-    expect(feather.available!(ask(withSelection.engine))).toBe(true)
+    expect(feather.unavailable!(ask(withSelection.engine))).toBeUndefined()
     runStudioCommand("select.feather", ask(withSelection.engine))
     expect(asked).toHaveBeenCalledTimes(1)
     // The radius is the prompt's to give; nothing is sent until it is.
@@ -651,9 +654,10 @@ describe("snapping and alignment", () => {
     const some = fakeEngine([raster("a")], "a", {
       guides: [{ id: "guide-1", axis: "x", position: 1 }],
     })
-    const clear = studioCommands.get("view.clearGuides")!
-    expect(clear.available!(context(none.engine))).toBe(false)
-    expect(clear.available!(context(some.engine))).toBe(true)
+    const why = (engine: Engine) =>
+      whyNotStudioCommand("view.clearGuides", context(engine))
+    expect(why(none.engine)).toBe("No guides to clear")
+    expect(why(some.engine)).toBeUndefined()
     runStudioCommand("view.clearGuides", context(some.engine))
     expect(some.sent).toEqual([{ type: "clearGuides" }])
   })
@@ -671,7 +675,7 @@ describe("filter commands", () => {
     )
   })
 
-  test("are not offered on a locked layer, an image or a group", () => {
+  test("say what is wrong with a layer they are not for", () => {
     const group = {
       id: "g",
       kind: "group",
@@ -682,14 +686,18 @@ describe("filter commands", () => {
     const { engine } = fakeEngine([
       raster("locked", { locked: true }),
       raster("image", { image: {} } as Partial<LayerSummary>),
+      raster("hidden", { visible: false }),
       group,
       raster("ok"),
     ])
     for (const kind of kinds) {
-      const command = studioCommands.get(`filter.${kind}`)!
-      for (const id of ["locked", "image", "g"])
-        expect(command.available!(context(engine, id))).toBe(false)
-      expect(command.available!(context(engine, "ok"))).toBe(true)
+      const why = (id: string) =>
+        whyNotStudioCommand(`filter.${kind}`, context(engine, id))
+      expect(why("locked")).toBe("locked is locked")
+      expect(why("image")).toBe("image is a placed image")
+      expect(why("hidden")).toBe("hidden is hidden")
+      expect(why("g")).toBe("g is a group")
+      expect(why("ok")).toBeUndefined()
     }
   })
 
@@ -1012,4 +1020,86 @@ test("the clean brush command asks the engine to discard its load", () => {
   const { engine, sent } = fakeEngine([raster("a")], "a", { brushDirty: true })
   runStudioCommand("brush.clean", context(engine))
   expect(sent).toEqual([{ type: "cleanBrush" }])
+})
+
+describe("undo and redo", () => {
+  const press = (steps: Record<string, unknown>, busy = false) => {
+    const { engine, sent } = fakeEngine([raster("a")], "a", steps)
+    const event = {
+      key: "y",
+      shiftKey: false,
+      metaKey: false,
+      ctrlKey: true,
+      altKey: false,
+      repeat: false,
+      defaultPrevented: false,
+      target: null,
+      preventDefault: mock(() => {}),
+    }
+    createKeybindResolver(studioCommands, () => ({
+      ...context(engine),
+      historyBusy: () => busy,
+    })).keydown(event)
+    return { event, sent }
+  }
+
+  test("say when there is nothing to take back or put back", () => {
+    const why = (id: string, steps: Record<string, unknown>) =>
+      whyNotStudioCommand(
+        id,
+        context(fakeEngine([raster("a")], "a", steps).engine)
+      )
+    expect(why("edit.undo", { canUndo: false })).toBe("Nothing to undo")
+    expect(why("edit.redo", { canRedo: false })).toBe("Nothing to redo")
+    expect(why("edit.undo", { canUndo: true })).toBeUndefined()
+    expect(why("edit.redo", { canRedo: true })).toBeUndefined()
+  })
+
+  test("their keys reach the engine all the same, and never the browser", () => {
+    const { event, sent } = press({ canRedo: false })
+    expect(sent).toEqual([{ type: "redo" }])
+    expect(event.preventDefault).toHaveBeenCalled()
+  })
+
+  test("nothing is taken back while a version is opening", () => {
+    const { event, sent } = press({ canRedo: true }, true)
+    expect(sent).toEqual([])
+    expect(event.preventDefault).toHaveBeenCalled()
+  })
+})
+
+describe("reasons", () => {
+  test("every command that can be refused says why, in a few words", () => {
+    // Nothing selected, nothing drawn, on a group: refused all it can be.
+    const group = {
+      id: "g",
+      kind: "group",
+      name: "Trees",
+      visible: true,
+      children: [],
+    } as unknown as LayerSummary
+    const nothing = {
+      canUndo: false,
+      canRedo: false,
+      guides: [],
+      penNodes: [],
+      selection: null,
+      vectorNodes: [],
+      vectorPaths: [],
+      vectorSelection: [],
+      wet: false,
+    }
+    const { engine } = fakeEngine([group], "g", nothing)
+    const reasons = studioCommands
+      .list()
+      .flatMap(({ id }) => whyNotStudioCommand(id, context(engine)) ?? [])
+    expect(reasons.length).toBeGreaterThan(40)
+    for (const reason of reasons) {
+      expect(reason).toMatch(/^[A-Z][^.…]*[^.…\s]$/)
+      expect(reason.length).toBeLessThanOrEqual(45)
+    }
+    expect(whyNotStudioCommand("node.delete", context(engine))).toBe(
+      "Needs the node tool and a selected node"
+    )
+  })
 })

@@ -18,3 +18,4 @@
 ## Notes
 
 - The menu and its row were done in 26, the card's place and its keys in 27. The menu's reasons come from `filterRefusal` in `features/studio/lib/filter-refusal.ts`, for the palette and `beginFilter` to share. The tooltip has two tones and no "·", as 25a draws it.
+- 31 made `filterRefusal` the filters' rule in the palette, so all its phrases show there but "Nothing on Glow yet", which still needs the occupancy flag.
