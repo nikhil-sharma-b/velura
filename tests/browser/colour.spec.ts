@@ -367,7 +367,9 @@ test.describe("the colour picker", () => {
     await remove.click()
     await expect(dusk.getByTitle("#c08a4d")).toHaveCount(0)
 
-    await page.getByRole("button", { name: "Delete Sumi" }).click()
+    await page.getByRole("button", { name: "Palette options for Sumi" }).click()
+    await page.getByRole("menuitem", { name: "Delete palette…" }).click()
+    await page.getByRole("button", { name: "Delete palette" }).click()
     await expect(page.getByTestId("palette-Sumi")).toHaveCount(0)
     await page.reload()
     await swatch(page).click()
@@ -500,6 +502,7 @@ test.describe("the colour picker", () => {
     await openPicker(page)
     const wheel = page.getByRole("slider", { name: "Hue" })
     const disc = page.getByTestId("colour-panel").locator("canvas")
+    await pickerBox(page)
     const box = (await disc.boundingBox())!
     const at = (angle: number, reach: number) => ({
       x: box.x + box.width / 2 + (box.width / 2) * reach * Math.cos(angle),

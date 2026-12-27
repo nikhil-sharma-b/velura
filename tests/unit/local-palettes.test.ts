@@ -30,13 +30,13 @@ describe("palettes kept in this browser", () => {
     await store.create("Scheme", ["#111111", "#222222"])
     const { id } = store.read().palettes[0]
     await store.addColor(id, "#333333")
-    await store.reorder(id, 2, 0)
+    await store.reorder(id, 2, 0, "#333333")
     expect(store.read().palettes[0].colors).toEqual([
       "#333333",
       "#111111",
       "#222222",
     ])
-    await store.removeColorAt(id, 1)
+    await store.removeColorAt(id, 1, "#111111")
     expect(store.read().palettes[0].colors).toEqual(["#333333", "#222222"])
   })
 
