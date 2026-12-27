@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, test, openBrushLibrary, showLayers } from "./studio-test"
 
 /**
  * The controls every surface is built from (app redesign code 18), met where
@@ -168,7 +168,7 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await openStudio(page)
   await button(page, "Add vector layer").click()
   await button(page, "Vector brush tool").click()
-  await button(page, /^Choose vector brush/).click()
+  await openBrushLibrary(page)
   // A brush that cannot be saved is an error the studio says in a toast.
   await button(page, "New brush").click()
   await page.evaluate(() => {
@@ -179,10 +179,10 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await button(page, "Save vector brush").click()
   const toast = page.locator("[data-sonner-toast]")
   await expect(toast).toContainText("No room for it.")
-  // One Escape for the dialog and one for the popover under it.
-  for (const slot of ["dialog-content", "popover-content"]) {
+  // One Escape for the brush and one for the library under it.
+  for (const left of [1, 0]) {
     await page.keyboard.press("Escape")
-    await expect(page.locator(`[data-slot=${slot}]`)).toHaveCount(0)
+    await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(left)
   }
 
   // And one for an outline half drawn.
@@ -212,6 +212,19 @@ test("a popover on its way out does not hold the next stroke back", async ({
   await page.keyboard.press("Escape")
   await page.mouse.down()
   await page.mouse.move(740, 440, { steps: 8 })
+  await page.mouse.up()
+  await expect(button(page, "Undo")).toBeEnabled()
+})
+
+test("a dialog on its way out does not hold the next stroke back", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await openBrushLibrary(page)
+  await page.mouse.move(900, 300)
+  await page.keyboard.press("Escape")
+  await page.mouse.down()
+  await page.mouse.move(1000, 340, { steps: 8 })
   await page.mouse.up()
   await expect(button(page, "Undo")).toBeEnabled()
 })

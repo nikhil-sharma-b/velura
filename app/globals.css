@@ -412,12 +412,18 @@ body:has([data-slot="tooltip-content"][data-state="instant-open"])
   animation-duration: 0s;
 }
 
-/* A closed popover on its way out no longer holds back the page behind it: the
-   next stroke may start before the fade ends. Radix sets both inline. */
-body:has([data-slot="popover-content"][data-state="closed"]) {
+/* A closed popover or dialog on its way out no longer holds back the page behind
+   it: the next stroke may start before the fade ends. Radix sets these inline. */
+body:has(
+  :is([data-slot="popover-content"], [data-slot="dialog-content"])[data-state="closed"]
+) {
   pointer-events: auto !important;
 }
-[data-slot="popover-content"][data-state="closed"],
+:is(
+  [data-slot="popover-content"],
+  [data-slot="dialog-content"],
+  [data-slot="dialog-overlay"]
+)[data-state="closed"],
 [data-radix-popper-content-wrapper]:has(
   > [data-slot="popover-content"][data-state="closed"]
 ) {

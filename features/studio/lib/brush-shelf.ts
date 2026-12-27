@@ -113,14 +113,16 @@ export function brushShelf(stored: readonly StoredBrush[]): BrushSet[] {
 }
 
 /**
- * The shelf narrowed to brushes whose name holds the query, ignoring case.
- * Built-ins, ported brushes and the artist's own are searched alike, and a set
- * with nothing left in it is dropped rather than shown as an empty heading.
+ * A shelf narrowed to brushes whose name holds the query, ignoring case.
+ * Built-ins, ported brushes and the artist's own are searched alike, vector
+ * brushes too, and a set with nothing left in it is dropped rather than shown
+ * as an empty heading.
  */
-export function searchShelf(
-  shelf: readonly BrushSet[],
-  query: string
-): BrushSet[] {
+export function searchShelf<
+  Shelved extends Readonly<{
+    brushes: readonly Readonly<{ name: string }>[]
+  }>,
+>(shelf: readonly Shelved[], query: string): Shelved[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return [...shelf]
   return shelf

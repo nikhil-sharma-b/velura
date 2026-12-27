@@ -1,6 +1,13 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushCard, openBrushEditor } from "./studio-test"
+import {
+  expect,
+  test,
+  currentBrush,
+  openBrushCard,
+  openBrushEditor,
+  openBrushLibrary,
+} from "./studio-test"
 
 /** The docked brush editor, which names the brush in the hand. */
 function editor(page: Page) {
@@ -26,7 +33,7 @@ async function openLibrary(page: Page) {
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   await expect(page.getByTestId("brush-library")).toBeVisible()
 }
 
@@ -66,7 +73,7 @@ test("shelves the brushes ported from Krita in Krita's sets", async ({
   await openBrushEditor(page)
   await expect(editor(page)).toContainText("Chalk Grainy")
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   // Shipped, so there is nothing to delete.
   await expect(
     library(page).getByRole("button", {
@@ -134,7 +141,7 @@ test("a built-in is picked up, and cannot be deleted", async ({ page }) => {
   await openBrushEditor(page)
   await expect(editor(page)).toContainText("Charcoal")
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
 
   await expect(
     library(page).getByRole("button", { name: "Delete Charcoal", exact: true })
@@ -199,7 +206,7 @@ test("an edited brush is saved and comes back on the next visit", async ({
   await library(page)
     .getByRole("button", { name: "Paint with Marker", exact: true })
     .click()
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   await library(page).getByRole("button", { name: "Save as new" }).click()
   // A search opens every set it finds in, so the built-in and the copy both
   // show.
@@ -218,7 +225,7 @@ test("an edited brush is saved and comes back on the next visit", async ({
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   await library(page)
     .getByRole("searchbox", { name: "Search brushes" })
     .fill("Marker")
@@ -286,7 +293,8 @@ test("a click on the canvas closes the library without painting", async ({
   const canvas = (await page
     .locator('canvas[aria-label="Drawing canvas"]')
     .boundingBox())!
-  const x = canvas.x + canvas.width * 0.6
+  // Beside the library, which is in the middle.
+  const x = canvas.x + canvas.width * 0.75
   const y = canvas.y + canvas.height * 0.5
   // A hand's click: the pointer arrives over the canvas, then presses.
   const click = async () => {
@@ -311,12 +319,12 @@ test("closed by a click the trigger shows no tooltip; closed by Escape it has fo
   page,
 }) => {
   await openLibrary(page)
-  const trigger = page.locator('button[aria-label^="Choose brush:"]')
+  const trigger = currentBrush(page)
   const canvas = (await page
     .locator('canvas[aria-label="Drawing canvas"]')
     .boundingBox())!
   await page.mouse.click(
-    canvas.x + canvas.width * 0.6,
+    canvas.x + canvas.width * 0.75,
     canvas.y + canvas.height * 0.5
   )
   await expect(library(page)).toBeHidden()
@@ -324,8 +332,7 @@ test("closed by a click the trigger shows no tooltip; closed by Escape it has fo
   await expect(page.getByRole("tooltip")).toHaveCount(0)
   await expect(trigger).not.toBeFocused()
 
-  await trigger.click()
-  await expect(library(page)).toBeVisible()
+  await openBrushLibrary(page)
   await page.keyboard.press("Escape")
   await expect(library(page)).toBeHidden()
   await expect(trigger).toBeFocused()

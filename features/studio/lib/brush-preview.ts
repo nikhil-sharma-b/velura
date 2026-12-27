@@ -67,6 +67,8 @@ export type PreviewBox = { width: number; height: number }
 
 /** How far the stroke bows across the box, as a fraction of its height. */
 const BOW = 0.3
+/** The widest a dab is drawn, its radius as a fraction of the box's height. */
+const WIDEST = 0.3
 /** Margin at each end, so a tapered stroke is not clipped by the box. */
 const MARGIN = 0.08
 /** Steps the path is walked in to measure it. Well under a pixel of error. */
@@ -82,7 +84,7 @@ const SCATTER_SEED = 1
  * looks like, rather than the flat one a mouse would give. The body sits at
  * full force, so an unmodulated brush previews at exactly its own radius.
  */
-function pressureAt(progress: number): number {
+export function pressureAt(progress: number): number {
   const ramp = 0.25
   if (progress < ramp) return progress / ramp
   if (progress > 1 - ramp) return (1 - progress) / ramp
@@ -100,11 +102,11 @@ function randomAt(index: number): number {
 }
 
 /** The point at `t` along the bowed path, and the heading there. */
-function pathAt(t: number, box: PreviewBox) {
+export function pathAt(t: number, box: PreviewBox, bow = BOW) {
   const left = box.width * MARGIN
   const span = box.width * (1 - MARGIN * 2)
   const turn = t * Math.PI * 2
-  const amplitude = box.height * BOW
+  const amplitude = box.height * bow
   return {
     x: left + span * t,
     y: box.height / 2 - Math.sin(turn) * amplitude,
@@ -115,11 +117,11 @@ function pathAt(t: number, box: PreviewBox) {
 }
 
 /** Cumulative length along the path, sampled evenly in `t`. */
-function walk(box: PreviewBox): number[] {
+function walk(box: PreviewBox, bow: number): number[] {
   const lengths = [0]
-  let previous = pathAt(0, box)
+  let previous = pathAt(0, box, bow)
   for (let step = 1; step <= WALK_STEPS; step++) {
-    const point = pathAt(step / WALK_STEPS, box)
+    const point = pathAt(step / WALK_STEPS, box, bow)
     lengths.push(
       lengths[step - 1] + Math.hypot(point.x - previous.x, point.y - previous.y)
     )
@@ -154,18 +156,20 @@ function atDistance(lengths: number[], distance: number): number {
 /**
  * The stroke a brush would draw across `box`.
  *
- * The radius is capped to what the box can show. An editor whose preview
- * silently overflows tells the artist less than one whose preview stays a
- * stroke, and the radius itself is on the slider beside it.
+ * The radius is capped to what the box can show, and a wide stroke bows less,
+ * so that its edges stay in it. A preview that silently overflows tells the
+ * artist less than one that stays a stroke, and the size itself is said beside
+ * it.
  */
 export function previewStroke(brush: Brush, box: PreviewBox): BrushPreview {
-  const cap = box.height / 2
+  const cap = box.height * WIDEST
   const scale = Math.min(1, cap / Math.max(1e-6, brush.shape.radius))
   const radius = brush.shape.radius * scale
   // Spacing is scaled with the radius rather than taken from it, so a preview
   // of an oversized brush thins its dabs exactly as the canvas would.
   const spacing = Math.max(0.5, brushSpacing(brush) * scale)
-  const lengths = walk(box)
+  const bow = Math.min(BOW, 0.5 - radius / box.height)
+  const lengths = walk(box, bow)
   const arc = lengths[lengths.length - 1]
   const count = Math.max(2, Math.floor(arc / spacing) + 1)
   // The last dab lands at the end of the path, so the stroke fills the box
@@ -198,7 +202,7 @@ export function previewStroke(brush: Brush, box: PreviewBox): BrushPreview {
   const offsets = new Float32Array(MAX_SCATTER_COUNT * 2)
   for (let index = 0; index < count; index++) {
     const progress = index / (count - 1)
-    const point = pathAt(atDistance(lengths, index * step), box)
+    const point = pathAt(atDistance(lengths, index * step), box, bow)
     context.pressure = pressureAt(progress)
     // Speed follows the same profile: a stroke is fastest through its body.
     context.velocity = pressureAt(progress)

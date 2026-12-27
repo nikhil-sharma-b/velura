@@ -66,6 +66,24 @@ describe("the brush editor's preview stroke", () => {
     expect(middle).toBeCloseTo(DEFAULT_BRUSH.shape.radius, 1)
   })
 
+  test("a stroke stays whole in a low box, however wide the brush", () => {
+    const row = { width: 96, height: 24 }
+    const radii = [4, 12, 36, 400].map((radius) => {
+      const { dabs } = previewStroke(
+        brush({ shape: { ...DEFAULT_BRUSH.shape, radius } }),
+        row
+      )
+      for (const dab of dabs) {
+        expect(dab.y - dab.radius).toBeGreaterThanOrEqual(-1e-6)
+        expect(dab.y + dab.radius).toBeLessThanOrEqual(row.height + 1e-6)
+      }
+      return dabs[0].radius
+    })
+    // A fine brush at its own size, and a wide one still told from it.
+    expect(radii[0]).toBe(4)
+    expect(radii[1]).toBeGreaterThan(6)
+  })
+
   test("a dab never grows past the box it is previewed in", () => {
     const preview = previewStroke(
       brush({ shape: { ...DEFAULT_BRUSH.shape, radius: 400 } }),

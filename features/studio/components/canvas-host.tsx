@@ -57,7 +57,7 @@ import {
   type StudioContext,
   transformCommand,
 } from "../lib/studio-commands"
-import { useStudioPanels } from "../lib/studio-panels"
+import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
 import {
   hasTip,
@@ -636,9 +636,10 @@ export function CanvasHost({
   })
   const controlsAway = zen && !edges.peeking
 
-  // The brush card belongs to the bottom edge, and goes for good when it does.
-  if (openPanels.brushCard && !edges.shown.bottom)
-    setPanelOpen("brushCard", false)
+  // These belong to the bottom edge, and go for good when it does.
+  if (!edges.shown.bottom)
+    for (const panel of BOTTOM_EDGE_PANELS)
+      if (openPanels[panel]) setPanelOpen(panel, false)
 
   // The eyedropper taken up from the left edge: the next press picks up the
   // colour under it, before the engine hears of a stroke. What pans or zooms
@@ -913,8 +914,8 @@ export function CanvasHost({
         onPointerDown={(event) => {
           // Only input that would have painted is worth a refusal.
           if (!paints(event)) return
-          // Pinned, the edge stays for a stroke, but its card does not.
-          setPanelOpen("brushCard", false)
+          // Pinned, the edge stays for a stroke, but what it opened does not.
+          for (const panel of BOTTOM_EDGE_PANELS) setPanelOpen(panel, false)
           const selected = findSummary(snapshot.layers, snapshot.activeLayerId)
           // The engine refuses these strokes without a word, so the refusal
           // is said here. Fixed ids keep repeated taps to one toast each.

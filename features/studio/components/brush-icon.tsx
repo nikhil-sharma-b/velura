@@ -7,7 +7,6 @@ import {
   PaintBrushIcon,
   SprayBottleIcon,
   MarkerCircleIcon,
-  EraserIcon,
   WaveformIcon,
 } from "@phosphor-icons/react"
 
@@ -33,29 +32,6 @@ export function BrushIcon({
       className={className}
       weight={id === "builtin:charcoal" ? "fill" : undefined}
     />
-  )
-}
-
-/** The solid eraser is a fixed block; the waveform badge signals pressure. */
-export function EraserToolIcon({
-  kind,
-  className,
-}: {
-  kind: "solid" | "pressure"
-  className?: string
-}) {
-  if (kind === "solid")
-    return <EraserIcon className={className} weight="fill" />
-
-  return (
-    <span className="relative inline-flex size-5 items-center justify-center">
-      <EraserIcon className={className} />
-      <WaveformIcon
-        aria-hidden="true"
-        className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-primary p-px text-primary-foreground"
-        weight="bold"
-      />
-    </span>
   )
 }
 
@@ -125,7 +101,7 @@ export function SmudgeToolIcon({ className }: { className?: string }) {
   )
 }
 
-/** The vector brush, badged like the eraser when its width follows pressure. */
+/** The vector brush: the waveform badge signals a width that follows pressure. */
 export function VectorBrushToolIcon({
   kind,
   className,
