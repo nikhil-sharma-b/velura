@@ -6,6 +6,7 @@ import {
   expect,
   openBrushCard,
   openBrushEditor,
+  hideLayers,
   showLayers,
   test,
 } from "./studio-test"
@@ -270,9 +271,8 @@ test("smudge has a strength in place of opacity, and samples but not into a mask
   await page.keyboard.press("Escape")
 
   const layers = page.getByRole("region", { name: "Layers" })
-  await layers.getByText("Layer properties", { exact: true }).click()
   await layers.getByRole("button", { name: "Add mask" }).click()
-  await layers.getByRole("button", { name: "Paint mask" }).click()
+  await layers.getByTestId("thumbnail-Layer 1 mask").click()
   await openBrushCard(page)
   await expect(field(page, "Strength")).toBeVisible()
   await expect(sample).toHaveCount(0)
@@ -314,6 +314,7 @@ test("the edge's row stays where it is, whatever is in the hand", async ({
   await openStudio(page)
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
+  await hideLayers(page)
   const places = async () =>
     page
       .getByTestId("edge-bottom")

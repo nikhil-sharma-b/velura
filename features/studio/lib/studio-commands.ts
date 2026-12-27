@@ -293,6 +293,11 @@ const isLeaf = (layer: LayerSummary) => layer.kind !== "group"
 /** A layer whose own pixels the artist may change: not locked, not an image. */
 const isPaintable = (layer: LayerSummary) =>
   layer.kind === "raster" && !layer.locked && !layer.image
+const isPhoto = (layer: LayerSummary) =>
+  layer.kind === "raster" && !!layer.image
+/** Paint, or a photo whose original is still there to draw it again from. */
+const isMovable = (layer: LayerSummary) =>
+  layer.kind === "raster" && (!layer.image || !!layer.placed)
 
 export const ALIGN_ANCHORS: readonly [AlignAnchor, string][] = [
   ["left", "left edges"],
@@ -910,7 +915,7 @@ export const studioCommands = createRegistry<StudioContext>(
       id: "layer.duplicate",
       label: "Duplicate layer",
       category: "Layers",
-      ...onLayer((layer) => ({ type: "duplicateLayer", id: layer.id }), isLeaf),
+      ...onLayer((layer) => ({ type: "duplicateLayer", id: layer.id })),
     },
     {
       id: "layer.clear",
@@ -1002,7 +1007,9 @@ export const studioCommands = createRegistry<StudioContext>(
           type: layer.mask ? "selectMask" : "addMask",
           id: layer.id,
         }),
-        isLeaf
+        // A group's is painted beside a layer in it, so it has to hold one.
+        (layer) =>
+          layer.kind !== "group" || !layer.mask || leafCount(layer.children) > 0
       ),
     },
     {
@@ -1028,22 +1035,16 @@ export const studioCommands = createRegistry<StudioContext>(
       ),
     },
     {
-      id: "layer.transformImage",
-      label: "Move, scale or rotate image",
-      category: "Layers",
-      ...onLayer(
-        (layer) => ({ type: "beginImageTransform", id: layer.id }),
-        (layer) => layer.kind === "raster" && !!layer.image && !!layer.placed
-      ),
-    },
-    {
       id: "layer.transform",
       label: "Move, scale or rotate layer",
       category: "Layers",
       keybinds: ["mod+t"],
       ...onLayer(
-        (layer) => ({ type: "beginLayerTransform", id: layer.id }),
-        (layer) => layer.kind === "raster" && !layer.image
+        (layer) => ({
+          type: isPhoto(layer) ? "beginImageTransform" : "beginLayerTransform",
+          id: layer.id,
+        }),
+        isMovable
       ),
     },
     {
@@ -1052,7 +1053,7 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "flipLayer", id: layer.id, axis: "horizontal" }),
-        (layer) => layer.kind === "raster" && !layer.image
+        isMovable
       ),
     },
     {
@@ -1061,7 +1062,7 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Layers",
       ...onLayer(
         (layer) => ({ type: "flipLayer", id: layer.id, axis: "vertical" }),
-        (layer) => layer.kind === "raster" && !layer.image
+        isMovable
       ),
     },
     ...alignCommands(),
@@ -1344,8 +1345,5 @@ export function runStudioCommand(id: string, context: StudioContext) {
 
 /** The command that moves, scales and turns what is on the layer in hand. */
 export function transformCommand(layer: LayerSummary | undefined): string {
-  if (layer?.kind === "vector") return "object.transform"
-  return layer?.kind === "raster" && layer.image
-    ? "layer.transformImage"
-    : "layer.transform"
+  return layer?.kind === "vector" ? "object.transform" : "layer.transform"
 }

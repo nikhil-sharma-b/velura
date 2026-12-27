@@ -1,5 +1,6 @@
 import {
   findLayer,
+  findNodeIn,
   type LayerGroup,
   type LayerNode,
   type PaintDocument,
@@ -51,6 +52,11 @@ export type DocumentStructure = {
   layers: NodeStructure[]
   activeLayerId: string
   paintingMask: boolean
+  /**
+   * The group whose mask is being painted. Only written while one is, so a
+   * tree saved before a group's mask could be compares the same.
+   */
+  maskedGroupId?: string
   /**
    * The guides (16). Only written when there are some, so a tree saved before
    * guides existed and one with none compare the same.
@@ -113,6 +119,7 @@ export function captureStructure(
     layers: doc.layers.map((node) => captureNode(node, !!options.scenes)),
     activeLayerId: doc.activeLayerId,
     paintingMask: doc.paintingMask,
+    ...(doc.maskedGroupId ? { maskedGroupId: doc.maskedGroupId } : {}),
     ...(doc.guides.length ? { guides: [...doc.guides] } : {}),
     ...(doc.paper !== DEFAULT_PAPER ? { paper: doc.paper } : {}),
     ...(isFlat(doc.board) ? {} : { board: { ...doc.board } }),
@@ -335,8 +342,20 @@ export function restoreStructure(
   // Selection is part of what an operation changed, so it is part of what
   // undoing it puts back — but never onto a layer the tree no longer holds.
   doc.activeLayerId = findLayer(doc, structure.activeLayerId).id
-  doc.paintingMask =
-    structure.paintingMask && !!findLayer(doc, doc.activeLayerId).mask
+  const group =
+    structure.maskedGroupId === undefined
+      ? undefined
+      : findNodeIn(doc.layers, structure.maskedGroupId)
+  // The mask painted is the active layer's own, or a group's that is around it.
+  const owner =
+    structure.maskedGroupId === undefined
+      ? findLayer(doc, doc.activeLayerId)
+      : group?.kind === "group" && findNodeIn([group], doc.activeLayerId)
+        ? group
+        : undefined
+  doc.paintingMask = structure.paintingMask && !!owner?.mask
+  doc.maskedGroupId =
+    doc.paintingMask && owner?.kind === "group" ? owner.id : null
   // A saved tree came from outside, so its guides are checked on the way in.
   doc.guides = normaliseGuides(structure.guides)
   // And so is its paper; one this client does not know opens on the default.

@@ -145,8 +145,10 @@ import {
   addVectorLayer,
   createDocument,
   createBlankDocument,
+  copiedNodes,
   duplicateLayer,
   findLayer,
+  findNode,
   findRasterLayer,
   type Layer,
   type LayerGroup,
@@ -157,6 +159,7 @@ import {
   findNodeIn,
   groupContents,
   leafLayers,
+  maskOwner,
   type LeafLayer,
   type VectorLayer,
   makeLayerPaintable,
@@ -960,7 +963,10 @@ export type EngineCommand =
       placement?: ImagePlacement
     }
   | { type: "addGroup"; ids?: string[] }
-  /** Copies a layer's pixels and settings above it, then selects the copy. */
+  /**
+   * Copies a layer's pixels and settings above it, then selects the copy. A
+   * group is copied with everything in it.
+   */
   | { type: "duplicateLayer"; id: string }
   /** Removes a layer. The document always keeps at least one. */
   | { type: "removeLayer"; id: string }
@@ -989,6 +995,10 @@ export type EngineCommand =
   /** Moves a layer to a position in the stack, counted from the bottom. */
   | { type: "moveLayer"; id: string; index: number; parentId?: string | null }
   | { type: "addMask"; id: string }
+  /**
+   * Paints a layer's mask, or a group's, beside whichever layer in the group
+   * is active; its top one is if none was.
+   */
   | { type: "selectMask"; id: string }
   | { type: "setMaskEnabled"; id: string; enabled: boolean }
   | { type: "removeMask"; id: string }
@@ -1041,8 +1051,8 @@ export type EngineCommand =
   | { type: "commitLayerTransform" }
   | { type: "cancelLayerTransform" }
   /**
-   * Mirrors a layer's content in place, as one step: a picked-up placed
-   * image or painted layer is flipped within its transform instead.
+   * Mirrors a painted layer's content or a placed image in place, as one
+   * step; one that is picked up is flipped within its transform instead.
    */
   | { type: "flipLayer"; id: string; axis: "horizontal" | "vertical" }
   /**
@@ -1299,6 +1309,8 @@ export type EngineSnapshot = Readonly<{
   layers: readonly LayerSummary[]
   activeLayerId: string
   paintingMask: boolean
+  /** The group whose mask that is, when it is not the active layer's own. */
+  maskedGroupId: string | null
   /**
    * How the artist is looking at the canvas (D28). View state only: no
    * command here changes a texel, and an export ignores it entirely.
@@ -1455,6 +1467,7 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   layers: Object.freeze([]),
   activeLayerId: "",
   paintingMask: false,
+  maskedGroupId: null,
   view: DEFAULT_VIEW,
   imageTransform: null,
   layerTransform: null,
@@ -4547,6 +4560,7 @@ export function createEngine(
       layers: Object.freeze(document.layers.map(describe)),
       activeLayerId: document.activeLayerId,
       paintingMask: document.paintingMask,
+      maskedGroupId: document.maskedGroupId,
       guides: Object.freeze([...document.guides]),
       paper: document.paper,
       board: document.board,
@@ -4559,10 +4573,9 @@ export function createEngine(
     return doc
   }
 
-  /** Where the pen is painting: the layer itself, or the mask over it. */
+  /** Where the pen is painting: the layer itself, or a mask over it. */
   function paintTargetId(document: PaintDocument): string {
-    const layer = activeLayer(document)
-    return document.paintingMask && layer.mask ? layer.mask.id : layer.id
+    return maskOwner(document)?.mask?.id ?? activeLayer(document).id
   }
 
   /**
@@ -4600,7 +4613,11 @@ export function createEngine(
    * the frame that shows it is drawn.
    */
   function applyLayerChange() {
-    if (doc && snapshot.paintingMask !== doc.paintingMask) {
+    if (
+      doc &&
+      (snapshot.paintingMask !== doc.paintingMask ||
+        snapshot.maskedGroupId !== doc.maskedGroupId)
+    ) {
       cancelStroke()
       cleanBrush()
     }
@@ -6136,6 +6153,7 @@ export function createEngine(
     // An image or vector layer refuses it too, unless the stroke is going to
     // its mask: its pixels are drawn from a picture or from shapes.
     const layer = activeLayer(doc)
+    const masked = maskOwner(doc)
     // The eraser on a vector layer erases its shapes, not pixels it has none
     // of: by a mark kept with them, or whole; on its mask it erases the mask
     // as anywhere else.
@@ -6143,7 +6161,7 @@ export function createEngine(
       tool === "eraser" &&
       layer.kind === "vector" &&
       !layer.locked &&
-      !(doc.paintingMask && layer.mask)
+      !masked
     ) {
       cancelVectorTransform()
       const radius = eraser.shape.radius
@@ -6182,7 +6200,9 @@ export function createEngine(
       return
     }
     const drawnFrom = layer.kind === "vector" || layer.image
-    if (layer.locked || (drawnFrom && !(doc.paintingMask && layer.mask))) return
+    // A layer's lock covers its own mask, and not that of a group around it.
+    const locked = layer.locked && masked?.kind !== "group"
+    if (locked || (drawnFrom && !masked)) return
     // The artist is painting, so the canvas shows what they are painting on.
     if (highlight) {
       highlight = undefined
@@ -7758,6 +7778,15 @@ export function createEngine(
             )
             break
           }
+          const layer = findLayer(requireDocument(), command.id)
+          if (layer.kind === "raster" && layer.image && layer.placed) {
+            await beginImageTransformOf(command.id)
+            adjustImageTransformTo(
+              flippedPlacement(requireTransform().placement, command.axis)
+            )
+            await commitTransform()
+            break
+          }
           await beginLayerTransformOf(command.id)
           const session = layerTransform as typeof layerTransform
           if (!session) break
@@ -7778,49 +7807,49 @@ export function createEngine(
           {
             const document = requireDocument()
             const before = captureStructure(document)
-            const source = findLayer(document, command.id)
+            const source = findNode(document, command.id)
             const copyId = duplicateLayer(document, command.id)
-            const copy = findLayer(document, copyId)
-            renderer?.duplicateLayer(command.id, copyId)
-            contentBounds.copy(command.id, copyId)
-            // The copy's pixels were copied with it, so they are already a
-            // drawing of the scene it shares with its source.
-            const drawn = drawnScenes.get(command.id)
-            if (drawn) {
-              drawnScenes.set(copyId, drawn)
-              renderer?.setVectorScene(
-                copyId,
-                vectorDraws(drawn, undefined, screenDetail)
-              )
+            const copy = findNode(document, copyId)
+            const copied: { from: string; to: string }[] = []
+            const copySurface = (from: string, to: string) => {
+              renderer?.duplicateLayer(from, to)
+              copied.push({ from, to })
             }
-            if (source.mask && copy.mask)
-              renderer?.duplicateLayer(source.mask.id, copy.mask.id)
-            // The copy's pixels are the source's, so history holds one copy of
-            // them however many times a layer is duplicated.
-            recordOperation("duplicate layer", before, {
-              copied: [
-                { from: command.id, to: copyId },
-                ...(source.mask && copy.mask
-                  ? [{ from: source.mask.id, to: copy.mask.id }]
-                  : []),
-              ],
+            const scenes: SceneChange[] = []
+            for (const { from, to } of copiedNodes(source, copy)) {
+              if (from.mask && to.mask) copySurface(from.mask.id, to.mask.id)
+              if (to.kind === "group") continue
+              copySurface(from.id, to.id)
+              contentBounds.copy(from.id, to.id)
+              // The copy's pixels were copied with it, so they are already a
+              // drawing of the scene it shares with its source.
+              const drawn = drawnScenes.get(from.id)
+              if (drawn) {
+                drawnScenes.set(to.id, drawn)
+                renderer?.setVectorScene(
+                  to.id,
+                  vectorDraws(drawn, undefined, screenDetail)
+                )
+              }
               // A copy brought back by redo comes back empty, and is given
               // its objects again.
-              ...(copy.kind === "vector" && copy.scene.objects.length
-                ? {
-                    scenes: [
-                      {
-                        layerId: copyId,
-                        forward: copy.scene.objects.map((object) => ({
-                          type: "add" as const,
-                          object,
-                        })),
-                        inverse: [],
-                      },
-                    ],
-                  }
-                : {}),
-            })
+              if (to.kind === "vector" && to.scene.objects.length)
+                scenes.push({
+                  layerId: to.id,
+                  forward: to.scene.objects.map((object) => ({
+                    type: "add" as const,
+                    object,
+                  })),
+                  inverse: [],
+                })
+            }
+            // The copy's pixels are the source's, so history holds one copy of
+            // them however many times a layer is duplicated.
+            recordOperation(
+              source.kind === "group" ? "duplicate group" : "duplicate layer",
+              before,
+              { copied, ...(scenes.length ? { scenes } : {}) }
+            )
           }
           applyLayerChange()
           break

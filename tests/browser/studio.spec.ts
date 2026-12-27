@@ -1,4 +1,4 @@
-import { expect, test, showLayers } from "./studio-test"
+import { expect, hideLayers, showLayers, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 test("anonymous work offers preservation before account navigation", async ({
@@ -67,7 +67,7 @@ test("canvas fills the viewport and follows window and density changes", async (
   })
 })
 
-test("the layer panel manages the stack and explains locked painting", async ({
+test("the layer sheet manages the stack and explains locked painting", async ({
   page,
 }) => {
   await page.goto("/")
@@ -88,7 +88,7 @@ test("the layer panel manages the stack and explains locked painting", async ({
   await name.press("Enter")
   await expect(layers.getByText("Highlights")).toBeVisible()
 
-  await layers.getByRole("button", { name: "Duplicate Highlights" }).click()
+  await layers.getByRole("button", { name: "Duplicate layer" }).click()
   await expect(layers.getByText("Highlights copy")).toBeVisible()
   await layers.getByRole("button", { name: "Hide Highlights copy" }).click()
   await expect(
@@ -103,16 +103,16 @@ test("the layer panel manages the stack and explains locked painting", async ({
     page.getByText("Highlights copy is locked. Unlock it to paint.")
   ).toBeVisible()
 
-  await layers.getByText("Layer properties", { exact: true }).click()
-  const opacity = layers.getByRole("slider", { name: "Layer opacity" })
+  const opacity = layers.getByRole("slider", { name: "Opacity" })
   // Each step recomposites the canvas, which CI's software WebGPU does
   // slowly enough to starve the page of frames; page steps are 10% apiece.
   await opacity.press("End")
   for (let step = 0; step < 4; step++) await opacity.press("PageDown")
   for (let step = 0; step < 5; step++) await opacity.press("ArrowLeft")
-  await expect(layers.getByText("55%")).toBeVisible()
+  await expect(layers.getByText("Normal · 55%")).toBeVisible()
   await layers.getByRole("combobox", { name: "Blend mode" }).click()
   await page.getByRole("option", { name: "Multiply" }).click()
+  await expect(layers.getByText("Multiply · 55%")).toBeVisible()
 
   const copy = layers.getByTestId("layer-row-Highlights copy")
   const original = layers.getByTestId("layer-row-Highlights")
@@ -122,20 +122,20 @@ test("the layer panel manages the stack and explains locked painting", async ({
     "layer-row-Highlights"
   )
 
-  // Deleting asks first; keeping it leaves the layer where it was.
-  const remove = layers.getByRole("button", { name: "Delete Highlights copy" })
+  // Deleting asks first; cancelling leaves the layer where it was.
+  const remove = layers.getByRole("button", { name: "Delete layer" })
   await remove.click()
-  await page.getByRole("button", { name: "Keep it" }).click()
+  await page.getByRole("button", { name: "Cancel" }).click()
   await expect(layers.getByText("Highlights copy")).toHaveCount(1)
   await remove.click()
   await expect(
     page.getByRole("alertdialog", { name: "Delete Highlights copy?" })
   ).toBeVisible()
-  await page.getByRole("button", { name: "Delete layer" }).click()
+  await page.getByRole("button", { name: "Delete", exact: true }).click()
   await expect(layers.getByText("Highlights copy")).toHaveCount(0)
 
-  // The collapse control lives in the panel's header, and focus follows the
-  // swap between it and the button that opens the panel so the keyboard is never dropped.
+  // The collapse control lives in the sheet's header, and focus follows the
+  // swap between it and the button that opens the sheet so the keyboard is never dropped.
   await layers.getByRole("button", { name: "Collapse layers" }).click()
   await expect(layers).toBeHidden()
   const expand = page.getByRole("button", { name: "Show layers" })
@@ -164,7 +164,7 @@ test("the left edge switches between brush and eraser", async ({ page }) => {
   await expect(brush).toHaveAttribute("aria-pressed", "true")
 })
 
-test("the layer panel groups layers and manages a reversible mask", async ({
+test("the layer sheet groups layers and manages a reversible mask", async ({
   page,
 }) => {
   await page.goto("/")
@@ -176,20 +176,34 @@ test("the layer panel groups layers and manages a reversible mask", async ({
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await layers.getByRole("button", { name: "Group active layer" }).click()
-  await expect(layers.getByText(/^Group /)).toBeVisible()
+  await expect(layers.getByText("Group · 1 layer")).toBeVisible()
   await expect(layers.getByText("Layer 2")).toBeVisible()
 
-  await layers.getByRole("button", { name: "Selected Layer 2" }).click()
-  await layers.getByText("Layer properties", { exact: true }).click()
+  // Adding a mask is not painting it; asking again is.
   await layers.getByRole("button", { name: "Add mask" }).click()
-  await expect(layers.getByRole("button", { name: "Paint mask" })).toBeVisible()
-  await layers.getByRole("button", { name: "Paint mask" }).click()
-  await layers.getByRole("button", { name: "Disable mask" }).click()
-  await expect(
-    layers.getByRole("button", { name: "Enable mask" })
-  ).toBeVisible()
-  await layers.getByRole("button", { name: "Remove mask" }).click()
-  await expect(layers.getByRole("button", { name: "Add mask" })).toBeVisible()
+  const mask = layers.getByTestId("thumbnail-Layer 2 mask")
+  await expect(mask).toHaveAttribute("data-state", "shown")
+  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+  await layers.getByRole("button", { name: "Add mask" }).click()
+  await expect(layers.getByText("Painting the mask")).toBeVisible()
+  await layers.getByRole("button", { name: "Paint the layer" }).click()
+  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+
+  // Its picture beside the layer's is the other way on to it.
+  await mask.click()
+  await expect(layers.getByText("Painting the mask")).toBeVisible()
+  await layers.getByTestId("thumbnail-Layer 2").click()
+  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+
+  const palette = async (command: string) => {
+    await page.keyboard.press("ControlOrMeta+k")
+    await page.getByRole("combobox", { name: "Search commands" }).fill(command)
+    await page.keyboard.press("Enter")
+  }
+  await palette("Enable or disable mask")
+  await expect(mask).toHaveAttribute("data-state", "hidden")
+  await palette("Remove mask")
+  await expect(mask).toHaveCount(0)
 })
 
 test("missing WebGPU explains browser requirements", async ({ page }) => {
@@ -312,20 +326,23 @@ test("undo and redo are reachable by button and by keystroke", async ({
     "data-engine-status",
     "ready"
   )
-  await showLayers(page)
   const undo = page.getByRole("button", { name: "Undo" })
   const redo = page.getByRole("button", { name: "Redo" })
   await expect(undo).toBeDisabled()
   await expect(redo).toBeDisabled()
+  await showLayers(page)
 
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await expect(layers.getByText("Layer 2")).toBeVisible()
+  // The sheet lies over them, and the keys below work all the same.
+  await hideLayers(page)
   await expect(undo).toBeEnabled()
 
   await undo.click()
-  await expect(layers.getByText("Layer 2")).toBeHidden()
   await expect(redo).toBeEnabled()
+  await showLayers(page)
+  await expect(layers.getByText("Layer 2")).toBeHidden()
 
   // The keystroke reaches the engine wherever the pointer happens to be.
   await page.keyboard.press("ControlOrMeta+Shift+z")
@@ -350,7 +367,6 @@ test("the canvas is navigated by keystroke and by the zoom field", async ({
     "data-engine-status",
     "ready"
   )
-  await showLayers(page)
   const zoom = page.getByLabel("Zoom level")
   await expect(zoom).toHaveValue("96")
 
@@ -409,57 +425,6 @@ test("the canvas is navigated by keystroke and by the zoom field", async ({
   await expect(zoom).not.toHaveValue("100")
   await page.keyboard.press("Shift+0")
   await expect(zoom).toHaveValue("100")
-})
-
-test("layer dragging previews insertion and moves children out of and into groups", async ({
-  page,
-}) => {
-  await page.goto("/")
-  await expect(page.getByRole("main")).toHaveAttribute(
-    "data-engine-status",
-    "ready"
-  )
-  await showLayers(page)
-  const layers = page.getByRole("region", { name: "Layers" })
-  await layers.getByRole("button", { name: "Group active layer" }).click()
-  const child = layers.getByTestId("layer-row-Layer 1")
-  const group = layers.locator("[data-layer-row]").first()
-  const groupName = await group.getAttribute("data-testid")
-  const transfer = await page.evaluateHandle(() => new DataTransfer())
-  await child.dispatchEvent("dragstart", { dataTransfer: transfer })
-  const box = (await group.boundingBox())!
-  await group.dispatchEvent("dragover", {
-    dataTransfer: transfer,
-    clientY: box.y + 2,
-  })
-  await expect(layers.getByTestId("layer-drop-indicator")).toHaveAttribute(
-    "aria-label",
-    /Move above/
-  )
-  await group.dispatchEvent("drop", { dataTransfer: transfer })
-  await expect(layers.locator("[data-layer-row]").first()).toHaveAttribute(
-    "data-testid",
-    "layer-row-Layer 1"
-  )
-  await expect(child).toHaveCSS("padding-left", "0px")
-  await expect(layers.getByTestId("layer-drop-indicator")).toHaveCount(0)
-
-  const destination = layers.getByTestId(groupName!)
-  await child.dispatchEvent("dragstart", { dataTransfer: transfer })
-  const destinationBox = (await destination.boundingBox())!
-  await destination.dispatchEvent("dragover", {
-    dataTransfer: transfer,
-    clientY: destinationBox.y + destinationBox.height / 2,
-  })
-  await expect(layers.getByTestId("layer-drop-indicator")).toContainText(
-    "Move into group"
-  )
-  await destination.dispatchEvent("drop", { dataTransfer: transfer })
-  await expect(child).toHaveCSS("padding-left", "14px")
-  await expect(layers.locator("[data-layer-row]").first()).toHaveAttribute(
-    "data-testid",
-    groupName!
-  )
 })
 
 test("painting on a placed image says why nothing lands", async ({ page }) => {

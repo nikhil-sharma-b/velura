@@ -1,7 +1,7 @@
 "use client"
 
 import { PlusIcon, StackIcon } from "@phosphor-icons/react"
-import { type ComponentProps, useEffect, useRef } from "react"
+import { type ComponentProps, useEffect, useRef, useState } from "react"
 
 import type { Engine, LayerSummary } from "@/engine"
 import { cn } from "@/lib/utils"
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { leavesTopFirst } from "../lib/layer-tree"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { IconButton } from "./icon-button"
-import { LayerPanel } from "./layer-panel"
+import { LayerSheet } from "./layer-sheet"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { ThumbnailCanvas } from "./thumbnail-canvas"
 
@@ -51,7 +51,7 @@ function RoundThumbnail({
 
 /**
  * The right edge: the layers as round thumbnails, topmost first, or in their
- * place the layer panel that "Show layers" opens.
+ * place the layer sheet that "Show layers" opens.
  */
 export function RightEdge({
   engine,
@@ -60,10 +60,12 @@ export function RightEdge({
   onLayersOpen,
   covered,
   edges,
+  onPlaceImage,
+  canRun,
   runCommand,
 }: Pick<
-  ComponentProps<typeof LayerPanel>,
-  "engine" | "runCommand" | "snapshot"
+  ComponentProps<typeof LayerSheet>,
+  "canRun" | "engine" | "onPlaceImage" | "runCommand" | "snapshot"
 > & {
   layersOpen: boolean
   onLayersOpen(open: boolean): void
@@ -88,27 +90,46 @@ export function RightEdge({
     toggled.current = true
     onLayersOpen(open)
   }
-  const pin = <EdgePin edge="right" edges={edges} />
+  /** Kept here, so that the sheet opens again with its groups as they were. */
+  const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(
+    new Set()
+  )
+  const toggleGroup = (id: string) =>
+    setClosedGroups((was) => {
+      const closed = new Set(was)
+      if (!closed.delete(id)) closed.add(id)
+      return closed
+    })
 
   return (
     <StudioEdge edge="right" edges={edges} covered={covered}>
       {layersOpen ? (
         <aside
           data-takes-pointer
-          className="scroll-rounded absolute top-19 right-7 flex max-h-[calc(100%-10.5rem)] w-72 max-w-[calc(100vw-6rem)] flex-col overflow-y-auto rounded-xl raised"
+          className="absolute inset-y-7 right-7 flex w-80 max-w-[calc(100vw-3.5rem)] flex-col rounded-xl raised"
         >
-          <LayerPanel
+          <LayerSheet
             engine={engine}
             snapshot={snapshot}
+            closedGroups={closedGroups}
+            onToggleGroup={toggleGroup}
             collapseRef={toggle}
-            pin={pin}
+            pin={
+              <EdgePin
+                edge="right"
+                edges={edges}
+                className="size-7 rounded-sm"
+              />
+            }
+            onPlaceImage={onPlaceImage}
+            canRun={canRun}
             runCommand={runCommand}
             onCollapse={() => openLayers(false)}
           />
         </aside>
       ) : (
         <div className="absolute top-[clamp(4.75rem,calc(50%-194px),256px)] right-5 bottom-23 flex w-12 flex-col items-center">
-          {pin}
+          <EdgePin edge="right" edges={edges} />
           <IconButton
             ref={toggle}
             label="Show layers"

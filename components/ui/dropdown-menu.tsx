@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
-import { CheckIcon, CaretRightIcon } from "@phosphor-icons/react"
+import { CheckIcon } from "@phosphor-icons/react"
 
 import { MENU, MENU_ITEM, RISE } from "@/components/ui/styles"
 import {
@@ -109,7 +109,7 @@ function DropdownMenuItem({
         className
       )}
       disabled={disabled && !explained}
-      aria-disabled={explained || undefined}
+      aria-disabled={disabled || undefined}
       onSelect={(event) => {
         if (explained) event.preventDefault()
         else onSelect?.(event)
@@ -239,7 +239,7 @@ function DropdownMenuShortcut({
     <span
       data-slot="dropdown-menu-shortcut"
       className={cn(
-        "ml-auto pl-6 whitespace-nowrap text-ink-2 tabular-nums",
+        "ml-auto pl-6 whitespace-nowrap text-ink-2 tabular-nums in-data-disabled:text-ink-3",
         className
       )}
       {...props}
@@ -273,7 +273,7 @@ function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <CaretRightIcon className="ml-auto text-ink-2" />
+      <DropdownMenuShortcut aria-hidden>›</DropdownMenuShortcut>
     </DropdownMenuPrimitive.SubTrigger>
   )
 }

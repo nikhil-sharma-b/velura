@@ -79,7 +79,9 @@ test("a guide passes under the tools and the layers panel, and is held over the 
   // first beside the tool, as only the icon takes the pointer.
   expect(await pressedAt(page, 500, across)).toBe("guide")
   expect(await pressedAt(page, tool.x + tool.width + 20, across)).toBe("guide")
-  expect(await pressedAt(page, down, 500)).toBe("guide")
+  // The sheet stops short of the window's foot, and the guide does not.
+  const foot = layers.y + layers.height + 14
+  expect(await pressedAt(page, down, foot)).toBe("guide")
 })
 
 test("the straight-edge draws beneath the controls", async ({ page }) => {
@@ -142,7 +144,9 @@ test("a guide over an open transform box can still be taken hold of", async ({
   await page.mouse.down()
   await page.mouse.move(700, 300, { steps: 12 })
   await page.mouse.up()
-  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled()
+  await expect(
+    page.getByRole("button", { name: "Undo", includeHidden: true })
+  ).toBeEnabled()
   await page.keyboard.press("ControlOrMeta+t")
   await expect(page.getByTestId("layer-transform")).toBeVisible()
   await dragGuide(page, "top", { x: 900, y: 450 })

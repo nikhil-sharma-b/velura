@@ -21,7 +21,6 @@ async function openStudio(page: Page) {
     "data-engine-status",
     "ready"
   )
-  await showLayers(page)
 }
 
 const button = (page: Page, name: string | RegExp) =>
@@ -53,7 +52,8 @@ test("a row that runs edge to edge takes the ring inside itself", async ({
   page,
 }) => {
   await openStudio(page)
-  const row = page.locator("summary", { hasText: "Layer properties" })
+  await showLayers(page)
+  const row = button(page, "Selected Layer 1")
   await page.keyboard.press("Tab")
   await row.focus()
   const ring = await row.evaluate((element) => {
@@ -172,6 +172,7 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   page,
 }) => {
   await openStudio(page)
+  await showLayers(page)
   await button(page, "Add vector layer").click()
   await button(page, "Vector brush tool").click()
   await openBrushLibrary(page)
@@ -240,6 +241,7 @@ test("a toast sits 28px above the bottom edge and goes; with a button it stays l
   page,
 }) => {
   await openStudio(page)
+  await showLayers(page)
   await page.clock.install()
   const toast = page.locator("[data-sonner-toast]")
 

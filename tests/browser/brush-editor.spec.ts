@@ -41,7 +41,7 @@ async function openEditor(page: Page) {
 }
 
 /**
- * One slider by its label. Exact, because the layer panel has an opacity of
+ * One slider by its label. Exact, because the layer sheet has an opacity of
  * its own and the brush's is not it.
  */
 function slider(page: Page, name: string) {

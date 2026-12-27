@@ -222,6 +222,82 @@ test("a duplicated layer's pixels survive undoing and redoing it", async ({
   expect(await painted(page)).toEqual(doubled)
 })
 
+test("a duplicated group's pixels and masks survive undoing and redoing it", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paint(page, origin, IN_GREEN.y)
+  // Half hidden by a mask, so a copy that lost one would show.
+  const group = await page.evaluate(async () => {
+    const id = window.engine.getSnapshot().activeLayerId
+    await window.engine.dispatch({ type: "addGroup", ids: [id] })
+    const [group] = window.engine.getSnapshot().layers
+    await window.engine.dispatch({ type: "addMask", id: group.id })
+    await window.engine.dispatch({ type: "selectMask", id: group.id })
+    return group.id
+  })
+  await paint(page, origin, IN_GREEN.y)
+  const single = await painted(page)
+
+  await page.evaluate(
+    (id) => window.engine.dispatch({ type: "duplicateLayer", id }),
+    group
+  )
+  // The copy alone looks as the group alone did.
+  const show = (visible: boolean) =>
+    page.evaluate(
+      ({ id, visible }) =>
+        window.engine.dispatch({ type: "setLayer", id, visible }),
+      { id: group, visible }
+    )
+  await show(false)
+  expect(await painted(page)).toEqual(single)
+  await undo(page)
+  await undo(page)
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().layers.length)
+  ).toBe(1)
+  expect(await painted(page)).toEqual(single)
+  await redo(page)
+  await show(false)
+  expect(await painted(page)).toEqual(single)
+})
+
+test("a group's mask takes the paint, over a locked layer too, and undo gives it back", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paint(page, origin, IN_GREEN.y)
+  const marked = await painted(page)
+  await page.evaluate(async () => {
+    const { activeLayerId: id } = window.engine.getSnapshot()
+    await window.engine.dispatch({ type: "setLayer", id, locked: true })
+    // Two deep, so the mask is not the nearest group's to the layer.
+    await window.engine.dispatch({ type: "addGroup", ids: [id] })
+    const [inner] = window.engine.getSnapshot().layers
+    await window.engine.dispatch({ type: "addGroup", ids: [inner.id] })
+    const [outer] = window.engine.getSnapshot().layers
+    await window.engine.dispatch({ type: "addMask", id: outer.id })
+    await window.engine.dispatch({ type: "selectMask", id: outer.id })
+  })
+  expect(await painted(page)).toEqual(marked)
+  expect(
+    await page.evaluate(() => {
+      const state = window.engine.getSnapshot()
+      return [state.paintingMask, state.maskedGroupId === state.layers[0].id]
+    })
+  ).toEqual([true, true])
+
+  await paint(page, origin, IN_GREEN.y)
+  const masked = await painted(page)
+  expect(masked).not.toEqual(marked)
+
+  await undo(page)
+  expect(await painted(page)).toEqual(marked)
+  await redo(page)
+  expect(await painted(page)).toEqual(masked)
+})
+
 test("undo takes back paint on a mask, not on the layer under it", async ({
   page,
 }) => {

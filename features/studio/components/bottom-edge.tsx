@@ -36,6 +36,7 @@ export function BottomEdge({
   onEditBrush,
   brushDotRef,
   penStore,
+  covered,
   ...brushes
 }: Omit<CurrentBrushProps, "open" | "setOpen" | "snapshot"> &
   Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> &
@@ -50,6 +51,8 @@ export function BottomEdge({
     /** The current colour, which takes focus back when its picker closes. */
     colourRef: Ref<HTMLButtonElement>
     edges: StudioEdges
+    /** The layer sheet lies over the zoom. */
+    covered: boolean
     /** The brush dot, which takes focus back when the brush editor closes. */
     brushDotRef: BrushDotProps["ref"]
   }) {
@@ -99,7 +102,10 @@ export function BottomEdge({
           runCommand={runCommand}
         />
       </div>
-      <div className="absolute right-6 bottom-9 flex h-8 items-center">
+      <div
+        inert={covered}
+        className="absolute right-6 bottom-9 flex h-8 items-center inert:invisible"
+      >
         <ViewControls
           engine={engine}
           view={snapshot.view}

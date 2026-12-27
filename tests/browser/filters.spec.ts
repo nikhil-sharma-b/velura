@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers } from "./studio-test"
+import { expect, hideLayers, showLayers, test } from "./studio-test"
 import { PNG } from "pngjs"
 
 import type { Filter } from "../../engine"
@@ -281,6 +281,7 @@ test("the studio opens a filter from the palette, previews it and applies it", a
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add layer" }).click()
   await expect(layers.getByText("Layer 2")).toBeVisible()
+  await hideLayers(page)
   const canvas = page.getByRole("img", { name: "Drawing canvas" })
   const box = (await canvas.boundingBox())!
   const cy = box.y + box.height / 2

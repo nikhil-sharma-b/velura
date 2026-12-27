@@ -94,8 +94,22 @@ export async function openBrushEditor(page: Page) {
   return editor
 }
 
-/** Opens the layer panel, in place of the layers' thumbnails. */
+/** Opens the layer sheet, in place of the layers' thumbnails. */
 export async function showLayers(page: Page) {
   await page.getByRole("button", { name: "Show layers" }).click()
   await expect(page.getByRole("region", { name: "Layers" })).toBeVisible()
+}
+
+/** Closes it, for the controls it covers: undo, Export and the zoom. */
+export async function hideLayers(page: Page) {
+  await page.getByRole("button", { name: "Collapse layers" }).click()
+  await expect(page.getByRole("region", { name: "Layers" })).toBeHidden()
+}
+
+/** Opens what can be done to one layer, from its row in the sheet. */
+export async function openLayerMenu(page: Page, name: string) {
+  await page.getByTestId(`layer-row-${name}`).click({ button: "right" })
+  const menu = page.getByRole("menu", { name: `More for ${name}` })
+  await expect(menu).toBeVisible()
+  return menu
 }

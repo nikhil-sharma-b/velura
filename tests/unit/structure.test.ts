@@ -5,7 +5,10 @@ import {
   addMask,
   createDocument,
   findRasterLayer,
+  maskOwner,
   removeLayer,
+  selectLayer,
+  selectMask,
   setLayer,
 } from "../../engine/doc/document"
 import {
@@ -144,6 +147,28 @@ describe("structure snapshots", () => {
     restoreStructure(doc, before)
     expect(findRasterLayer(doc, doc.activeLayerId).mask?.id).toBe(maskId)
     expect(doc.paintingMask).toBe(true)
+  })
+
+  test("which group's mask is being painted is kept, and only then written", () => {
+    const doc = document()
+    const layer = doc.activeLayerId
+    const group = addGroup(doc, [layer])
+    addMask(doc, group)
+    expect(captureStructure(doc)).not.toHaveProperty("maskedGroupId")
+    selectMask(doc, group)
+    const before = captureStructure(doc)
+    expect(before.maskedGroupId).toBe(group)
+    selectLayer(doc, layer)
+    restoreStructure(doc, before)
+    expect(doc.paintingMask).toBe(true)
+    expect(maskOwner(doc)?.id).toBe(group)
+
+    // A tree that names a group with no mask, or none at all, paints the layer.
+    for (const maskedGroupId of [layer, "group-gone"]) {
+      restoreStructure(doc, { ...before, maskedGroupId })
+      expect(doc.paintingMask).toBe(false)
+      expect(maskOwner(doc)).toBeUndefined()
+    }
   })
 
   test("surface ids cover nested layers and their masks", () => {
