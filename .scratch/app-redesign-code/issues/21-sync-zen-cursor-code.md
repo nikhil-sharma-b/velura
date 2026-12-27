@@ -18,7 +18,9 @@
 - The engine tells a sync that failed from one that has not gone yet (`SyncStatus` has `failed`). Reopening a document that is already in the account shows it as saved.
 - A failed upload no longer raises the notice under the canvas. It never went away, and would say otherwise than the icon after a later sync landed.
 - `engine.sync()` is the retry, and runs when the connection comes back. Unlike `save` it leaves wet paint wet.
-- After a failed sync the icon retries instead of opening Version history, so nothing opens it until a sync lands. 34 adds it to the command palette.
+- After a failed sync the icon retries instead of opening Version history, so nothing opens it while the icon says failed. 34 adds it to the command palette.
+- The attempts Velura makes by itself after a failure leave the top edge as it is; one the artist asks for starts over.
+- One Escape does one thing: an error toast goes before zen does.
 - The icon breathes in 12 steps each way, not every frame. A frame every refresh, in a browser drawing without a GPU (as CI does), kept the preview's pixels from ever being read back, so the sync never ended and the icon never stopped.
 - Zen's dot is gone: the pill says how to leave, and Esc or F does it. The pill is ink in both themes, as its dark frame is.
 - The vector brush has the ring too, in place of its own cursor. The other vector tools keep theirs.
