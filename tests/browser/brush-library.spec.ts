@@ -446,7 +446,9 @@ test("the studio opens with a ready-made brush already in the hand", async ({
   await page.keyboard.press("Escape")
   await openBrushEditor(page)
   await expect(editor(page)).toContainText("Pencil")
-  await expect(editor(page).getByText("No changes")).toBeVisible()
+  await expect(editor(page).getByTestId("brush-standing")).toHaveText(
+    "Built-in"
+  )
 })
 
 test("the brush and size a document was left with are restored", async ({

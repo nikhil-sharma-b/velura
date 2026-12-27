@@ -5,15 +5,12 @@ import * as React from "react"
 import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react"
 import { cva, type VariantProps } from "class-variance-authority"
 
-import {
-  type CurvePoint,
-  curveSegment,
-  sampleCurve,
-} from "@/engine/brush/curve"
+import { type CurvePoint, sampleCurve } from "@/engine/brush/curve"
 
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Slider } from "@/components/ui/slider"
+import { curvePath } from "@/lib/curve-points"
 import { clamp, cn } from "@/lib/utils"
 
 /** The engine's curve point, named for the control that edits it. */
@@ -40,20 +37,6 @@ export { DEFAULT_PRESSURE_PRESET, PRESSURE_PRESET_COUNT, pressureCurvePreset }
 export const DEFAULT_PRESSURE_CURVE: PressureCurvePoint[] = pressureCurvePreset(
   DEFAULT_PRESSURE_PRESET
 )
-
-// Spline through every point, emitted as cubic beziers in grid coordinates.
-// The segments come from the engine, so the drawn curve and the curve a brush
-// is evaluated against cannot drift apart.
-function buildPath(points: readonly PressureCurvePoint[]) {
-  if (points.length < 2) return ""
-  const px = (p: PressureCurvePoint) => `${p.x * GRID_W} ${(1 - p.y) * GRID_H}`
-  let d = `M ${px(points[0])}`
-  for (let i = 0; i < points.length - 1; i++) {
-    const { c1, c2, p2 } = curveSegment(points, i)
-    d += ` C ${px(c1)}, ${px(c2)}, ${px(p2)}`
-  }
-  return d
-}
 
 /** Output multiplier for a raw pressure reading, both in [0, 1]. */
 export function samplePressureCurve(
@@ -384,7 +367,7 @@ function PressureCurve({
               </React.Fragment>
             ))}
             <path
-              d={buildPath(points)}
+              d={curvePath(points, GRID_W, GRID_H)}
               fill="none"
               className="stroke-foreground/70"
               strokeWidth={1.25}

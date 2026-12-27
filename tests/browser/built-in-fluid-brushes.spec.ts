@@ -115,7 +115,9 @@ for (const name of NAMES)
     await expect(
       editor(page).getByRole("slider", { name: "Water", exact: true })
     ).toBeVisible()
-    await expect(editor(page).getByText("No changes")).toBeVisible()
+    await expect(editor(page).getByTestId("brush-standing")).toHaveText(
+      "Built-in"
+    )
 
     await page.keyboard.press("Escape")
     await openLibrary(page)

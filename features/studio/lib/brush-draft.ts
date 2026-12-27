@@ -1,12 +1,15 @@
-import type {
-  Brush,
-  BrushColor,
-  BrushBlot,
-  BrushFluid,
-  BrushGrain,
-  BrushRendering,
-  BrushShape,
-  BrushWet,
+import {
+  type Brush,
+  type BrushColor,
+  type BrushBlot,
+  type BrushFluid,
+  type BrushGrain,
+  type BrushRendering,
+  type BrushShape,
+  type BrushWet,
+  DEFAULT_BLOT,
+  DEFAULT_FLUID,
+  DEFAULT_WET_PICKUP,
 } from "@/engine/brush/brush"
 import {
   type BrushScatter,
@@ -18,6 +21,7 @@ import {
   isOffsetTarget,
   type Modulator,
 } from "@/engine/brush/dynamics"
+import { LINEAR_CURVE } from "@/engine/brush/curve"
 import type { EngineCommand } from "@/engine"
 
 /**
@@ -29,7 +33,8 @@ import type { EngineCommand } from "@/engine"
  * save could not show the edit on the canvas. So there are two brushes, and
  * this module owns the difference between them: `editBrush` produces the next
  * working brush, `brushCommand` is how it reaches the engine, and
- * `isBrushEdited` is what the Save and Revert buttons are lit by.
+ * `isBrushEdited` is what Save and Reset are lit by, with `changedSettings` for
+ * which settings the difference is in.
  *
  * Everything here is a pure function of plain data. A brush is data (D23), so
  * a draft is too, and the editor's state is one `Brush` and nothing else.
@@ -66,6 +71,13 @@ export type BrushEdit = {
 }
 
 export const UNIT_COLOR: BrushColor = { hue: 1, saturation: 1, lightness: 1 }
+
+/** How a paper bites when it is first put under a brush. */
+export const NEW_GRAIN: Omit<BrushGrain, "textureId"> = {
+  scale: 1,
+  depth: 0.6,
+  movement: 0,
+}
 
 /** Whether two flat sections hold the same numbers and words. */
 function sameSection<T extends object>(a: T, b: T): boolean {
@@ -188,7 +200,168 @@ export function convertLegacyScatter(brush: Brush): Brush {
  * change they had already undone.
  */
 export function isBrushEdited(saved: Brush, working: Brush): boolean {
-  return !equalValues(saved, working)
+  return !equalValues(spelledOut(saved), spelledOut(working))
+}
+
+/**
+ * The brush with what it leaves unsaid written out, as the editor shows it: a
+ * curve is straight, and a tip's frames are taken at random. How they are taken
+ * goes from a round tip, which has none.
+ */
+function spelledOut(brush: Brush): Brush {
+  const { tipSelection, ...shape } = brush.shape
+  return {
+    ...brush,
+    shape: shape.tipTextureId
+      ? { ...shape, tipSelection: tipSelection ?? "random" }
+      : shape,
+    dynamics: brush.dynamics.map((modulator) => ({
+      ...modulator,
+      curve: modulator.curve ?? LINEAR_CURVE,
+    })),
+  }
+}
+
+/** One control of the editor, by what it sets. */
+export type BrushSetting =
+  | "tip"
+  | "tipSelection"
+  | "size"
+  | "hardness"
+  | "roundness"
+  | "angle"
+  | "spacing"
+  | `scatter.${keyof BrushScatter}`
+  | `color.${keyof BrushColor}`
+  | "paper"
+  | `grain.${keyof typeof NEW_GRAIN}`
+  | "accumulation"
+  | "opacity"
+  | "flow"
+  | "wet"
+  | "pickup"
+  | "fluid"
+  | `fluid.${keyof BrushFluid}`
+  | "blot"
+  | `blot.${keyof BrushBlot}`
+
+/**
+ * What each control stands at. A section the brush does not have stands where
+ * the editor would show it, and one that a switch brings with it is left out
+ * while that is off: turning fluid on is one change, not six.
+ */
+function settingsOf(brush: Brush): Partial<Record<BrushSetting, unknown>> {
+  const { shape, rendering, grain } = brush
+  const { wet, fluid, blot } = rendering
+  const scatter = brush.scatter ?? NO_SCATTER
+  const color = brush.color ?? UNIT_COLOR
+  return {
+    tip: shape.tipTextureId ?? null,
+    ...(shape.tipTextureId && { tipSelection: shape.tipSelection ?? "random" }),
+    size: shape.radius,
+    hardness: shape.feather,
+    roundness: shape.roundness,
+    angle: shape.angle,
+    spacing: shape.spacing,
+    "scatter.amount": scatter.amount,
+    "scatter.count": scatter.count,
+    "scatter.axes": scatter.axes,
+    "color.hue": color.hue,
+    "color.saturation": color.saturation,
+    "color.lightness": color.lightness,
+    paper: grain?.textureId ?? null,
+    ...(grain && {
+      "grain.scale": grain.scale,
+      "grain.depth": grain.depth,
+      "grain.movement": grain.movement,
+    }),
+    accumulation: rendering.accumulation,
+    opacity: rendering.opacity,
+    flow: rendering.flow,
+    wet: !!wet,
+    ...(wet && { pickup: wet.pickup }),
+    fluid: !!fluid,
+    ...(fluid && {
+      "fluid.water": fluid.water,
+      "fluid.drying": fluid.drying,
+      "fluid.bleed": fluid.bleed,
+      "fluid.edge": fluid.edge,
+      "fluid.granulation": fluid.granulation,
+    }),
+    blot: !!blot,
+    ...(blot && { "blot.water": blot.water, "blot.pigment": blot.pigment }),
+  }
+}
+
+/** Where a switched section starts, for a saved brush that had it off. */
+const SECTION_STARTS: Partial<Record<BrushSetting, unknown>> = {
+  tipSelection: "random",
+  "grain.scale": NEW_GRAIN.scale,
+  "grain.depth": NEW_GRAIN.depth,
+  "grain.movement": NEW_GRAIN.movement,
+  pickup: DEFAULT_WET_PICKUP,
+  "fluid.water": DEFAULT_FLUID.water,
+  "fluid.drying": DEFAULT_FLUID.drying,
+  "fluid.bleed": DEFAULT_FLUID.bleed,
+  "fluid.edge": DEFAULT_FLUID.edge,
+  "fluid.granulation": DEFAULT_FLUID.granulation,
+  "blot.water": DEFAULT_BLOT.water,
+  "blot.pigment": DEFAULT_BLOT.pigment,
+}
+
+/**
+ * The settings of the working brush that differ from the saved one: the ones
+ * the editor puts a dot beside. Mappings are told apart by `changedMappings`.
+ */
+export function changedSettings(
+  saved: Brush,
+  working: Brush
+): ReadonlySet<BrushSetting> {
+  const before = { ...SECTION_STARTS, ...settingsOf(saved) }
+  const now = settingsOf(working)
+  return new Set(
+    (Object.keys(now) as BrushSetting[]).filter(
+      (setting) => now[setting] !== before[setting]
+    )
+  )
+}
+
+/** Which parts of a mapping are not what was saved. */
+export type MappingChange = Readonly<{
+  curve: boolean
+  range: boolean
+  mix: boolean
+}>
+
+/**
+ * How each mapping of the working brush differs from the saved one, in order.
+ *
+ * A mapping has no name, so it is known by its input and parameter, and by
+ * which of those alike it is: taking one away then leaves the others being
+ * the ones they were. One that nothing saved is like is new throughout.
+ */
+export function changedMappings(
+  saved: readonly Modulator[],
+  working: readonly Modulator[]
+): MappingChange[] {
+  const left = [...saved]
+  return working.map((modulator) => {
+    const at = left.findIndex(
+      ({ source, target }) =>
+        source === modulator.source && target === modulator.target
+    )
+    const [before] = at < 0 ? [] : left.splice(at, 1)
+    return {
+      curve:
+        !before ||
+        !equalValues(
+          before.curve ?? LINEAR_CURVE,
+          modulator.curve ?? LINEAR_CURVE
+        ),
+      range: !before || !equalValues(before.range, modulator.range),
+      mix: before?.mix !== modulator.mix,
+    }
+  })
 }
 
 function equalValues(a: unknown, b: unknown): boolean {

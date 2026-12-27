@@ -10,6 +10,10 @@ import {
 import { type Modulator, validateDynamics } from "../../engine/brush/dynamics"
 import {
   brushCommand,
+  type BrushEdit,
+  type BrushSetting,
+  changedMappings,
+  changedSettings,
   convertLegacyScatter,
   editBrush,
   featherOf,
@@ -414,5 +418,129 @@ describe("scatter mappings from before scatter had an amount", () => {
 
   test("a brush with nothing to convert is returned as it was", () => {
     expect(convertLegacyScatter(saved())).toEqual(saved())
+  })
+})
+
+describe("how a tip with several frames is read", () => {
+  const tipped = (tipSelection?: "random" | "sequential") =>
+    editBrush(saved(), { shape: { tipTextureId: "splat", tipSelection } })
+
+  test("left unsaid is at random, so saying so is no edit", () => {
+    expect(isBrushEdited(tipped(), tipped("random"))).toBe(false)
+    expect(isBrushEdited(tipped(), tipped("sequential"))).toBe(true)
+  })
+
+  test("is nothing to a round tip, which has none", () => {
+    const round = editBrush(tipped("sequential"), {
+      shape: { tipTextureId: null },
+    })
+    expect(isBrushEdited(saved(), round)).toBe(false)
+  })
+})
+
+describe("the settings that differ from the saved brush", () => {
+  const grain = { textureId: "paper", scale: 1, depth: 0.6, movement: 0 }
+  const moved = (from: Brush, edit: BrushEdit) => [
+    ...changedSettings(from, editBrush(from, edit)),
+  ]
+
+  test("are none on a brush that is as it was saved", () => {
+    expect(moved(saved(), {})).toEqual([])
+  })
+
+  test("are the one that was moved, and only it", () => {
+    const grained = editBrush(saved(), { grain })
+    const fluid = editBrush(saved(), {
+      rendering: { fluid: { ...DEFAULT_FLUID } },
+    })
+    const cases: [Brush, BrushEdit, BrushSetting][] = [
+      [saved(), { shape: { tipTextureId: "charcoal" } }, "tip"],
+      [saved(), { shape: { radius: 40 } }, "size"],
+      [saved(), { shape: { feather: 5 } }, "hardness"],
+      [saved(), { shape: { roundness: 0.4 } }, "roundness"],
+      [saved(), { shape: { angle: 0.25 } }, "angle"],
+      [saved(), { shape: { spacing: 0.9 } }, "spacing"],
+      [
+        saved(),
+        { scatter: { amount: 2, count: 1, axes: "across" } },
+        "scatter.amount",
+      ],
+      [
+        saved(),
+        { color: { hue: 0.1, saturation: 1, lightness: 1 } },
+        "color.hue",
+      ],
+      [saved(), { grain }, "paper"],
+      [grained, { grain: { ...grain, scale: 3 } }, "grain.scale"],
+      [grained, { grain: { ...grain, movement: 1 } }, "grain.movement"],
+      [saved(), { rendering: { flow: 0.3 } }, "flow"],
+      [saved(), { rendering: { opacity: 0.3 } }, "opacity"],
+      [saved(), { rendering: { wet: { pickup: 0.5 } } }, "wet"],
+      [
+        fluid,
+        { rendering: { fluid: { ...DEFAULT_FLUID, bleed: 0.9 } } },
+        "fluid.bleed",
+      ],
+    ]
+    for (const [from, edit, setting] of cases)
+      expect(moved(from, edit)).toEqual([setting])
+  })
+})
+
+describe("the mappings that differ from the saved brush", () => {
+  const none = { curve: false, range: false, mix: false }
+  const size = newModulator("size")
+  const flow = newModulator("flow")
+
+  test("say which part of them was changed", () => {
+    expect(changedMappings([size, flow], [size, flow])).toEqual([none, none])
+    expect(
+      changedMappings(
+        [size, flow],
+        [
+          { ...size, range: [0.2, 1] },
+          {
+            ...flow,
+            mix: "replace",
+            curve: [
+              { x: 0, y: 0.5 },
+              { x: 1, y: 1 },
+            ],
+          },
+        ]
+      )
+    ).toEqual([
+      { ...none, range: true },
+      { curve: true, range: false, mix: true },
+    ])
+  })
+
+  test("are the same ones when another before them is taken away", () => {
+    expect(changedMappings([size, flow], [flow])).toEqual([none])
+  })
+
+  test("are new throughout when nothing like them was saved", () => {
+    const whole = { curve: true, range: true, mix: true }
+    expect(changedMappings([size], [size, flow])).toEqual([none, whole])
+    // A second pressure onto size is a second mapping, not the first again.
+    expect(changedMappings([size], [size, size])).toEqual([none, whole])
+  })
+
+  test("a straight curve written out is the one left out", () => {
+    const written = {
+      ...size,
+      curve: [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+      ],
+    }
+    expect(changedMappings([size], [written])).toEqual([none])
+    // Nor is the brush edited: a point added and taken off again leaves it.
+    expect(
+      isBrushEdited(
+        { ...saved(), dynamics: [size] },
+        { ...saved(), dynamics: [written] }
+      )
+    ).toBe(false)
   })
 })

@@ -314,7 +314,7 @@ test("a GIMP image hose is imported as a tip set and paints", async ({
   )
   await expect(
     editor.getByRole("combobox", { name: "Frame selection" })
-  ).toHaveText("Random")
+  ).toContainText("Random")
 })
 
 test("a preset for another Krita engine is refused with the reason", async ({
@@ -481,7 +481,9 @@ test("scatter and colour are edited with a live preview", async ({ page }) => {
   await expect(async () => {
     expect(await preview.screenshot()).not.toEqual(before)
   }).toPass()
-  await expect(editor.getByText("Unsaved changes")).toBeVisible()
+  await expect(editor.getByTestId("brush-standing")).toHaveText(
+    "Built-in · Edited"
+  )
 
   await editor.getByRole("tab", { name: "Colour" }).click()
   before = await preview.screenshot()

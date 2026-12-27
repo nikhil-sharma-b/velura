@@ -38,7 +38,9 @@ test("a shipped paper is offered at once and fetched only when chosen", async ({
   await page.getByRole("option", { name: "Canvas", exact: true }).click()
   // The grain controls appear only once the engine has taken the brush, and
   // it takes a brush only once the paper it names has arrived.
-  await expect(panel.getByRole("slider", { name: "Grain depth" })).toBeVisible()
+  await expect(
+    panel.getByRole("slider", { name: "Grain depth" })
+  ).not.toHaveAttribute("data-disabled")
   await expect(panel.getByRole("combobox", { name: "Paper" })).toHaveText(
     "Canvas"
   )
@@ -103,7 +105,7 @@ test("a shipped tip set loads all frames and exposes every selection mode", asyn
   for (const mode of ["Sequential", "Direction", "Pressure", "Random"]) {
     await selection.click()
     await page.getByRole("option", { name: mode, exact: true }).click()
-    await expect(selection).toHaveText(mode)
+    await expect(selection).toContainText(mode)
   }
   await expect(panel.getByRole("alert")).toHaveCount(0)
 })

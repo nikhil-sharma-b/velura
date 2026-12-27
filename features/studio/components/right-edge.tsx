@@ -58,6 +58,7 @@ export function RightEdge({
   snapshot,
   layersOpen,
   onLayersOpen,
+  covered,
   edges,
   runCommand,
 }: Pick<
@@ -66,6 +67,8 @@ export function RightEdge({
 > & {
   layersOpen: boolean
   onLayersOpen(open: boolean): void
+  /** The brush editor lies over it. */
+  covered: boolean
   edges: StudioEdges
 }) {
   /** Whichever of show and collapse is there; focus follows the swap. */
@@ -88,7 +91,7 @@ export function RightEdge({
   const pin = <EdgePin edge="right" edges={edges} />
 
   return (
-    <StudioEdge edge="right" edges={edges}>
+    <StudioEdge edge="right" edges={edges} covered={covered}>
       {layersOpen ? (
         <aside
           data-takes-pointer

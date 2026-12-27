@@ -3,9 +3,11 @@ import type { Page } from "@playwright/test"
 import {
   expect,
   test,
+  brushCard,
   brushDot,
   openBrushCard,
   openBrushEditor,
+  openBrushLibrary,
 } from "./studio-test"
 import { PNG } from "pngjs"
 
@@ -28,7 +30,7 @@ async function openStudio(page: Page) {
   )
 }
 
-/** The docked editor: a region of the studio, not a panel over it. */
+/** The editor: a region of the studio and not a dialog over it. */
 function editor(page: Page) {
   return page.getByRole("region", { name: "Brush editor" })
 }
@@ -102,6 +104,146 @@ test("size and opacity stay adjustable without opening the editor", async ({
   await expect(slider(page, "Size")).toHaveAttribute("aria-valuenow", "39")
 })
 
+/** What is said beside the brush's name: Built-in, Edited, both or neither. */
+function standing(page: Page) {
+  return editor(page).getByTestId("brush-standing")
+}
+
+function footer(page: Page) {
+  const button = (name: string) =>
+    editor(page).getByRole("button", { name, exact: true })
+  return {
+    reset: button("Reset to saved"),
+    save: button("Save"),
+    saveAsNew: button("Save as new"),
+  }
+}
+
+/** The settings with a dot beside them, by the name each goes by. */
+function changed(page: Page) {
+  return editor(page).getByRole("img", { name: /changed$/ })
+}
+
+test("the editor is a sheet over the painting, which does not move, and the bottom edge stays live", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openStudio(page)
+  const canvas = page.locator("canvas").first()
+  const before = await canvas.boundingBox()
+  const zoom = field(page, "Zoom level")
+  const read = await zoom.inputValue()
+  await openBrushEditor(page)
+  await expect(brushCard(page)).toBeHidden()
+
+  // 360 wide, 28 from the top and the right, and clear of the bottom edge.
+  const sheet = editor(page).locator("xpath=ancestor::aside[1]")
+  await expect
+    .poll(() => sheet.boundingBox())
+    .toEqual({ x: 1052, y: 28, width: 360, height: 780 })
+  expect(await canvas.boundingBox()).toEqual(before)
+  await expect(zoom).toHaveValue(read)
+
+  // The preview is over the tabs, two rows of three, and in view from each.
+  const preview = (await editor(page)
+    .getByTestId("brush-preview")
+    .boundingBox())!
+  const tabs = editor(page).getByRole("tab")
+  await expect(tabs).toHaveText([
+    "Shape",
+    "Scatter",
+    "Colour",
+    "Grain",
+    "Rendering",
+    "Dynamics",
+  ])
+  const rows = new Map<number, number>()
+  for (const tab of await tabs.all()) {
+    const { y } = (await tab.boundingBox())!
+    expect(y).toBeGreaterThan(preview.y + preview.height)
+    rows.set(y, (rows.get(y) ?? 0) + 1)
+    await tab.click()
+    expect(
+      await editor(page).getByTestId("brush-preview").boundingBox()
+    ).toEqual(preview)
+  }
+  expect([...rows.values()]).toEqual([3, 3])
+
+  // What the sheet lies over is out of reach, and the bottom edge is not.
+  for (const name of ["Undo", "Show layers"])
+    await expect(page.getByRole("button", { name })).toHaveCount(0)
+  await openBrushCard(page)
+  await page.keyboard.press("Escape")
+  await expect(brushCard(page)).toBeHidden()
+  await expect(editor(page)).toBeVisible()
+  await editor(page).getByRole("button", { name: "Close brush editor" }).click()
+  await expect(page.getByRole("button", { name: "Undo" })).toBeVisible()
+})
+
+test("a built-in brush is saved only as a new one, and that one can be saved over", async ({
+  page,
+}) => {
+  await openEditor(page)
+  const panel = editor(page)
+  const { reset, save, saveAsNew } = footer(page)
+  const size = panel.getByRole("slider", { name: "Size", exact: true })
+  const roundness = panel.getByRole("slider", { name: "Roundness" })
+  const name = panel.getByRole("heading")
+
+  await expect(name).toHaveText("Pencil")
+  await expect(standing(page)).toHaveText("Built-in")
+  await expect(save).toHaveCount(0)
+  await expect(saveAsNew).toBeDisabled()
+  await expect(reset).toBeDisabled()
+  await expect(changed(page)).toHaveCount(0)
+
+  await size.focus()
+  await size.press("ArrowRight")
+  await expect(standing(page)).toHaveText("Built-in · Edited")
+  await expect(changed(page)).toHaveCount(1)
+  await expect(changed(page)).toHaveAccessibleName("Size changed")
+  await expect(save).toHaveCount(0)
+  const wider = (await size.getAttribute("aria-valuenow"))!
+
+  await saveAsNew.click()
+  await expect(name).toHaveText("Pencil copy")
+  await expect(standing(page)).toHaveText("")
+  await expect(size).toHaveAttribute("aria-valuenow", wider)
+  await expect(changed(page)).toHaveCount(0)
+  for (const button of [reset, save, saveAsNew])
+    await expect(button).toBeDisabled()
+
+  // The artist's own now: Save writes over it, and makes no other.
+  await roundness.focus()
+  await roundness.press("ArrowLeft")
+  await expect(standing(page)).toHaveText("Edited")
+  const flatter = (await roundness.getAttribute("aria-valuenow"))!
+  await save.focus()
+  await save.press("Enter")
+  await expect(standing(page)).toHaveText("")
+  // Off now, and why is said; but it keeps the focus it was pressed with.
+  await expect(save).toBeFocused()
+  await save.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Nothing has changed yet")
+  await expect(name).toHaveText("Pencil copy")
+
+  // Saved as new from there, it is beside the one it came from, which keeps
+  // what was saved last.
+  await size.focus()
+  await size.press("ArrowRight")
+  await saveAsNew.click()
+  await expect(name).toHaveText("Pencil copy copy")
+  await panel.getByRole("button", { name: "Close brush editor" }).click()
+  const library = await openBrushLibrary(page)
+  await library
+    .getByRole("button", { name: "Paint with Pencil copy", exact: true })
+    .click()
+  await openBrushEditor(page)
+  await expect(name).toHaveText("Pencil copy")
+  await expect(size).toHaveAttribute("aria-valuenow", wider)
+  await expect(roundness).toHaveAttribute("aria-valuenow", flatter)
+})
+
 test("the editor covers shape, grain, rendering and dynamics", async ({
   page,
 }) => {
@@ -115,18 +257,41 @@ test("the editor covers shape, grain, rendering and dynamics", async ({
     await expect(
       panel.getByRole("slider", { name: control, exact: true })
     ).toBeVisible()
-  await expect(panel.getByRole("combobox", { name: "Tip" })).toBeVisible()
+  // A texture has an edge of its own, so hardness is for a round tip alone; and
+  // with nothing thrown, which way is no question.
+  const tip = panel.getByRole("combobox", { name: "Tip" })
+  const hardness = panel.getByRole("slider", { name: "Hardness" })
+  await expect(tip).toHaveText("Graphite")
+  await expect(hardness).toHaveAttribute("data-disabled", "")
+  await tip.click()
+  await page.getByRole("option", { name: "Round (procedural)" }).click()
+  await expect(hardness).not.toHaveAttribute("data-disabled")
+
+  await panel.getByRole("tab", { name: "Scatter" }).click()
+  const axes = panel.getByRole("combobox", { name: "Scatter axes" })
+  await expect(axes).toBeDisabled()
+  await panel.getByRole("slider", { name: "Scatter amount" }).press("End")
+  await expect(axes).toBeEnabled()
 
   await panel.getByRole("tab", { name: "Grain" }).click()
-  // A brush with no grain offers the paper to put under it, and nothing else:
-  // scale and depth of a texture that is not there would be dead controls.
+  // With no paper there is nothing for its settings to be about: they are off,
+  // and where they will be once there is one.
+  const grain = ["Grain scale", "Grain depth", "Grain movement"].map((name) =>
+    panel.getByRole("slider", { name })
+  )
   await panel.getByRole("combobox", { name: "Paper" }).click()
   await page.getByRole("option", { name: "Smooth (no grain)" }).click()
-  await expect(panel.getByText("perfectly smooth surface")).toBeVisible()
+  await expect(
+    panel.getByText("Choose a paper to set its grain.")
+  ).toBeVisible()
+  for (const control of grain)
+    await expect(control).toHaveAttribute("data-disabled", "")
+  const place = await grain[0].boundingBox()
   await panel.getByRole("combobox", { name: "Paper" }).click()
   await page.getByRole("option", { name: "Paper", exact: true }).click()
-  for (const control of ["Grain scale", "Grain depth", "Grain movement"])
-    await expect(panel.getByRole("slider", { name: control })).toBeVisible()
+  for (const control of grain)
+    await expect(control).not.toHaveAttribute("data-disabled")
+  expect((await grain[0].boundingBox())!.y).toBe(place!.y)
 
   await panel.getByRole("tab", { name: "Rendering" }).click()
   await expect(
@@ -148,10 +313,8 @@ test("any input can be mapped onto any parameter, through a curve", async ({
   await panel.getByRole("button", { name: "Add mapping" }).click()
   const mapping = panel.getByTestId(`mapping-${existing}`)
   await expect(mapping).toBeVisible()
-  // The curve is the pressure-curve widget the repo already had, over the same
-  // engine spline the graph is evaluated with.
   await expect(
-    mapping.getByRole("application", { name: "Pressure curve editor" })
+    mapping.getByRole("group", { name: `Mapping ${existing + 1} curve` })
   ).toBeVisible()
 
   // Any source onto any target: speed onto roundness is nothing like the
@@ -165,14 +328,158 @@ test("any input can be mapped onto any parameter, through a curve", async ({
     mapping.getByRole("combobox", { name: `${label} input` })
   ).toContainText("Speed")
 
-  // A further mapping stands beside it, and either can be taken away.
+  // One is open at a time: a further one folds it to a row that says what it
+  // does, and that row opens it again.
+  const open = panel.getByRole("combobox", { name: /input$/ })
+  const row = panel.getByRole("button", { name: "Speed → Roundness" })
+  const add = panel.getByRole("button", { name: "Add mapping" })
+  await expect(open).toHaveCount(1)
+  await add.click()
+  await expect(open).toHaveAccessibleName(`Mapping ${existing + 2} input`)
+  await expect(open).toBeFocused()
+  await expect(open).toHaveCount(1)
+  await row.click()
+  await expect(open).toHaveAccessibleName(`${label} input`)
+  await expect(open).toBeFocused()
+  await expect(open).toContainText("Speed")
+
+  // And either can be taken away.
+  const remove = panel.getByRole("button", { name: /^Remove mapping/ })
+  await remove.hover()
+  await expect(page.getByRole("tooltip")).toHaveText("Remove mapping")
+  await remove.click()
+  await expect(row).toHaveCount(0)
+  await expect(panel.getByTestId(/^mapping-/)).toHaveCount(existing + 1)
+  await expect(add).toBeFocused()
+})
+
+test("a mapping's curve is shaped by hand or by key, a point at a time", async ({
+  page,
+}) => {
+  await openEditor(page)
+  const panel = editor(page)
+  await panel.getByRole("tab", { name: "Dynamics" }).click()
   await panel.getByRole("button", { name: "Add mapping" }).click()
-  await expect(panel.getByTestId(`mapping-${existing + 1}`)).toBeVisible()
-  await panel
-    .getByRole("button", { name: `Remove ${label.toLowerCase()}` })
+  const curve = panel.getByRole("group", { name: /^Mapping \d+ curve$/ })
+  const points = curve.getByRole("slider")
+  const read = () =>
+    points.evaluateAll((all) =>
+      all.map((point) => point.getAttribute("aria-valuetext"))
+    )
+  await expect.poll(read).toEqual(["0% → 0%", "100% → 100%"])
+
+  // A press on the line puts a point there, under the hand and in focus.
+  await curve.scrollIntoViewIfNeeded()
+  const line = (await curve.getByTestId("curve-line").boundingBox())!
+  const middle = [line.x + line.width / 2, line.y + line.height / 2] as const
+  await page.mouse.move(...middle)
+  await page.mouse.down()
+  await expect.poll(read).toEqual(["0% → 0%", "50% → 50%", "100% → 100%"])
+  await expect(points.nth(1)).toBeFocused()
+  await page.mouse.move(middle[0], middle[1] - 31)
+  await page.mouse.up()
+  const dragged = (await read())[1]!
+  expect(dragged).toMatch(/^50% → 7\d%$/)
+
+  // The arrows move it, ten times as far with Shift, and the size of the
+  // brush, which they are also for, stays as it is.
+  const size = await brushDot(page).getAttribute("aria-label")
+  const at = Number(dragged.match(/(\d+)%$/)![1])
+  await page.keyboard.press("ArrowUp")
+  await page.keyboard.press("ArrowRight")
+  await expect.poll(read).toContain(`51% → ${at + 1}%`)
+  await expect(panel.getByText(`Point 2 · 51% → ${at + 1}%`)).toBeVisible()
+  await page.keyboard.press("Shift+ArrowDown")
+  await expect.poll(read).toContain(`51% → ${at - 9}%`)
+  await expect(brushDot(page)).toHaveAttribute("aria-label", size!)
+
+  // Delete takes it off the line, and leaves the two ends whatever is pressed.
+  await page.keyboard.press("Delete")
+  await expect.poll(read).toEqual(["0% → 0%", "100% → 100%"])
+  await points.first().focus()
+  await page.keyboard.press("Delete")
+  await expect.poll(read).toEqual(["0% → 0%", "100% → 100%"])
+})
+
+test("an import that takes a while lands on the brush as it is by then", async ({
+  page,
+}) => {
+  // Two seconds to read a picture, for time to do something else meanwhile.
+  await page.addInitScript(() => {
+    const read = window.createImageBitmap.bind(window)
+    window.createImageBitmap = async (...args: [ImageBitmapSource]) => {
+      await new Promise((done) => setTimeout(done, 2_000))
+      return read(...args)
+    }
+  })
+  await openEditor(page)
+  const panel = editor(page)
+  const tip = panel.getByRole("combobox", { name: "Tip" })
+  const size = panel.getByRole("slider", { name: "Size", exact: true })
+  const input = panel.getByLabel("Import a tip texture")
+  const picture = (name: string) => ({
+    name,
+    mimeType: "image/png",
+    buffer: PNG.sync.write(new PNG({ width: 8, height: 8 })),
+  })
+
+  // Moved while the picture is read, the size stays where it was put.
+  await input.setInputFiles(picture("slow.png"))
+  await size.focus()
+  await size.press("ArrowRight")
+  const wider = (await size.getAttribute("aria-valuenow"))!
+  await expect(tip).toHaveText(/slow/i)
+  await expect(size).toHaveAttribute("aria-valuenow", wider)
+
+  // And another brush taken up meanwhile is let be: the tip was not for it.
+  await input.setInputFiles(picture("late.png"))
+  const library = await openBrushLibrary(page)
+  await library
+    .getByRole("button", { name: "Paint with Inking pen", exact: true })
     .click()
-  await expect(panel.getByTestId(`mapping-${existing + 1}`)).toHaveCount(0)
-  await expect(mapping).toBeVisible()
+  await expect(panel.getByRole("heading")).toHaveText("Inking pen")
+  await page.waitForTimeout(2_500)
+  await expect(panel.getByRole("heading")).toHaveText("Inking pen")
+  await expect(standing(page)).toHaveText("Built-in")
+  await tip.click()
+  await expect(page.getByRole("option", { name: /late/i })).toBeVisible()
+})
+
+test("an import that fails is said in its own label, and moves nothing", async ({
+  page,
+}) => {
+  await openEditor(page)
+  const panel = editor(page)
+  const tip = panel.getByRole("combobox", { name: "Tip" })
+  const size = panel.getByRole("slider", { name: "Size", exact: true })
+  const chosen = await tip.textContent()
+  const place = await size.boundingBox()
+
+  await tip.click()
+  const files = page.waitForEvent("filechooser")
+  await page.getByRole("option", { name: "Import…" }).click()
+  await (
+    await files
+  ).setFiles({
+    name: "notes.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("not an image"),
+  })
+  const alert = panel.getByRole("alert")
+  await expect(alert).toHaveText(/^Tip · .+/)
+  await expect(tip).toHaveAttribute("aria-invalid", "true")
+  await expect(tip).toHaveText(chosen!)
+  expect(await size.boundingBox()).toEqual(place)
+  await expect(standing(page)).toHaveText("Built-in")
+
+  // It is that control's alone, and goes with the next choice made there.
+  await panel.getByRole("tab", { name: "Grain" }).click()
+  await expect(alert).toHaveCount(0)
+  await panel.getByRole("tab", { name: "Shape" }).click()
+  await expect(alert).toBeVisible()
+  await tip.click()
+  await page.getByRole("option", { name: "Round (procedural)" }).click()
+  await expect(alert).toHaveCount(0)
 })
 
 test("an edit paints immediately and is kept only when it is saved", async ({
@@ -180,7 +487,8 @@ test("an edit paints immediately and is kept only when it is saved", async ({
 }) => {
   await openEditor(page)
   const panel = editor(page)
-  await expect(panel.getByText("No changes")).toBeVisible()
+  const { reset, saveAsNew } = footer(page)
+  await expect(standing(page)).toHaveText("Built-in")
 
   // The editor writes through to the brush the engine is holding, which is
   // what makes the change something the next stroke draws with rather than
@@ -195,27 +503,29 @@ test("an edit paints immediately and is kept only when it is saved", async ({
     new RegExp(`: size ${wider} px`)
   )
 
-  const hardness = panel.getByRole("slider", { name: "Hardness" })
-  await hardness.focus()
-  await hardness.press("ArrowLeft")
-  await expect(panel.getByText("Unsaved changes")).toBeVisible()
+  const roundness = panel.getByRole("slider", { name: "Roundness" })
+  await roundness.focus()
+  await roundness.press("ArrowLeft")
+  await expect(standing(page)).toHaveText("Built-in · Edited")
 
-  // Reverting puts the working brush back on the saved one — on the canvas as
+  // Resetting puts the working brush back on the saved one — on the canvas as
   // well as in the editor, since they are the same brush.
-  await panel.getByRole("button", { name: "Revert" }).click()
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await reset.click()
+  await expect(standing(page)).toHaveText("Built-in")
   await expect(field(page, "Size")).toHaveValue(started)
   await expect(brushDot(page)).toHaveAccessibleName(
     new RegExp(`: size ${started} px`)
   )
 
-  await hardness.focus()
-  await hardness.press("ArrowLeft")
-  await panel.getByRole("button", { name: "Save brush" }).click()
-  // Saved is the new baseline: nothing is dirty, and the edit is still on the
+  await roundness.focus()
+  await roundness.press("ArrowLeft")
+  const flatter = (await roundness.getAttribute("aria-valuenow"))!
+  await saveAsNew.click()
+  // Saved is the new baseline: nothing is edited, and the edit is still on the
   // brush rather than having been rolled back by the save.
-  await expect(panel.getByText("No changes")).toBeVisible()
-  await expect(panel.getByRole("button", { name: "Revert" })).toBeDisabled()
+  await expect(standing(page)).toHaveText("")
+  await expect(roundness).toHaveAttribute("aria-valuenow", flatter)
+  await expect(reset).toBeDisabled()
 })
 
 test("a brush is made wet on the Rendering tab, and saved wet it is wet after a reload", async ({
@@ -229,15 +539,15 @@ test("a brush is made wet on the Rendering tab, and saved wet it is wet after a 
 
   await wet.click()
   await expect(wet).toHaveAttribute("aria-checked", "true")
-  await expect(panel.getByText("Unsaved changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("Built-in · Edited")
   // Off again is the brush that was saved: there is nothing to keep.
   await wet.click()
   await expect(wet).toHaveAttribute("aria-checked", "false")
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("Built-in")
 
   await wet.click()
-  await panel.getByRole("button", { name: "Save brush" }).click()
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await footer(page).saveAsNew.click()
+  await expect(standing(page)).toHaveText("")
   // The store writes once the hand has settled, so the reload waits for it.
   await page.waitForTimeout(1_500)
 
@@ -251,7 +561,7 @@ test("a brush is made wet on the Rendering tab, and saved wet it is wet after a 
   await expect(
     editor(page).getByRole("switch", { name: "Wet" })
   ).toHaveAttribute("aria-checked", "true")
-  await expect(editor(page).getByText("No changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("")
 })
 
 test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps its pickup", async ({
@@ -311,8 +621,8 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
   await page.getByRole("option", { name: "Pickup" }).click()
   await expect(parameter).toContainText("Pickup")
 
-  await panel.getByRole("button", { name: "Save brush" }).click()
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await footer(page).saveAsNew.click()
+  await expect(standing(page)).toHaveText("")
   // The store writes once the hand has settled, so the reload waits for it.
   await page.waitForTimeout(1_500)
   await page.reload()
@@ -325,6 +635,7 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
   await expect(wet).toHaveAttribute("aria-checked", "true")
   await expect(pickup).toHaveAttribute("aria-valuenow", "0.8")
   await panel.getByRole("tab", { name: "Dynamics" }).click()
+  await panel.getByRole("button", { name: /→ Pickup/ }).click()
   await expect(parameter).toContainText("Pickup")
   await panel.getByRole("tab", { name: "Rendering" }).click()
 
@@ -381,7 +692,7 @@ test("a brush is made fluid on the Rendering tab, paints fluid, and off paints a
 
   await fluid.click()
   await expect(fluid).toHaveAttribute("aria-checked", "true")
-  await expect(panel.getByText("Unsaved changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("Built-in · Edited")
   // Slow to dry, so the wash is still wet when it is asked about.
   const drying = panel.locator('input[aria-label="Drying"]')
   await drying.fill("0")
@@ -392,7 +703,7 @@ test("a brush is made fluid on the Rendering tab, paints fluid, and off paints a
   // Off again is the brush that was saved, and its stroke leaves nothing wet.
   await fluid.click()
   await expect(fluid).toHaveAttribute("aria-checked", "false")
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("Built-in")
   await strokeLeftOfEditor(page)
   await expect.poll(() => canDryNow(page)).toBe(false)
 })
@@ -467,8 +778,8 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
   await page.getByRole("option", { name: "Water" }).click()
   await expect(parameter).toContainText("Water")
 
-  await panel.getByRole("button", { name: "Save brush" }).click()
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await footer(page).saveAsNew.click()
+  await expect(standing(page)).toHaveText("")
   // The store writes once the hand has settled, so the reload waits for it.
   await page.waitForTimeout(1_500)
   await page.reload()
@@ -484,8 +795,9 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
       "aria-valuenow",
       String(values[index])
     )
-  await expect(panel.getByText("No changes")).toBeVisible()
+  await expect(standing(page)).toHaveText("")
   await panel.getByRole("tab", { name: "Dynamics" }).click()
+  await panel.getByRole("button", { name: /→ Water/ }).click()
   await expect(parameter).toContainText("Water")
   await panel.getByRole("tab", { name: "Rendering" }).click()
 
@@ -564,11 +876,15 @@ test("the editor stays open beside the canvas while a stroke is painted", async 
   const box = (await canvas.boundingBox())!
   const panelBox = (await panel.boundingBox())!
   expect(panelBox.x - box.x).toBeGreaterThan(200)
-  const undo = page.getByRole("button", { name: "Undo" })
+  const undo = page.getByRole("button", { name: "Undo", includeHidden: true })
   await expect(undo).toBeDisabled()
   await strokeLeftOfEditor(page)
   await expect(undo).toBeEnabled()
   await expect(panel).toBeVisible()
+  // Escape closes it from the canvas as well, where the pen has just been.
+  await page.keyboard.press("Escape")
+  await expect(panel).toHaveCount(0)
+  await expect(undo).toBeVisible()
 })
 
 test("the editor is dismissed from the keyboard and leaves the canvas keys alone", async ({
@@ -591,6 +907,11 @@ test("the editor is dismissed from the keyboard and leaves the canvas keys alone
     .click({ position: { x: 5, y: 5 } })
   await page.keyboard.press("]")
   await expect(size).not.toHaveAttribute("aria-valuenow", String(radius + 0.5))
+
+  await panel.getByRole("button", { name: "Close brush editor" }).hover()
+  await expect(page.getByRole("tooltip")).toHaveText(
+    /^Close brush editor\s*Esc$/
+  )
 
   // Escape inside the editor closes it and hands focus back to its button.
   await panel.getByRole("tab", { name: "Shape" }).focus()

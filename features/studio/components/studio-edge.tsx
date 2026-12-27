@@ -72,15 +72,18 @@ export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
  * is still laid out: Tab reaches its controls, and reaching one shows it.
  *
  * A panel that opens inside an edge takes the pointer whole by carrying
- * `data-takes-pointer`.
+ * `data-takes-pointer`. An edge with something lying over it is `covered`:
+ * out of reach of Tab too, which would take the focus where it can't be seen.
  */
 export function StudioEdge({
   edge,
   edges,
+  covered = false,
   children,
 }: {
   edge: Edge
   edges: StudioEdges
+  covered?: boolean
   children: ReactNode
 }) {
   return (
@@ -91,8 +94,12 @@ export function StudioEdge({
       data-edge={edge}
       data-shown={edges.shown[edge] || undefined}
       data-cut={edges.cut || undefined}
+      inert={covered}
       style={{ "--edge-slide": SLIDE[edge] } as CSSProperties}
-      className={cn("edge-controls absolute edge-fade", PLACE[edge])}
+      className={cn(
+        "edge-controls absolute edge-fade inert:invisible",
+        PLACE[edge]
+      )}
     >
       {children}
     </div>

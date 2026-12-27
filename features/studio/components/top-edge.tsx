@@ -35,6 +35,7 @@ export function TopEdge({
   sync,
   onRetrySync,
   onSyncFailureSeen,
+  covered,
   historyOpen,
   historyBusy,
   onToggleHistory,
@@ -58,6 +59,8 @@ export function TopEdge({
   onRetrySync(): void
   /** The artist has been to the icon of a sync that failed. */
   onSyncFailureSeen(): void
+  /** The brush editor lies over the controls at the right. */
+  covered: boolean
   historyOpen: boolean
   /** A version is being opened or taken back, so the document must hold still. */
   historyBusy: boolean
@@ -165,7 +168,10 @@ export function TopEdge({
         </div>
       </div>
 
-      <div className="absolute top-5.5 right-5.5 flex h-9 items-center gap-1">
+      <div
+        inert={covered}
+        className="absolute top-5.5 right-5.5 flex h-9 items-center gap-1 inert:invisible"
+      >
         {/* The document's paper, and the board it lies on (fluid brushes 15,
             38): here until the document card has them (app redesign code 39).
             Not while a version is being opened or taken back, which would

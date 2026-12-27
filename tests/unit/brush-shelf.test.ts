@@ -9,6 +9,7 @@ import {
   brushShelf,
   copyName,
   duplicateOf,
+  newBrushFrom,
   resolveLibraryBrush,
   searchShelf,
 } from "@/features/studio/lib/brush-shelf"
@@ -138,5 +139,24 @@ describe("searching the shelf", () => {
   test("drops sets with nothing matching", () => {
     const found = searchShelf(brushShelf([stored()]), "Mine")
     expect(found.map((set) => set.name)).toEqual(["Inks"])
+  })
+})
+
+describe("saving the brush in the hand as a new one", () => {
+  test("names it after the brush it came from, beside that brush", () => {
+    const mine = stored()
+    expect(newBrushFrom(mine.brush, [mine])).toEqual({
+      name: "Mine copy",
+      set: "Inks",
+    })
+    const copy = stored({ id: "s2", name: "Mine copy" })
+    expect(newBrushFrom(mine.brush, [mine, copy]).name).toBe("Mine copy 2")
+  })
+
+  test("puts one made from a built-in brush among the artist's own", () => {
+    expect(newBrushFrom(pencil, [stored()])).toEqual({
+      name: "Pencil copy",
+      set: "My brushes",
+    })
   })
 })

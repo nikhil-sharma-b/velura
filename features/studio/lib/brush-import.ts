@@ -104,9 +104,8 @@ export async function readTipFiles(
   if (files.length === 1 && (kind === "gbr" || kind === "gih"))
     return readGimpTip(files[0].bytes, kind)
   if (files.some((file) => extension(file.name) !== "png"))
-    throw new Error(
-      "A tip is one .gbr or .gih, or PNGs taken together as its frames."
-    )
+    // Said on one line of the brush editor, so no longer than it has to be.
+    throw new Error("Use one .gbr or .gih, or PNGs as its frames.")
   const ordered = [...files].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { numeric: true })
   )

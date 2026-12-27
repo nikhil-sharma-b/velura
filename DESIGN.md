@@ -225,9 +225,9 @@ From the note of the same name on Studio — empty paper (frames 38a–38l, 38o,
 3. Six tabs in two rows of three (Shape, Scatter, Colour, Grain, Rendering, Dynamics), so no name is cut.
 4. A vermilion dot beside a setting means it differs from the saved brush. Centre Edited and Built-in beside the name at 15 px Regular in ink-2. Allow 12 px extra space between the Dynamics axis labels and Range.
 5. Save overwrites your own brushes. A built-in brush only offers Save as new. Reset goes back to the saved brush. All three are disabled until something changes.
-6. Settings that don't apply are shown disabled, never hidden (grain sliders with no paper), so the panel doesn't jump.
-7. A problem with a control (import failed) is said in that control's label line, in vermilion ink, so nothing below moves.
-8. Mappings: one open at a time, the rest fold to a row with a curve thumbnail (new: the code shows all open). On the curve: drag a point, click the line to add one, Delete removes the focused point, arrow keys nudge it (new: the code has no arrow keys yet).
+6. Settings that don't apply are shown disabled, never hidden (grain sliders with no paper, Hardness on a textured tip, Thrown with no scatter amount), so the panel doesn't jump.
+7. A problem with a control (import failed) is said in that control's label line, in vermilion ink, so nothing below moves. Import… is an item in the Tip and Paper lists, which leaves the label line free for it. Frame selection is the last row of Shape, disabled for a tip with one frame.
+8. Mappings: one open at a time, the rest fold to a row with a curve thumbnail. On the curve: drag a point, click the line to add one, Delete removes the focused point, arrow keys nudge it, ten times as far with Shift.
 9. Slider knobs travel inside the rail ends, so a knob at 0% or 100% is never cut off.
 10. Escape closes the editor. Tooltips: Close brush editor (Esc), Reset to saved, Remove mapping.
 11. Scatter (20a, 20b): Scatter amount, Dabs per step, Thrown; an old distance-style scatter mapping gets a card at the top with Convert to an amount. Colour (20c): three jitter sliders, each with a fixed 24 px slot under it holding "Vary <target> per dab" or "<input> → <target> under Dynamics" (new), so adding a mapping moves nothing.
