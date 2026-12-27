@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import {
   ArrowsCounterClockwiseIcon,
   CheckIcon,
@@ -68,10 +68,10 @@ const SNAP_STEP = Math.PI / 12
 const SNAP_REACH = 6
 /** Behind every path control, whatever colour the artwork under it. */
 const NODE_HALO = "#fff"
-/** The transform box and its handles, which cross from the art to the surround. */
-const BOX_STROKE = "stroke-ink dark:stroke-brand-gold"
+/** The transform box and its handles, over the painting. */
+const BOX_STROKE = "stroke-ink"
 /** The line a drag has snapped to. */
-const SNAP_STROKE = "stroke-vermilion dark:stroke-brand-coral"
+const SNAP_STROKE = "stroke-vermilion"
 
 /**
  * Snapping is suspended while Ctrl or Cmd is held (15): Shift already means
@@ -312,6 +312,7 @@ function TransformBox({
   const { toCss, toDoc } = useDocumentToCss(canvas, snapshot)
   const drag = useRef<Drag | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const offPaper = useId()
   /** The lines a drag is snapped onto right now, drawn as guides. */
   const [guides, setGuides] = useState<Snap["guides"] | null>(null)
 
@@ -428,6 +429,15 @@ function TransformBox({
   const cancel = () => void engine.dispatch({ type: commands.cancel })
 
   const outline = corners.map((point) => `${point.x},${point.y}`).join(" ")
+  const paperEdge = [
+    { x: 0, y: 0 },
+    { x: snapshot.width, y: 0 },
+    { x: snapshot.width, y: snapshot.height },
+    { x: 0, y: snapshot.height },
+  ].map((corner) => {
+    const { x, y } = toCss(corner)
+    return `${x},${y}`
+  })
   const handleAt = (name: PlacementHandle) => toCss(handles[name])
   const scaleHandles: Exclude<PlacementHandle, "rotate">[] = [
     "top-left",
@@ -511,7 +521,7 @@ function TransformBox({
         )}
         <polygon
           points={outline}
-          className={`fill-ink/5 dark:fill-brand-gold/5 ${BOX_STROKE}`}
+          className={`fill-ink/5 ${BOX_STROKE}`}
           strokeWidth={1.5}
           style={{ pointerEvents: "fill", cursor: "move" }}
           onPointerDown={(event) =>
@@ -529,6 +539,21 @@ function TransformBox({
           y2={handleAt("rotate").y}
           className={BOX_STROKE}
           strokeWidth={1.5}
+        />
+        {/* Past the painting's edge the box lies on the surround, which is the
+            theme's: ink against the paper would be lost on it in dark. */}
+        <clipPath id={offPaper}>
+          <path
+            clipRule="evenodd"
+            d={`M-1e5,-1e5H1e5V1e5H-1e5ZM${paperEdge.join("L")}Z`}
+          />
+        </clipPath>
+        <path
+          data-testid="transform-box-off-paper"
+          clipPath={`url(#${offPaper})`}
+          className="fill-none stroke-(--surround-ink)"
+          strokeWidth={1.5}
+          d={`M${outline}ZM${handleAt("top").x},${handleAt("top").y}L${handleAt("rotate").x},${handleAt("rotate").y}`}
         />
         {scaleHandles.map((name) => {
           const point = handleAt(name)
@@ -570,7 +595,7 @@ function TransformBox({
         />
       </svg>
 
-      <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-studio-edge bg-studio-surface/95 px-3 py-1.5 text-xs shadow-lg max-[940px]:bottom-32">
+      <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full raised px-3 py-1.5 text-xs max-[940px]:bottom-32">
         {status && (
           <span data-testid="transform-resolution" className="tabular-nums">
             {status}
@@ -991,7 +1016,7 @@ function ToolHint({
   return (
     <div
       className={cn(
-        "absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background/95 p-2 text-xs shadow-lg max-[940px]:bottom-32",
+        "absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg raised p-2 text-xs max-[940px]:bottom-32",
         inert && "pointer-events-none"
       )}
     >

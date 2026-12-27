@@ -453,6 +453,15 @@ test("an import that fails is said in its own label, and moves nothing", async (
   const tip = panel.getByRole("combobox", { name: "Tip" })
   const size = panel.getByRole("slider", { name: "Size", exact: true })
   const chosen = await tip.textContent()
+  // The editor slides in, and is measured once it is there.
+  await panel.evaluate((element) =>
+    Promise.all(
+      element
+        .closest("aside")!
+        .getAnimations()
+        .map((each) => each.finished)
+    )
+  )
   const place = await size.boundingBox()
 
   await tip.click()

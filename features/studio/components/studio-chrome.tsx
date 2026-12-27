@@ -67,23 +67,23 @@ export function StudioChrome({
 
 /**
  * How to leave zen, for the two seconds after it begins, or until the tools
- * are `back`. A stroke goes through it. Ink in either theme, rather than the
- * theme's own: what it lies on is the painting, which has none.
+ * are `back`. A stroke goes through it.
  */
 export function ZenHint({ back }: { back: boolean }) {
   const [read, setRead] = useState(false)
   if (back && !read) setRead(true)
   const zenKey = useKeybindLabel(useBoundRegistry(studioCommands), "view.zen")
   if (read) return null
-  const cap = "border-[#5e5950] bg-[#f4f0e8]/10 text-current"
+  const cap =
+    "border-[#5e5950] bg-paper/10 text-current in-data-[paper=dark]:border-[#a39c90]"
   return (
     <p
       role="status"
       onAnimationEnd={() => setRead(true)}
-      className="pointer-events-none absolute bottom-7 left-1/2 flex h-8 -translate-x-1/2 animate-out items-center gap-2 rounded-full bg-[#1e1c19]/90 px-3.5 text-meta whitespace-nowrap text-[#f4f0e8] delay-2000 duration-tooltip ease-appear fade-out-0 fill-mode-both"
+      className="pointer-events-none absolute bottom-7 left-1/2 flex h-8 -translate-x-1/2 animate-out items-center gap-2 rounded-full bg-ink/90 px-3.5 text-meta whitespace-nowrap text-paper delay-2000 duration-tooltip ease-appear fade-out-0 fill-mode-both"
     >
       Zen
-      <span className="flex items-center gap-1.5 text-[#a39c90]">
+      <span className="flex items-center gap-1.5 text-ink-3">
         <Kbd className={cap}>Esc</Kbd>
         {zenKey && (
           <>

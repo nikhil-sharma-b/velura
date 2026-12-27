@@ -142,10 +142,7 @@ export function EraserTrail({
     >
       {/* One shape at one opacity: overlapping translucent pieces would
           darken where they meet and read as a string of beads. */}
-      <path
-        ref={group}
-        className="fill-neutral-500/30 dark:fill-neutral-400/30"
-      />
+      <path ref={group} className="fill-ink-2/30" />
     </svg>
   )
 }

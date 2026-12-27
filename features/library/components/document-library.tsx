@@ -240,7 +240,7 @@ function DocumentRow({ document }: { document: Doc<"documents"> }) {
   }
 
   return (
-    <li className="group overflow-hidden rounded-xl border bg-card shadow-sm">
+    <li className="group overflow-hidden rounded-xl border bg-card shadow-sm dark:shadow-black/25">
       <Link
         href={`/d/${document._id}`}
         aria-label={`Open ${document.name}`}
@@ -269,7 +269,7 @@ function DocumentRow({ document }: { document: Doc<"documents"> }) {
         {preview.stale && (
           // Subtle on purpose: the picture is still worth looking at, it is
           // only not the newest one yet.
-          <span className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-background/80 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur">
+          <span className="absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-background/80 px-2 py-1 text-xs text-muted-foreground shadow-sm backdrop-blur dark:shadow-black/25">
             <Spinner className="size-3" aria-label="Updating preview" />
             Updating
           </span>

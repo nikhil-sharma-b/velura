@@ -155,7 +155,7 @@ export function ColorWheel({
             aria-describedby={keysId}
             onKeyDown={step}
             className={cn(
-              "absolute -translate-1/2 rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.25)]",
+              "absolute -translate-1/2 rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.25)] dark:shadow-[0_1px_3px_rgb(0_0_0/0.6)]",
               KNOB_FOCUS
             )}
             style={{

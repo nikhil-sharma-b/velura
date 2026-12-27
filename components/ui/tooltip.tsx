@@ -4,6 +4,7 @@ import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 import { flushSync } from "react-dom"
 
+import { paperUnder } from "@/lib/paper-under"
 import { cn } from "@/lib/utils"
 
 /** The pointer's rest before a tooltip shows: `--transition-delay-tooltip`. */
@@ -104,7 +105,9 @@ function TooltipTrigger({
 
 /**
  * A pill of ink with the control's name, and its shortcut in a `Kbd` beside
- * it. A second line rounds the pill no further, so it stays a card.
+ * it. A second line rounds the pill no further, so it stays a card. The ink is
+ * the theme's over a card, a menu or a page, and over a painting the one that
+ * stands out on its paper, whatever the control belongs to.
  */
 function TooltipContent({
   className,
@@ -112,21 +115,33 @@ function TooltipContent({
   children,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+  const pill = React.useRef<HTMLDivElement>(null)
+  const [paper, setPaper] = React.useState<string>()
   if (React.use(EscapeContext).escaped) return null
+  // Radix hands this on to Popper, which calls it before the first paint in
+  // place, though a tooltip's own type leaves it out.
+  const placed = {
+    onPlaced: () => setPaper(paperUnder(pill.current!.getBoundingClientRect())),
+  }
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
+        ref={pill}
         data-slot="tooltip-content"
+        data-paper={paper}
         sideOffset={sideOffset}
         collisionPadding={8}
         className={cn(
           // Over every veil, dialog and menu, which are at 50.
-          "z-60 inline-flex min-h-7 w-fit max-w-xs items-center gap-2 rounded-[14px] bg-ink/90 px-3 py-1 text-meta text-paper ease-appear dark:[--ink-3:#5e5950]",
+          "z-60 inline-flex min-h-7 w-fit max-w-xs items-center gap-2 rounded-[14px] bg-ink/90 px-3 py-1 text-meta text-paper ease-appear",
+          // Its colour is settled once it has a place, and does not fade there.
+          "transition-none",
           // Only the first of a run fades in; one that takes over from another
           // is there at once, and the other gone (app/globals.css).
           "data-[state=delayed-open]:animate-in data-[state=delayed-open]:duration-tooltip data-[state=delayed-open]:fade-in-0 data-closed:animate-out data-closed:duration-tooltip data-closed:fade-out-0",
           className
         )}
+        {...placed}
         {...props}
       >
         {children}

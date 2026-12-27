@@ -59,6 +59,8 @@ export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
       style={{ [deep]: VEIL_REACH[edge] }}
       className={cn(
         "pointer-events-none absolute edge-fade from-paper/96 via-paper/85 via-40% to-paper/0",
+        // Light tools need more behind them than dark ones do.
+        "in-data-[paper=dark]:via-paper/92 in-data-[paper=dark]:via-50%",
         PLACE[edge],
         VEIL[edge]
       )}

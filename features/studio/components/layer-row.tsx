@@ -486,7 +486,7 @@ export function LiftedRow({
       data-testid="lifted-layer"
       style={{ top }}
       className={cn(
-        "pointer-events-none absolute right-1.75 left-3.75 z-1 rounded-md border border-hairline bg-paper-raised shadow-[0_8px_20px_color-mix(in_srgb,#1e1c19_20%,transparent)]",
+        "pointer-events-none absolute right-1.75 left-3.75 z-1 rounded-md border border-hairline bg-paper-raised shadow-[0_8px_20px_color-mix(in_srgb,#1e1c19_20%,transparent)] dark:shadow-[0_8px_20px_rgb(0_0_0/0.5)]",
         ROW
       )}
     >

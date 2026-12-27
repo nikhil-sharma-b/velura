@@ -183,7 +183,7 @@ export function VersionPanel({
         event.stopPropagation()
         if (!inert) onClose()
       }}
-      className="z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl border border-studio-edge bg-studio-surface shadow-xl"
+      className="z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl raised"
     >
       {/* Points up at the toolbar button, so the panel reads as opened by it
           rather than as something that appeared elsewhere. */}
@@ -274,7 +274,7 @@ export function VersionPanel({
                           className={cn(
                             "relative flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left disabled:opacity-100",
                             active
-                              ? "bg-ink/6 dark:bg-primary/15"
+                              ? "bg-ink/6"
                               : "enabled:hover:bg-foreground/5"
                           )}
                         >

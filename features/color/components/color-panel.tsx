@@ -224,7 +224,7 @@ export function ColorPanel({
             data-colour={hex}
             aria-label={`Current colour ${hex}`}
             role="img"
-            className="size-9 shrink-0 rounded-md border border-[#1e1c19]/12"
+            className="size-9 shrink-0 rounded-md border border-ink/12"
             style={{ backgroundColor: hex }}
           />
           <IconButton
