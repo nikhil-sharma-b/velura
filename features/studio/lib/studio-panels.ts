@@ -13,14 +13,18 @@ const OPEN_AT_FIRST = {
   brushEditor: false,
   color: false,
   history: false,
-  brushLibrary: false,
-  vectorBrushes: false,
-  erasers: false,
+  brushPicker: false,
   brushCard: false,
   penSettings: false,
 }
 
 export type StudioPanel = keyof typeof OPEN_AT_FIRST
+
+/** What the bottom edge opens: gone when the edge goes, or a stroke begins. */
+export const BOTTOM_EDGE_PANELS = [
+  "brushCard",
+  "brushPicker",
+] as const satisfies readonly StudioPanel[]
 
 export type OpenPanels = Readonly<Record<StudioPanel, boolean>>
 

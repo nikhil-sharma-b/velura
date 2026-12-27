@@ -30,7 +30,6 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog"
 import {
-  BUILTIN_VECTOR_BRUSHES,
   MAX_PRESSURE_CURVE,
   MAX_SCATTER_OFFSET,
   MAX_SCATTER_SIZE,
@@ -55,6 +54,12 @@ import {
 } from "@/engine/doc/vector-brush"
 import { pathData } from "@/engine/store/export-svg"
 import { toast } from "@/lib/toast"
+import { searchShelf } from "../lib/brush-shelf"
+import {
+  OWN_VECTOR_SET,
+  homeSet,
+  vectorBrushShelf,
+} from "../lib/vector-brush-shelf"
 import type {
   VectorBrushLibrary as Library,
   VectorBrushStore,
@@ -144,16 +149,6 @@ const shows = (editing: VectorBrushKind, section: VectorBrushKind) =>
 const describe = (brush: VectorBrush): string =>
   (KINDS[brush.kind].describe as (brush: VectorBrush) => string)(brush)
 
-/** The shelf's groups of built-ins, by what kind of mark they make. */
-const GROUPS: { name: string; kinds: readonly VectorBrushKind[] }[] = [
-  { name: "Pens", kinds: ["profile"] },
-  { name: "Calligraphy", kinds: ["calligraphy"] },
-  { name: "Pattern", kinds: ["pattern"] },
-  { name: "Scatter", kinds: ["scatter"] },
-]
-
-const MINE = "My brushes"
-
 export function VectorBrushLibrary({
   library,
   store,
@@ -178,39 +173,16 @@ export function VectorBrushLibrary({
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState("")
-  const shelf = [
-    ...(library.brushes.length > 0
-      ? [{ name: MINE, brushes: library.brushes }]
-      : []),
-    ...GROUPS.map(({ name, kinds }) => ({
-      name,
-      brushes: BUILTIN_VECTOR_BRUSHES.filter((b) => kinds.includes(b.kind)),
-    })),
-  ]
+  const shelf = vectorBrushShelf(library.brushes)
   /**
    * The one group the artist has held open, or `null` for none. Opening
    * another closes it. Until the artist picks, the group holding the brush in
    * hand is open, so it is never hidden.
    */
   const [chosen, setChosen] = useState<string | null | undefined>()
-  const kindGroup = GROUPS.find(({ kinds }) => kinds.includes(current.kind))
-  const holding =
-    shelf.find(({ brushes }) => brushes.some((b) => b.id === current.id)) ??
-    shelf.find(({ name }) => name === kindGroup?.name) ??
-    shelf[0]
-  const openName = chosen !== undefined ? chosen : holding.name
-  const needle = query.trim().toLowerCase()
-  const searching = needle !== ""
-  const shown = searching
-    ? shelf
-        .map((group) => ({
-          ...group,
-          brushes: group.brushes.filter((b) =>
-            b.name.toLowerCase().includes(needle)
-          ),
-        }))
-        .filter((group) => group.brushes.length > 0)
-    : shelf
+  const openName = chosen !== undefined ? chosen : homeSet(shelf, current).name
+  const searching = query.trim() !== ""
+  const shown = searchShelf(shelf, query)
   const toggle = (name: string) => setChosen(openName === name ? null : name)
   async function work(action: () => Promise<unknown>) {
     setBusy(true)
@@ -232,7 +204,9 @@ export function VectorBrushLibrary({
   }
   return (
     <>
-      <h2 className="mb-2 text-sm font-medium">Vector brushes</h2>
+      <h2 className="mb-2 flex h-8 items-center text-sm font-medium">
+        Vector brushes
+      </h2>
       <div className="relative mb-2">
         <MagnifyingGlassIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -301,7 +275,7 @@ export function VectorBrushLibrary({
                         title={brush.name}
                         className="line-clamp-2 block text-xs font-medium break-words"
                       >
-                        {name === MINE
+                        {name === OWN_VECTOR_SET
                           ? brush.name
                           : `${brush.name} vector brush`}
                       </span>
@@ -310,7 +284,7 @@ export function VectorBrushLibrary({
                       </span>
                     </span>
                   </button>
-                  {name === MINE && (
+                  {name === OWN_VECTOR_SET && (
                     <div className="flex shrink-0 flex-col justify-center border-l border-border/60 px-1">
                       <IconButton
                         size="icon-sm"

@@ -19,6 +19,31 @@ export const test = base.extend({
 
 export { expect }
 
+/** What the tool in the hand marks with, on the bottom edge. */
+export const currentBrush = (page: Page) =>
+  page.getByRole("button", { name: /^Choose (vector )?(brush|eraser):/ })
+
+/** The short list the current brush opens, whether or not it is open. */
+export const brushPicker = (page: Page) =>
+  page.getByRole("dialog", { name: /^Choose an? (vector )?(brush|eraser)$/ })
+
+/** Opens the short list of brushes, vector brushes or eraser tips. */
+export async function openBrushPicker(page: Page) {
+  await currentBrush(page).click()
+  await expect(brushPicker(page)).toBeVisible()
+  return brushPicker(page)
+}
+
+/** Opens the full library, from the last row of the picker. */
+export async function openBrushLibrary(page: Page) {
+  const picker = await openBrushPicker(page)
+  await picker.getByRole("button", { name: "All brushes…" }).click()
+  const library = page.getByRole("dialog", { name: /^All (vector )?brushes$/ })
+  await expect(library).toBeVisible()
+  await expect(picker).toHaveCount(0)
+  return library
+}
+
 /** The brush dot on the bottom edge, named by what it is set to. */
 export const brushDot = (page: Page) =>
   page.getByRole("button", { name: /^Brush settings:/ })

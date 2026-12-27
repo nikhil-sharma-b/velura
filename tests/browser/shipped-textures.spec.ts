@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushEditor } from "./studio-test"
+import { expect, test, openBrushEditor, openBrushLibrary } from "./studio-test"
 
 /**
  * The textures shipped from Krita's default resources (brush library 01).
@@ -75,7 +75,7 @@ test("the library credits the shipped textures' makers", async ({ page }) => {
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   const library = page.getByTestId("brush-library")
   await library.getByText("Credits", { exact: true }).click()
   await expect(library.getByText(/David Revoy/)).toBeVisible()

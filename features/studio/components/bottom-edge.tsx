@@ -7,8 +7,8 @@ import type { PaletteStore } from "@/features/color/lib/palette-store"
 
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import type { StudioEdges } from "../lib/use-studio-edges"
-import { BrushChooser, type BrushChooserProps } from "./brush-chooser"
 import { BrushDot, type BrushDotProps } from "./brush-dot"
+import { CurrentBrush, type CurrentBrushProps } from "./current-brush"
 import { ColourSwatches } from "./colour-swatches"
 import { QuickSettings } from "./quick-settings"
 import { EdgePin, StudioEdge } from "./studio-edge"
@@ -35,8 +35,8 @@ export function BottomEdge({
   onEditBrush,
   brushDotRef,
   penStore,
-  ...chooser
-}: Omit<BrushChooserProps, "open" | "setOpen" | "snapshot"> &
+  ...brushes
+}: Omit<CurrentBrushProps, "open" | "setOpen" | "snapshot"> &
   Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> &
   Pick<ComponentProps<typeof QuickSettings>, "penStore"> & {
     snapshot: EngineSnapshot
@@ -74,12 +74,13 @@ export function BottomEdge({
       </div>
       <div className="absolute bottom-9 left-1/2 flex h-8 -translate-x-1/2 items-center">
         <EdgePin edge="bottom" edges={edges} className="mr-2" />
-        <BrushChooser
+        <CurrentBrush
           engine={engine}
           snapshot={snapshot}
+          onVectorLayer={onVectorLayer}
           open={open}
           setOpen={setOpen}
-          {...chooser}
+          {...brushes}
         />
         <div className="mr-6 ml-4">
           <ColourSwatches

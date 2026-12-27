@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushEditor } from "./studio-test"
+import { expect, test, openBrushEditor, openBrushLibrary } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -70,7 +70,7 @@ async function openLibrary(page: Page) {
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   await expect(page.getByTestId("brush-library")).toBeVisible()
 }
 
@@ -185,7 +185,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   await openLibrary(page)
   await paintsAMark(page)
   const canvas = page.locator("canvas").first()
-  await page.getByRole("button", { name: /^Choose brush:/ }).click()
+  await openBrushLibrary(page)
   const xml = readFileSync(
     new URL("../fixtures/krita-colour-smudge.xml", import.meta.url),
     "utf8"

@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, openBrushEditor } from "./studio-test"
+import { expect, test, openBrushEditor, openBrushLibrary } from "./studio-test"
 import { PNG } from "pngjs"
 
 import type { Brush } from "../../engine/brush/brush"
@@ -37,9 +37,7 @@ async function openStudio(page: Page) {
 }
 
 async function openLibrary(page: Page, name = "Wet") {
-  // By attribute: reopened over a docked editor, the trigger may be outside
-  // the accessibility tree a role query walks.
-  await page.locator('button[aria-label^="Choose brush:"]').click()
+  await openBrushLibrary(page)
   await expect(library(page)).toBeVisible()
   // One set is open at a time, on the brush in hand: open this one.
   const set = library(page).getByRole("button", { name, exact: true })

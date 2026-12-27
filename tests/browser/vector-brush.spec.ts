@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises"
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers, openBrushCard } from "./studio-test"
+import {
+  expect,
+  test,
+  currentBrush,
+  showLayers,
+  openBrushCard,
+  openBrushLibrary,
+} from "./studio-test"
 import { PNG } from "pngjs"
 import { BUILTIN_VECTOR_BRUSHES } from "../../engine/brush/vector-brush"
 
@@ -31,9 +38,9 @@ test("the solid vector brush sets its tapers in the brush card, and a pressure o
   )
   await page.keyboard.press("Escape")
   await expect(card).toBeHidden()
-  await page.getByRole("button", { name: /^Choose vector brush/ }).click()
+  await openBrushLibrary(page)
   await page
-    .getByRole("dialog", { name: "Choose a vector brush" })
+    .getByRole("dialog", { name: "All vector brushes" })
     .getByRole("button", { name: /Solid vector brush/ })
     .click()
   await openBrushCard(page)
@@ -60,7 +67,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
     .getByRole("button", { name: "Add vector layer" })
     .click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
-  await page.getByRole("button", { name: /^Choose vector brush/ }).click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Solid vector brush", exact: true })
     .click()
@@ -77,18 +84,18 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
     .getByRole("button", { name: "Object selection tool", exact: true })
     .click()
   await page.mouse.click(x, y)
-  await page.getByRole("button", { name: /^Choose vector brush/ }).click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Pressure vector brush", exact: true })
     .click()
-  await page.getByRole("button", { name: /^Choose vector brush/ }).click()
+  await openBrushLibrary(page)
   await expect(
     page.getByRole("button", { name: "Apply brush", exact: true })
   ).toBeEnabled()
   await page.getByRole("button", { name: "Apply brush", exact: true }).click()
   // One undo restores the restyling and leaves the original stroke selected.
   await page.keyboard.press("ControlOrMeta+z")
-  await page.getByRole("button", { name: /^Choose vector brush/ }).click()
+  await openBrushLibrary(page)
   await expect(
     page.getByRole("button", { name: "Apply brush", exact: true })
   ).toBeEnabled()
@@ -105,17 +112,18 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
   await page.getByRole("button", { name: "Vector brush tool" }).click()
-  const picker = page.getByRole("button", { name: /^Choose vector brush/ })
-  await picker.click()
+  await openBrushLibrary(page)
   await page.getByRole("button", { name: "New brush", exact: true }).click()
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("My pen")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(picker).toHaveAccessibleName("Choose vector brush: My pen")
-  await picker.click()
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: My pen"
+  )
+  await openBrushLibrary(page)
   await page.getByRole("button", { name: "Edit My pen", exact: true }).click()
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("My ink")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await picker.click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Duplicate brush", exact: true })
     .click()
@@ -127,7 +135,7 @@ test("custom vector brushes can be created, renamed, duplicated, reloaded and de
   )
   await showLayers(page)
   await page.getByRole("button", { name: "Vector brush tool" }).click()
-  await picker.click()
+  await openBrushLibrary(page)
   // One group is open at a time, on the brush in hand, which a reload may not
   // keep.
   const mine = page.getByRole("button", { name: /^My brushes/ })
@@ -590,8 +598,7 @@ test("make a pattern brush from a selection and draw with it", async ({
   // On its edge: an unfilled shape is picked by its outline.
   await page.mouse.click(x - 60, y)
   // Choosing the vector brush tool would drop the selection.
-  const picker = page.getByRole("button", { name: /^Choose vector brush/ })
-  await picker.click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Make pattern brush", exact: true })
     .click()
@@ -601,7 +608,9 @@ test("make a pattern brush from a selection and draw with it", async ({
     .selectOption("repeat")
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("Bricks")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(picker).toHaveAccessibleName("Choose vector brush: Bricks")
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: Bricks"
+  )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await page.mouse.move(x - 150, y + 80)
@@ -670,8 +679,7 @@ test("a pattern brush's caps are picked from the selection", async ({
   await page.mouse.down()
   await page.mouse.move(x + 80, y + 40, { steps: 2 })
   await page.mouse.up()
-  const picker = page.getByRole("button", { name: /^Choose vector brush/ })
-  await picker.click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Make pattern brush", exact: true })
     .click()
@@ -694,10 +702,11 @@ test("a pattern brush's caps are picked from the selection", async ({
   ).toHaveValue("end")
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("Capped")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(picker).toHaveAccessibleName("Choose vector brush: Capped")
-  // Reopened, its kept art can still be reassigned. By key: the picker's
-  // tooltip, up as focus returns to it, covers it.
-  await picker.press("Enter")
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: Capped"
+  )
+  // Reopened, its kept art can still be reassigned.
+  await openBrushLibrary(page)
   await page.getByRole("button", { name: "Edit Capped" }).click()
   const reopened = page.getByRole("group", { name: "Pattern" })
   const role = reopened.getByRole("combobox", { name: "Shape 2 role" })
@@ -705,7 +714,9 @@ test("a pattern brush's caps are picked from the selection", async ({
   await role.selectOption("start")
   await expect(role).toHaveValue("start")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(picker).toHaveAccessibleName("Choose vector brush: Capped")
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: Capped"
+  )
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await page.mouse.move(x - 150, y + 80)
   await page.mouse.down()
@@ -756,8 +767,7 @@ test("make a scatter brush from a selection and draw with it", async ({
     .click()
   // On its edge: an unfilled shape is picked by its outline.
   await page.mouse.click(x - 10, y)
-  const picker = page.getByRole("button", { name: /^Choose vector brush/ })
-  await picker.click()
+  await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Make scatter brush", exact: true })
     .click()
@@ -766,7 +776,9 @@ test("make a scatter brush from a selection and draw with it", async ({
   await scatter.getByRole("checkbox", { name: "Align to path" }).check()
   await page.getByRole("textbox", { name: "Vector brush name" }).fill("Tiles")
   await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(picker).toHaveAccessibleName("Choose vector brush: Tiles")
+  await expect(currentBrush(page)).toHaveAccessibleName(
+    "Choose vector brush: Tiles"
+  )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
   await page.getByRole("button", { name: "Vector brush tool" }).click()
   await page.mouse.move(x - 150, y + 80)
