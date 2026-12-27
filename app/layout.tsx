@@ -27,6 +27,17 @@ export const metadata: Metadata = {
   title: APP_NAME,
   description:
     "Velura is a web first drawing app that allows you to create stunning digital sktches.",
+  // Next adds app/favicon.ico to these itself. The tab icons are listed because
+  // a file name cannot say which theme an icon is for, and the Apple icon
+  // because Next ignores app/apple-icon.png once `icons` is set.
+  icons: {
+    icon: ["light", "dark"].map((scheme) => ({
+      url: `/icon-${scheme}.svg`,
+      type: "image/svg+xml",
+      media: `(prefers-color-scheme: ${scheme})`,
+    })),
+    apple: { url: "/apple-icon.png", type: "image/png", sizes: "180x180" },
+  },
 }
 
 export default function RootLayout({

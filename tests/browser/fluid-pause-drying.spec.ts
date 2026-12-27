@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test"
 
+declare global {
+  interface Window {
+    /** Brings the idle flush due, where a test holds its timer. */
+    idleTimer: () => void
+  }
+}
+
 /**
  * Pausing drying (fluid brushes 18), through the engine's command seam and
  * the pixels it presents. While drying is paused nothing evaporates, and a
@@ -357,6 +364,7 @@ test("paused, hiding the tab still dries everything", async ({ page }) => {
 test("paused, the idle flush sends what has settled and leaves the paint wet", async ({
   page,
 }) => {
+  const IDLE_MS = 60_000
   /** Whether paint is still wet once the idle flush has gone. */
   const wetAfterIdleFlush = async (paused: boolean) => {
     await page.goto(
@@ -364,12 +372,21 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
     )
     await page.waitForFunction(() => !!window.engine)
     await page.evaluate(
-      async ([width, height, colour, id]) => {
+      async ([width, height, colour, id, idleMs]) => {
+        // The idle timer is held for the test to bring due. Left to run, it
+        // went before the wash was laid on a slow machine; and Playwright's
+        // clock, which drives the frames too, leaves no time there for a stroke.
+        const { setTimeout } = window
+        window.setTimeout = ((run: () => void, ms?: number) => {
+          if (ms !== idleMs) return setTimeout(run, ms)
+          window.idleTimer = run
+          return 0
+        }) as typeof window.setTimeout
         window.fakeCloud = window.createFakeCloud({ width, height })
         window.remountEngine({
           manualFluidClock: true,
           persistence: { documentId: id },
-          cloud: { remote: window.fakeCloud.remote, idleMs: 4000 },
+          cloud: { remote: window.fakeCloud.remote, idleMs },
         })
         await window.engine.dispatch({
           type: "resize",
@@ -388,6 +405,7 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
         HEIGHT,
         BLUE,
         `doc-${Math.random().toString(36).slice(2)}`,
+        IDLE_MS,
       ] as const
     )
     const box = (await page.locator("canvas").boundingBox())!
@@ -403,6 +421,7 @@ test("paused, the idle flush sends what has settled and leaves the paint wet", a
       await page.evaluate(() => window.fakeCloud.remote.tileIndex())
     ).toEqual([])
     expect(await isWet(page)).toBe(true)
+    await page.evaluate(() => window.idleTimer())
     await expect
       .poll(() => page.evaluate(() => window.fakeCloud.remote.tileIndex()), {
         timeout: 15_000,
