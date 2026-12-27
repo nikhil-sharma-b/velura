@@ -1597,6 +1597,12 @@ export interface Engine {
    */
   save(): Promise<void>
   /**
+   * Sends the cloud what it does not have yet, and waits for it: a retry, or a
+   * connection that is back. Unlike `save` it leaves wet paint wet, and sends
+   * what has settled. A no-op with nothing to send.
+   */
+  sync(): Promise<void>
+  /**
    * The restore points this document has, newest first (§9.4). Empty where
    * the document has no cloud copy to have kept any.
    */
@@ -5367,6 +5373,8 @@ export function createEngine(
     const writeTiles = target.writeTiles.bind(target)
     const recordUpload = past.recordUpload.bind(past)
     let stored = await persistence?.load()
+    /** This device and the cloud hold the same document. */
+    let inStep = false
     // Nothing on this device — a different machine may hold the document — or
     // this device's own copy is older than what a flush from elsewhere has
     // since put in the cloud (18: reopening picks up remote changes without a
@@ -5405,16 +5413,20 @@ export function createEngine(
         }).catch(onCloudError)
       if (disposed) return true
       stored = await persistence?.load()
+      inStep = !cloudBehind && !!meta && meta.updatedAt === stored?.updatedAt
     }
     if (!stored || disposed) return true
     // Only tiles successfully read from this device are ours to name as
     // removed later. A manifest can outlive one of its blobs; treating that
     // missing blob as an erase would delete its still-valid cloud row.
     const loadedOnOpen = new Map<string, TileRef[]>()
-    const seedLoadedTiles = () =>
+    const seedLoadedTiles = () => {
       cloudSync?.seedKnown(
         [...loadedOnOpen].map(([surfaceId, tiles]) => ({ surfaceId, tiles }))
       )
+      // All of it is in, and nothing has been painted meanwhile.
+      if (inStep && !unsyncedWhileLoading) cloudSync?.seedSynced()
+    }
     if (stored.width !== document.width || stored.height !== document.height) {
       validateDocumentSize(stored)
       for (const id of structureSurfaceIds(captureStructure(document)))
@@ -5546,8 +5558,8 @@ export function createEngine(
         if (unsyncedWhileLoading) {
           unsyncedWhileLoading = false
           flushScheduler?.touch()
-          publishSyncStatus()
         }
+        publishSyncStatus()
       }
     } else seedLoadedTiles()
 
@@ -6635,13 +6647,9 @@ export function createEngine(
             onPreview: cloud.onPreview,
             // A flush that fails — an outage, a dropped response — is not the
             // document failing: the stroke is already safe on disk, and
-            // `status()` staying "saved-locally" already says truthfully that
-            // it has not left this device yet (18). The next idle tick, tab
-            // hide or explicit save tries again.
-            onError: (error) => {
-              cloud.onError?.(error)
-              publish({ problem: explainFailure(error, "upload") })
-            },
+            // `status()` says that it has not left this device yet (18). The
+            // next idle tick, tab hide or explicit save tries again.
+            onError: cloud.onError,
             onStatusChange: () => {
               publishSyncStatus()
               // Also told after dispose, while a last flush finishes, which
@@ -8643,6 +8651,14 @@ export function createEngine(
         flushScheduler?.flushNow()
         await cloudSync.settle()
       }
+    },
+    async sync() {
+      if (!cloudSync || cloudSync.status() === "fully-synced") return
+      await history?.settle()
+      if (!restored || restoreOnTrial()) return
+      // As in `save`: owed until every tile is in.
+      if (snapshot.loading) unsyncedWhileLoading = true
+      else await cloudSync?.flush()
     },
     async restorePoints() {
       const remote = options.cloud?.remote

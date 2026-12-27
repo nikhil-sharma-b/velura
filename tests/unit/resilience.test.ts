@@ -14,14 +14,6 @@ describe("failure guidance", () => {
     })
   })
 
-  test("an exhausted cloud upload tells the artist that retrying is safe", () => {
-    expect(explainFailure(new Error("Upload still failed"), "upload")).toEqual({
-      action: "retry",
-      message:
-        "Velura could not upload your latest changes after several tries. They are safe on this device; check your connection and retry saving.",
-    })
-  })
-
   test("an unknown local write failure recommends reloading", () => {
     expect(
       explainFailure(new Error("disk unavailable"), "storage").action

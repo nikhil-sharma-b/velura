@@ -14,7 +14,7 @@ function errorText(error: unknown): string {
 
 export function explainFailure(
   error: unknown,
-  area: "graphics" | "storage" | "upload"
+  area: "graphics" | "storage"
 ): ExplainedFailure {
   const text = errorText(error)
   if (area === "storage" && /quota|storage.*full|disk.*full/i.test(text))
@@ -22,12 +22,6 @@ export function explainFailure(
       action: "stop",
       message:
         "This device is out of storage. Stop painting for now, free some browser storage, then reload Velura. Your last successfully saved work is still safe.",
-    }
-  if (area === "upload")
-    return {
-      action: "retry",
-      message:
-        "Velura could not upload your latest changes after several tries. They are safe on this device; check your connection and retry saving.",
     }
   if (area === "storage")
     return {
