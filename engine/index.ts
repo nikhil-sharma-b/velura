@@ -6305,8 +6305,10 @@ export function createEngine(
     if (snapshot.status !== "ready" || !doc) return
     // The last stroke lands before the pen starts anything else: a marquee
     // or shape skips the frame that would land it, and a new stroke would
-    // take its tail for its own.
+    // take its tail for its own. So does a lifted selection drag, whose place
+    // the next one would take.
     landLiftedStroke()
+    landEndedMarquee()
     if (isSelectionTool(tool)) {
       // The selection belongs to the document, so a locked or image layer
       // does not stop one being drawn.
@@ -6790,6 +6792,18 @@ export function createEngine(
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
     drawShapeDrag()
+  }
+
+  /**
+   * A selection drag waits a frame too, and a command sent before it, such as
+   * a filter's, would go by the selection there was: on the whole layer, with
+   * the new outline then drawn over it.
+   */
+  function landEndedMarquee() {
+    if (!marquee || marquee.shape === "polygon" || !marquee.ended) return
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = undefined
+    drawMarquee()
   }
 
   function render(): GPUTexture {
@@ -7377,6 +7391,7 @@ export function createEngine(
       if (disposed) return
       landLiftedStroke()
       landEndedShapeDrag()
+      landEndedMarquee()
       if (filterSession && !FILTER_PASSTHROUGH.has(command.type)) cancelFilter()
       // Whatever needs the layer's pixels to be final finds them so (D42),
       // and in history, as it would a stroke's.

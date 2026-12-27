@@ -30,3 +30,4 @@
 - The wand, lasso and polygon cursors have no halo, as drawn, so they are hard to see over dark paint.
 - Not drawn, so the plainest thing: Tolerance opens a slider and Sample a menu; tooltips for Replace selection, Snapping, Cancel and Apply; a photo's resolution is a tooltip over the size; the cursor's badge also shows for a picked mode; a window too narrow for the bar scrolls it and drops the tip.
 - X, Y and the quarter turn went with the old transform bar: 45.
+- A lifted selection drag lands before the next command or drag, as strokes and shapes do. It used to wait for a frame, so on a slow machine a filter opened at once worked on the whole layer (found through CI).
