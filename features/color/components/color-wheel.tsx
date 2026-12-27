@@ -5,6 +5,18 @@ import { useEffect, useId, useRef } from "react"
 import { encodeTransfer } from "@/engine/color/display-transform"
 import { maxSrgbChroma, oklabToLinearSrgb } from "@/engine/color/oklch"
 
+import type { Choice } from "../lib/color-choice"
+import { KNOB, knobTravel } from "../lib/knob"
+
+/** Across, in CSS px. */
+const SIZE = 220
+/**
+ * How far out the knob's centre goes, as a share of the wheel's radius: the
+ * knob stays inside the wheel, so a hue is at its fullest where the knob's
+ * centre stops rather than at the rim.
+ */
+const REACH = 1 - KNOB / SIZE
+
 /**
  * Hue round the rim and saturation out from the centre, drawn at the
  * lightness the slider below holds. Saturation is the picker's own: a share
@@ -16,20 +28,14 @@ import { maxSrgbChroma, oklabToLinearSrgb } from "@/engine/color/oklch"
  * and down move out towards the rim and in towards grey.
  */
 export function ColorWheel({
-  lightness,
-  hue,
-  saturation,
+  choice: { lightness, hue, saturation },
   hex,
   onChange,
-  onCommit,
 }: {
-  lightness: number
-  hue: number
-  saturation: number
+  choice: Choice
   /** The colour at the thumb, which it is filled with. */
   hex: string
-  onChange(next: { hue: number; saturation: number }): void
-  onCommit(): void
+  onChange(next: Pick<Choice, "hue" | "saturation">): void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const keysId = useId()
@@ -58,7 +64,7 @@ export function ColorWheel({
         const degree = Math.floor(
           ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360
         )
-        const chroma = Math.min(1, distance) * ceiling[degree]
+        const chroma = Math.min(1, distance / REACH) * ceiling[degree]
         const rgb = oklabToLinearSrgb([
           lightness,
           (chroma * dx) / distance,
@@ -81,7 +87,7 @@ export function ColorWheel({
     const dy = (box.top + radius - event.clientY) / radius
     onChange({
       hue: ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360,
-      saturation: Math.min(1, Math.hypot(dx, dy)),
+      saturation: Math.min(1, Math.hypot(dx, dy) / REACH),
     })
   }
 
@@ -100,7 +106,8 @@ export function ColorWheel({
   const radians = (hue * Math.PI) / 180
   return (
     <div
-      className="relative mx-auto aspect-square w-full max-w-56 touch-none"
+      className="relative mx-auto aspect-square shrink-0 touch-none"
+      style={{ width: SIZE }}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId)
         pick(event)
@@ -108,14 +115,13 @@ export function ColorWheel({
       onPointerMove={(event) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId)) pick(event)
       }}
-      onPointerUp={onCommit}
     >
       <canvas
         ref={canvasRef}
-        width={224}
-        height={224}
+        width={SIZE}
+        height={SIZE}
         aria-hidden
-        className="size-full rounded-full border border-border/60"
+        className="size-full rounded-full"
       />
       <p id={keysId} className="sr-only">
         Left and right turn the hue; up and down change the saturation.
@@ -130,13 +136,12 @@ export function ColorWheel({
         aria-valuetext={`${Math.round(hue)}°, saturation ${Math.round(saturation * 100)}%`}
         aria-describedby={keysId}
         onKeyDown={step}
-        onKeyUp={(event) => {
-          if (event.key.startsWith("Arrow")) onCommit()
-        }}
-        className="absolute size-4 -translate-1/2 rounded-full border-2 border-white shadow-[0_0_0_1px_rgb(0_0_0/0.5)]"
+        className="absolute -translate-1/2 rounded-full border-2 border-picker-rim shadow-[0_1px_3px_rgb(30_28_25/0.25)]"
         style={{
-          left: `${50 + 50 * saturation * Math.cos(radians)}%`,
-          top: `${50 - 50 * saturation * Math.sin(radians)}%`,
+          width: KNOB,
+          height: KNOB,
+          left: knobTravel((1 + saturation * Math.cos(radians)) / 2),
+          top: knobTravel((1 - saturation * Math.sin(radians)) / 2),
           backgroundColor: hex,
         }}
       />

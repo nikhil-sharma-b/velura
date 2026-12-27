@@ -238,13 +238,14 @@ From the note of the same name on Studio — empty paper (frames 38a–38l, 38o,
 
 ### Colour (05)
 
-1. Click the current swatch on the bottom edge and the picker opens in place, above the swatches, 16 above the edge. Nothing on the edge moves. Escape or a click on the canvas closes it.
+1. Click the current swatch on the bottom edge and the picker opens in place, above the swatches, 16 above the edge. Nothing on the edge moves. Escape or a press on the canvas closes it; the press still paints. It and the brush card give way to each other, and Escape closes it before the brush editor's sheet.
 2. Wheel: hue round the rim, saturation out from the centre, drawn at the lightness below (as the code does). Lightness is a ramp through the current hue. Both knobs stay inside their track.
 3. Hex: the colour applies as soon as the text is one. Until then the field says Not a colour inside itself, so nothing moves; on leaving it, the field goes back to the last good colour.
-4. Eyedropper button (new) arms one pick. Holding ⌥ still works anywhere. Its tooltip says Eyedropper · Hold ⌥.
-5. Over the art the loupe shows the sampled colour on top and the current colour below, with the hex pill centred 8 px below the lens in both states. On pick both halves take the new colour for a moment and the bottom-edge swatch updates.
-6. Recent: the last colours painted with, newest first, one row.
-7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Centre the Inter + glyph with 3 px bottom padding, including Add shortcut. Hovering a swatch shows a concentric 30 px ring in `picker/hover` around the 24 px swatch and a remove badge. The … menu holds Rename and Delete palette…
+4. Eyedropper button (new) arms one pick. The picker hides while it is armed and is back after the pick, Escape or a click on the current swatch. Holding ⌥ still works anywhere and leaves the picker open. Its tooltip says Eyedropper · Hold ⌥.
+5. Over the art the loupe shows the sampled colour on top and the current colour below, with the hex pill centred 8 px below the lens in both states. On pick both halves take the new colour for a moment and the bottom-edge swatch updates. A mouse picks on press; a pen or finger aims with the loupe and picks on lift. A second finger moves the view and picks nothing. By the bottom of the window the hex goes above the lens.
+6. Recent: the last colours painted with, newest first, one row of 8. A colour chosen in the picker is not in it until it is painted with.
+7. Palettes: + makes a new palette from the current colour and opens its name for typing (the rename state in 5c). The dashed + adds the current colour. Centre the Inter + glyph with 3 px bottom padding, including Add shortcut. Hovering a swatch shows a concentric 30 px ring in `picker/hover` around the 24 px swatch and a remove badge, 16 px with a 6 px ×, which takes a press only where it is drawn. Swatches sit 8 px apart, so the dashed + has a 32 px target rather than 40. The … menu holds Rename and Delete palette…
+   With more palettes than fit the window, only their list scrolls; the hex, wheel, lightness and Recent stay in view.
 8. Empty: Recent and Palettes each say one line about how they fill.
 9. The picker is the same size at 1280, so there is no separate 1280 frame.
 10. Keyboard focus (21a–21i): the foundations ring on every control; wheel and lightness thumbs have a 2 px `picker/rim` stroke. On focus the gap is paper-raised with a 1 px halo so it reads over any hue. The wheel thumb's tooltip names its keys (Hue ← →, Saturation ↑ ↓). Swatches in a row are one Tab stop with arrow keys between them; a focused palette swatch shows its remove badge and ⌫ removes it (new). Icon buttons show their tooltips on focus too.

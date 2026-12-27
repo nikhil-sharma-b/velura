@@ -65,21 +65,22 @@ test("keys typed into a field do not reach the studio", async ({ page }) => {
   ).toHaveAttribute("aria-pressed", "true")
 })
 
-test("holding the eyedropper key shows the dropper until it is let go", async ({
+test("holding the eyedropper key shows the loupe until it is let go", async ({
   page,
 }) => {
   const canvas = await openStudio(page)
-  const painting = await canvas.evaluate((element) => element.style.cursor)
+  await canvas.hover()
+  const loupe = page.getByTestId("eyedropper-loupe")
+  const ring = page.getByTestId("size-cursor")
+  await expect(ring).toBeVisible()
 
   await page.keyboard.down("Alt")
-  await expect
-    .poll(() => canvas.evaluate((element) => element.style.cursor))
-    .not.toBe(painting)
+  await expect(loupe).toHaveCSS("opacity", "1")
+  await expect(ring).toBeHidden()
 
   await page.keyboard.up("Alt")
-  await expect
-    .poll(() => canvas.evaluate((element) => element.style.cursor))
-    .toBe(painting)
+  await expect(loupe).toHaveCSS("opacity", "0")
+  await expect(ring).toBeVisible()
 })
 
 test("tooltips show the keybind the registry holds", async ({ page }) => {

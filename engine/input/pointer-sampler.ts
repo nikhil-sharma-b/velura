@@ -46,7 +46,7 @@ export interface StrokeHandlers {
    * a pressure that moves, so it is read as measured from here on.
    */
   pressureSensed?(): void
-  /** Samples the canvas instead of opening a stroke while Alt/Option is held. */
+  /** A press picked up the colour here instead of opening a stroke. */
   sample?(x: number, y: number): void
   /**
    * Whether Shift, Alt/Option and Ctrl are held, told as the pen goes down and with
@@ -70,10 +70,12 @@ export interface SamplerOptions {
    */
   tiltEnabled?: () => boolean
   /**
-   * Whether Alt/Option held as the pen goes down samples the canvas. Off, the
-   * press opens a stroke and the key is only reported through `modifiers`.
+   * Whether the press picks up a colour rather than opening a stroke. A mouse
+   * picks as it is pressed. A pen or finger, which may not have been seen
+   * before it landed, aims until it lifts, and is asked again then: the
+   * eyedropper may have been put down by that time.
    */
-  altSamples?: () => boolean
+  eyedropper?: (event: PointerEvent) => boolean
 }
 
 /** Whether the browser reports raw pointer updates ahead of `pointermove`. */
@@ -86,6 +88,8 @@ export function attachPointerSampler(
   options: SamplerOptions = {}
 ): () => void {
   let activePointer: number | null = null
+  /** The pen or finger that is aiming at a colour, until it lifts. */
+  let aiming: Pick<PointerEvent, "pointerId" | "pointerType"> | null = null
   // Captured once per stroke: reading layout per event would force a reflow
   // several times a frame.
   let originX = 0
@@ -180,7 +184,28 @@ export function attachPointerSampler(
     )
   }
 
+  /**
+   * Keeps the stroke alive when the pen leaves the canvas, so a gesture that
+   * overshoots the edge still ends where the pen lifted. Capture throws for a
+   * pointer the browser no longer considers active, and losing it is not a
+   * reason to lose the stroke: without it the stroke simply ends where the
+   * pen leaves the canvas.
+   */
+  function capture(event: PointerEvent) {
+    try {
+      canvas.setPointerCapture(event.pointerId)
+    } catch {
+      // Left uncaptured on purpose.
+    }
+  }
+
   function onPointerDown(event: PointerEvent) {
+    if (aiming) {
+      // A second finger makes it a pinch, which picks nothing. A palm that
+      // lands under an aiming pen changes nothing.
+      if (aiming.pointerType === "touch") aiming = null
+      return
+    }
     if (activePointer !== null || !event.isPrimary) return
     // No secondary mouse button paints; the barrel button is the equivalent
     // pen navigation input. Other pen buttons retain their device semantics.
@@ -190,22 +215,18 @@ export function attachPointerSampler(
     )
       return
     measure()
-    if (event.altKey && handlers.sample && (options.altSamples?.() ?? true)) {
+    if (options.eyedropper?.(event)) {
       event.preventDefault()
-      handlers.sample(canvasX(event), canvasY(event))
+      if (event.pointerType === "mouse")
+        handlers.sample?.(canvasX(event), canvasY(event))
+      else {
+        aiming = event
+        capture(event)
+      }
       return
     }
     activePointer = event.pointerId
-    // Capture keeps the stroke alive when the pen leaves the canvas, so a
-    // gesture that overshoots the edge still ends where the pen lifted.
-    // Capture throws for a pointer the browser no longer considers active,
-    // and losing it is not a reason to lose the stroke: without it the stroke
-    // simply ends where the pen leaves the canvas.
-    try {
-      canvas.setPointerCapture(event.pointerId)
-    } catch {
-      // Left uncaptured on purpose.
-    }
+    capture(event)
     event.preventDefault()
     buffer.clear()
     handlers.modifiers?.(event.shiftKey, event.altKey, event.ctrlKey)
@@ -225,6 +246,13 @@ export function attachPointerSampler(
   }
 
   function onPointerUpdate(event: PointerEvent) {
+    // The barrel pressed as the pen aims: it moves the view from here on.
+    if (
+      event.pointerId === aiming?.pointerId &&
+      event.pointerType === "pen" &&
+      (event.buttons & 6) !== 0
+    )
+      aiming = null
     if (event.pointerId !== activePointer) return
     event.preventDefault()
     handlers.modifiers?.(event.shiftKey, event.altKey, event.ctrlKey)
@@ -237,6 +265,12 @@ export function attachPointerSampler(
   }
 
   function onPointerFinish(event: PointerEvent) {
+    if (event.pointerId === aiming?.pointerId) {
+      aiming = null
+      if (event.type === "pointerup" && options.eyedropper?.(event))
+        handlers.sample?.(canvasX(event), canvasY(event))
+      return
+    }
     if (event.pointerId !== activePointer) return
     activePointer = null
     if (event.type !== "pointercancel") record(event, true)
@@ -250,9 +284,11 @@ export function attachPointerSampler(
   canvas.addEventListener("pointercancel", onPointerFinish)
 
   return () => {
-    if (activePointer !== null && canvas.hasPointerCapture(activePointer))
-      canvas.releasePointerCapture(activePointer)
+    for (const pointer of [activePointer, aiming?.pointerId])
+      if (pointer != null && canvas.hasPointerCapture(pointer))
+        canvas.releasePointerCapture(pointer)
     activePointer = null
+    aiming = null
     canvas.removeEventListener("pointerdown", onPointerDown)
     canvas.removeEventListener(updateEvent, onPointerUpdate as EventListener)
     canvas.removeEventListener("pointerup", onPointerFinish)

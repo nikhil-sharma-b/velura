@@ -233,6 +233,7 @@ export function BrushEditor({
   textures,
   own,
   onClose,
+  onEscape,
   onEdit,
   onImportTexture,
   onSave,
@@ -260,6 +261,8 @@ export function BrushEditor({
   shipped?: ShippedTextures
   /** Dismisses the editor; Escape inside it does the same. */
   onClose(): void
+  /** Escape, pressed in the editor: something in front of it may go first. */
+  onEscape(): void
   onEdit(next: Brush): void
   /**
    * Brings a texture in from files, keeps it and puts it on the brush. A tip
@@ -392,7 +395,7 @@ export function BrushEditor({
         )
           return
         event.preventDefault()
-        onClose()
+        onEscape()
       }}
     >
       <header className="flex h-7 shrink-0 items-center gap-2 text-body">
