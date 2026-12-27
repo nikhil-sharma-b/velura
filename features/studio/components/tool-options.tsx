@@ -92,7 +92,7 @@ export function ToolOptions({
   >
   /** The selected objects' style, or with none selected what the tool gives. */
   shapeOptions: ShapeStyle
-  /** How far the feather dialog last softened a selection, in pixels. */
+  /** How far the feather card last softened a selection, in pixels. */
   featherRadius: number
   /** One function for good: the shape options are memoised on it. */
   runCommand: RunCommand

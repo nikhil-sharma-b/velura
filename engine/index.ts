@@ -413,12 +413,16 @@ export {
 
 /**
  * What may be sent with a filter open without closing it (18): the filter's
- * own commands, and moving the view to look at the preview.
+ * own commands, moving the view to look at the preview, and what says nothing
+ * about the pixels, as the layer sheet does while it closes.
  */
 const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "previewFilter",
+  "setFilterShown",
   "applyFilter",
   "cancelFilter",
+  "previewFeather",
+  "highlightLayer",
   "resize",
   "setSurround",
   "panView",
@@ -428,6 +432,9 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "fitView",
   "resetView",
 ])
+
+/** How long a filter's redraw takes before the wait is worth a word. */
+const SLOW_PREVIEW_MS = 200
 
 /**
  * What may be sent with paint wet and leave it wet (D42): settings, the
@@ -476,6 +483,7 @@ const WET_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "fitView",
   "resetView",
   "setWandOptions",
+  "previewFeather",
   "abandonSelectionGesture",
   "undo",
   "redo",
@@ -981,13 +989,16 @@ export type EngineCommand =
    * Filters (18): hue/saturation, brightness/contrast and Gaussian blur on a
    * paintable layer's own pixels, in linear light. `beginFilter` keeps the
    * pixels as they are; each `previewFilter` redraws them from that, at its
-   * settings and within the selection, feather and all; `applyFilter` makes
-   * the last preview one undo step and `cancelFilter` puts every pixel back.
-   * Anything else sent while a filter is open cancels it first, except
-   * moving the view.
+   * settings and within the selection, feather and all; `setFilterShown`
+   * shows the untouched pixels in its place and keeps the settings;
+   * `applyFilter` makes them one undo step, shown or not, and `cancelFilter`
+   * puts every pixel back.
+   * Anything else sent while a filter is open cancels it first, except what
+   * leaves the pixels alone: see `FILTER_PASSTHROUGH`.
    */
   | { type: "beginFilter"; id: string; kind: FilterKind }
   | { type: "previewFilter"; filter: Filter }
+  | { type: "setFilterShown"; shown: boolean }
   | { type: "applyFilter" }
   | { type: "cancelFilter" }
   /** Chooses where the pen paints, which is what the caches are built around. */
@@ -1198,6 +1209,12 @@ export type EngineCommand =
    * painting fades out across the boundary rather than stopping at it.
    */
   | { type: "featherSelection"; radius: number }
+  /**
+   * Shows on the screen where feathering the selection by `radius` would fade
+   * its edge, or with null stops (app redesign 09). It changes nothing, and
+   * goes with the selection it was asked about.
+   */
+  | { type: "previewFeather"; radius: number | null }
   /** Moves the selection outline by whole pixels, the pixels left alone (11). */
   | { type: "moveSelection"; dx: number; dy: number }
   /**
@@ -1221,6 +1238,17 @@ export type EngineCommand =
    * drying paused holds.
    */
   | { type: "advanceFluid"; steps: number }
+
+/** A filter while its settings are being chosen (18). */
+export type OpenFilter = Readonly<{
+  layerId: string
+  /** The settings, whether or not the canvas shows them yet. */
+  filter: Filter
+  /** The canvas shows the filter, rather than the untouched pixels. */
+  shown: boolean
+  /** The canvas has been behind the settings long enough to say so. */
+  previewing: boolean
+}>
 
 export type EngineSnapshot = Readonly<{
   status:
@@ -1328,8 +1356,8 @@ export type EngineSnapshot = Readonly<{
    * a placement, and the size of the snapshot it is drawn from.
    */
   layerTransform: LayerTransformState | null
-  /** The filter open on a layer, at the settings last previewed (18). */
-  filter: { layerId: string; filter: Filter } | null
+  /** The filter open on a layer (18). */
+  filter: OpenFilter | null
   /**
    * The document's selection (07), or null when nothing is selected. It
    * belongs to the document, not a layer, so it stays as layers are switched.
@@ -3173,7 +3201,59 @@ export function createEngine(
   }
 
   /** The filter open on a layer (18), if one is. */
-  let filterSession: { layerId: string; filter: Filter } | undefined
+  let filterSession:
+    | {
+        open: OpenFilter
+        /** What is on the canvas is behind the settings. */
+        stale: boolean
+        /** The redraws under way, until the canvas has caught up. */
+        redrawing?: Promise<void>
+      }
+    | undefined
+
+  function publishFilter(change: Partial<OpenFilter>) {
+    if (!filterSession) return
+    filterSession.open = { ...filterSession.open, ...change }
+    publish({ filter: filterSession.open })
+  }
+
+  /**
+   * Brings the canvas up to the open filter's settings, at once unless the
+   * GPU is still at the last ones. They are drawn one at a time, and only the
+   * latest waits: a slider dragged over a wide blur asks for more redraws
+   * than a large layer can have, and queued they would trail the hand.
+   */
+  function redrawFilter(): Promise<void> {
+    const session = filterSession
+    if (!session) return Promise.resolve()
+    session.stale = true
+    session.redrawing ??= catchUp(session)
+      .finally(() => {
+        session.redrawing = undefined
+      })
+      // Settings that came as the last redraw was ending were told to wait
+      // for it, and nothing after it would have drawn them.
+      .then(() => (session.stale ? redrawFilter() : undefined))
+    return session.redrawing
+  }
+
+  async function catchUp(session: NonNullable<typeof filterSession>) {
+    const isOpen = () => filterSession === session
+    while (isOpen() && session.stale) {
+      session.stale = false
+      const { filter, shown } = session.open
+      renderer?.previewFilter(shown ? filter : null)
+      if (snapshot.status === "ready") render()
+      const slow = setTimeout(() => {
+        if (isOpen()) publishFilter({ previewing: true })
+      }, SLOW_PREVIEW_MS)
+      // A lost device lands nothing, and there is no more to wait for.
+      await device?.queue.onSubmittedWorkDone().catch(ignoreLostDevice)
+      clearTimeout(slow)
+    }
+    if (isOpen() && session.open.previewing)
+      publishFilter({ previewing: false })
+  }
 
   /** Closes the open filter, putting back every pixel it previewed. */
   function cancelFilter() {
@@ -4703,6 +4783,8 @@ export function createEngine(
   let antsPhase = 0
   let antsTimer: ReturnType<typeof setInterval> | undefined
   const ANTS_INTERVAL_MS = 120
+  /** The feather whose fade is shown on the selection's edge, if one is. */
+  let featherPreview: number | null = null
 
   /** The selection as the renderer was last given it. */
   let heldSelection: SelectionMask | null = null
@@ -4725,6 +4807,8 @@ export function createEngine(
    * draws once it is whole.
    */
   function showSelection(mask: SelectionMask | null, draw = true) {
+    // Undone or feathered, it is no longer the edge that was asked about.
+    if (mask !== selection) featherPreview = null
     selection = mask
     holdSelection(mask)
     publish({
@@ -6475,7 +6559,10 @@ export function createEngine(
     if (!device || !context || !renderer)
       throw new Error("The graphics device is not ready.")
     const texture = context.getCurrentTexture()
-    renderer.render(texture.createView(), { ants: antsPhase })
+    renderer.render(texture.createView(), {
+      ants: antsPhase,
+      feather: featherPreview,
+    })
     return texture
   }
 
@@ -7961,22 +8048,30 @@ export function createEngine(
           applyLayerChange()
           if (!renderer?.beginFilter(layer.id)) break
           filterSession = {
-            layerId: layer.id,
-            filter: defaultFilter(command.kind),
+            open: {
+              layerId: layer.id,
+              filter: defaultFilter(command.kind),
+              shown: true,
+              previewing: false,
+            },
+            stale: false,
           }
-          publish({ filter: { ...filterSession } })
+          publish({ filter: filterSession.open })
           break
         }
         case "previewFilter": {
-          if (!filterSession) break
-          filterSession.filter = normalizeFilter(command.filter)
-          renderer?.previewFilter(filterSession.filter)
-          publish({ filter: { ...filterSession } })
-          if (snapshot.status === "ready") render()
+          publishFilter({ filter: normalizeFilter(command.filter) })
+          // Hidden, the untouched pixels are already what is shown.
+          if (filterSession?.open.shown) await redrawFilter()
           break
         }
+        case "setFilterShown":
+          if (filterSession?.open.shown === command.shown) break
+          publishFilter({ shown: command.shown })
+          await redrawFilter()
+          break
         case "applyFilter": {
-          const session = filterSession
+          const session = filterSession?.open
           if (!session) break
           if (isIdentityFilter(session.filter)) {
             cancelFilter()
@@ -8244,6 +8339,16 @@ export function createEngine(
           if (mask) commitSelection("feather selection", mask)
           break
         }
+        case "previewFeather":
+          if (
+            command.radius !== null &&
+            (!Number.isFinite(command.radius) || command.radius < 0)
+          )
+            throw new Error("A feather radius must be finite and not negative.")
+          if (featherPreview === command.radius) break
+          featherPreview = command.radius
+          if (selection && snapshot.status === "ready") render()
+          break
         case "moveSelection": {
           if (!Number.isFinite(command.dx) || !Number.isFinite(command.dy))
             throw new Error("A selection can only be moved by a finite offset.")

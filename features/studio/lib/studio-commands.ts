@@ -57,7 +57,7 @@ export interface StudioContext {
   /** Shows the tools on every edge, or hides them all when all are showing. */
   toggleEdges: () => void
   /**
-   * Opens the feather dialog (04), which asks how far to feather the
+   * Opens the feather card (04), which asks how far to feather the
    * selection and feathers it once the artist says; cancelling asks nothing
    * of the engine.
    */
@@ -932,8 +932,8 @@ export const studioCommands = createRegistry<StudioContext>(
         if (layer) context.confirmClear(layer)
       },
     },
-    // Filters (18) open on the layer and wait in a dialog for their settings;
-    // the dialog is the engine's open filter, not a state of its own.
+    // Filters (18) open on the layer and wait in a card for their settings;
+    // the card is the engine's open filter, not a state of its own.
     ...(Object.keys(FILTER_LABELS) as FilterKind[]).map(
       (kind): StudioCommand => ({
         id: `filter.${kind}`,
