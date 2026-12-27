@@ -10,7 +10,14 @@ import {
   PlusIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
-import { Fragment, type ReactNode, type Ref, useEffect, useRef } from "react"
+import {
+  Fragment,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 
 import {
   Select,
@@ -35,7 +42,7 @@ import { findSummary, layerRows } from "../lib/layer-tree"
 import type { RunCommand } from "../lib/studio-commands"
 import { useLayerDrag } from "../lib/use-layer-drag"
 import { IconButton } from "./icon-button"
-import { LayerRow, LiftedRow } from "./layer-row"
+import { LayerRow, LiftedRow, type RowStep } from "./layer-row"
 import { SliderSetting } from "./slider-setting"
 
 export type LayerSheetProps = {
@@ -77,9 +84,34 @@ export function LayerSheet({
   const { list, drag, onPointerDown } = useLayerDrag(
     rows,
     (id, { index, parentId }) =>
-      void engine.dispatch({ type: "moveLayer", id, index, parentId })
+      void engine.dispatch({ type: "moveLayer", id, index, parentId }),
+    (id) => closedGroups.has(id) && onToggleGroup(id)
   )
   const lifted = drag && rows.find((row) => row.layer.id === drag.id)
+
+  /** Where the focus last was, while `active` was the active layer. */
+  const [reached, setReached] = useState({ id: "", active: "" })
+  // Tab comes to the active row, or back to the one it left. Either can have
+  // gone since, or be in a group that is closed.
+  const tabStop = (
+    rows.find(
+      ({ layer }) => layer.id === reached.id && reached.active === activeLayerId
+    ) ??
+    rows.find(({ layer }) => layer.id === activeLayerId) ??
+    rows[0]
+  )?.layer.id
+  const stepFrom = (at: number, to: RowStep) => {
+    const next = {
+      up: at - 1,
+      down: at + 1,
+      group: rows.findIndex(({ layer }) => layer.id === rows[at].parentId),
+    }[to]
+    const stop =
+      list.current?.querySelectorAll<HTMLElement>("[data-row-stop]")[next]
+    stop?.focus({ preventScroll: true })
+    // The whole of the row, and not only the caret a group is focused by.
+    stop?.closest("[data-layer-row]")?.scrollIntoView({ block: "nearest" })
+  }
 
   // A sheet that has gone cannot leave a layer picked out behind it.
   useEffect(
@@ -116,6 +148,8 @@ export function LayerSheet({
         */}
         <div
           ref={list}
+          role="treegrid"
+          aria-label="Layers"
           data-testid="layer-list"
           className="scroll-rounded h-full overflow-y-auto overscroll-contain [--scroll-inset:0.25rem]"
           onPointerLeave={(event) => {
@@ -123,8 +157,8 @@ export function LayerSheet({
               void engine.dispatch({ type: "highlightLayer", id: null })
           }}
         >
-          <div className="relative">
-            {rows.map((row) => (
+          <div role="rowgroup" className="relative">
+            {rows.map((row, at) => (
               <LayerRow
                 key={row.layer.id}
                 engine={engine}
@@ -134,6 +168,11 @@ export function LayerSheet({
                 paintingMask={row.layer.id === masked}
                 dragging={row.layer.id === drag?.id}
                 dropInside={row.layer.id === drag?.drop?.into}
+                tabStop={row.layer.id === tabStop}
+                onReached={() =>
+                  setReached({ id: row.layer.id, active: activeLayerId })
+                }
+                onStep={(to) => stepFrom(at, to)}
                 onToggleOpen={() => onToggleGroup(row.layer.id)}
                 onPointerDown={(event) => onPointerDown(event, row.layer.id)}
                 canRun={canRun}

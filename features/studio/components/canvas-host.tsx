@@ -1,5 +1,6 @@
 "use client"
 
+import { ImageIcon } from "@phosphor-icons/react"
 import {
   useCallback,
   useEffect,
@@ -692,6 +693,14 @@ export function CanvasHost({
       runStudioCommand(id, { ...latestContext.current, layerId }),
     []
   )
+  /** Puts the pen on a layer's mask, giving it one if it has none. */
+  async function paintMask(id: string) {
+    // What offers it can outlast the layer.
+    const layer = engine && findSummary(engine.getSnapshot().layers, id)
+    if (!layer) return
+    if (!layer.mask) await engine.dispatch({ type: "addMask", id })
+    await engine.dispatch({ type: "selectMask", id })
+  }
   const { selectionStyle, shapeStyle, tool } = snapshot
   const shapeOptions = useMemo(
     () => shapeStyleOf({ selectionStyle, shapeStyle, tool }),
@@ -939,24 +948,23 @@ export function CanvasHost({
           else if (selected.kind === "raster" && selected.image && !intoMask)
             // The refusal is where most artists meet this, so it carries the
             // way through rather than only naming the wall. The mask is named
-            // too: it is the undoable way to hide part of a picture, and the
-            // conversion is not. Two short lines, because a toast that has to
-            // be studied is one the artist dismisses unread.
+            // too, and offered first: it hides part of a picture and leaves
+            // the picture as it was, which the conversion does not (22k).
             toast.info(
               <>
-                <strong>{selected.name}</strong> is a placed photo. Paint on it
-                and your marks change the photo. A mask hides parts without
-                changing it.
+                {selected.name} is a placed photo. Paint on it and your marks
+                change the photo. A mask hides parts without changing it.
               </>,
               {
                 id: "image-layer",
+                icon: <ImageIcon className="size-4 text-ink-2" />,
+                cancel: {
+                  label: "Add mask",
+                  onClick: () => void paintMask(selected.id),
+                },
                 action: {
                   label: "Paint on it",
-                  onClick: () =>
-                    void engine?.dispatch({
-                      type: "makeLayerPaintable",
-                      id: selected.id,
-                    }),
+                  onClick: () => runCommand("layer.makePaintable", selected.id),
                 },
               }
             )

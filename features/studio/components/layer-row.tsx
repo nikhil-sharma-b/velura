@@ -10,6 +10,7 @@ import {
   LockOpenIcon,
 } from "@phosphor-icons/react"
 import {
+  type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useRef,
@@ -17,6 +18,7 @@ import {
 } from "react"
 
 import { blendModes, type Engine, type LayerSummary } from "@/engine"
+import { lastInputWasPointer } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import { type LayerRow as Row, leafCount } from "../lib/layer-tree"
@@ -109,10 +111,17 @@ function Lead({ row, children }: { row: Row; children?: ReactNode }) {
   )
 }
 
+/** Which way the arrows go from a row. */
+export type RowStep = "up" | "down" | "group"
+
 /**
  * One layer in the sheet. The row is the button that makes it active, with its
  * own controls on top; a group is never active, so its row only opens, by the
  * caret.
+ *
+ * For the keyboard that button, or the caret, stands for the row: Tab comes to
+ * one row of the list, then to its lock and eye, and the keys below do the
+ * rest from any of them (22a).
  */
 export function LayerRow({
   engine,
@@ -122,6 +131,9 @@ export function LayerRow({
   paintingMask,
   dragging,
   dropInside,
+  tabStop,
+  onReached,
+  onStep,
   onToggleOpen,
   onPointerDown,
   canRun,
@@ -138,6 +150,11 @@ export function LayerRow({
   dragging: boolean
   /** What is being dragged would land in this group. */
   dropInside: boolean
+  /** The one row of the list that Tab comes to. */
+  tabStop: boolean
+  /** The focus is on the row, or on something in it. */
+  onReached(): void
+  onStep(to: RowStep): void
   onToggleOpen(): void
   onPointerDown(event: ReactPointerEvent<HTMLElement>): void
   canRun(id: string, layerId: string): boolean
@@ -150,6 +167,15 @@ export function LayerRow({
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [empty, setEmpty] = useState(false)
+  /**
+   * A key brought the focus here, not a press. A row that was only pressed
+   * leaves the arrows to the canvas, which they pan.
+   */
+  const [keyed, setKeyed] = useState(false)
+  const stop = useRef<HTMLButtonElement>(null)
+  const tabIndex = tabStop ? 0 : -1
+  /** The pointer is on the layer it asks about; the keyboard is told which. */
+  const called = keyed ? name : group ? "group" : "layer"
 
   const highlight = (id: string | null) =>
     void engine.dispatch({ type: "highlightLayer", id })
@@ -164,17 +190,54 @@ export function LayerRow({
   }
   const touched = useRef(false)
 
+  /** What a key does to the row, if anything. */
+  const onKey = (event: KeyboardEvent): (() => void) | undefined => {
+    const { key, shiftKey } = event
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (key === "ContextMenu" || (key === "F10" && shiftKey))
+      return () => setMenuOpen(true)
+    if (shiftKey) return
+    if (key === "F2") return () => setRenaming(true)
+    if (!keyed) return
+    if (key === "ArrowUp") return () => onStep("up")
+    if (key === "ArrowDown") return () => onStep("down")
+    if (key === "ArrowLeft")
+      return group && open ? onToggleOpen : () => onStep("group")
+    // Taken where there is nothing to open too, or it would pan the canvas.
+    if (key === "ArrowRight")
+      return () => {
+        if (group && !open) onToggleOpen()
+      }
+  }
+
   return (
     <div
+      role="row"
+      aria-level={row.depth + 1}
+      aria-selected={active}
+      aria-expanded={group ? open : undefined}
       data-layer-row
       data-testid={`layer-row-${name}`}
       data-active={active || undefined}
       data-hidden={!!hiddenBy || undefined}
       data-dragging={dragging || undefined}
       data-drop-inside={dropInside || undefined}
+      onFocus={(event) => {
+        // What opens from the row is not on it, though React says so.
+        if (!event.currentTarget.contains(event.target)) return
+        setKeyed(!lastInputWasPointer())
+        onReached()
+      }}
+      onKeyDown={(event) => {
+        const on = event.target as Element
+        if (!event.currentTarget.contains(on) || on.closest("input")) return
+        const act = onKey(event)
+        if (!act) return
+        event.preventDefault()
+        act()
+      }}
       onClick={(event) => {
         const on = event.target as Element
-        // What opens from the row is not on it, though React says so.
         if (!event.currentTarget.contains(on)) return
         if (on.closest("button:not([data-select]), input")) return
         if (on.closest("[data-mask]")) runCommand("layer.mask", layer.id)
@@ -195,6 +258,7 @@ export function LayerRow({
         const on = event.target as Element
         if (!event.currentTarget.contains(on)) return
         touched.current = event.pointerType === "touch"
+        setKeyed(false)
         if (on.closest("button:not([data-select]), input")) return
         if (touched.current)
           press.current = window.setTimeout(() => highlight(layer.id), HOLD_MS)
@@ -209,134 +273,157 @@ export function LayerRow({
         dragging && "opacity-35"
       )}
     >
-      {!group && (
-        <button
-          type="button"
-          data-select
-          aria-label={`${active ? "Selected" : "Select"} ${name}`}
-          className="focus-ring-inset absolute! inset-0 cursor-default"
-        />
-      )}
-      {dropInside && (
-        <span className="pointer-events-none absolute inset-1 rounded-md border border-vermilion bg-vermilion/10" />
-      )}
-      {menuOpen && (
-        <span className="pointer-events-none absolute inset-0.5 rounded-md border border-ink-2" />
-      )}
-      <Lead row={row}>
-        {group && (
+      <div role="gridcell" className="contents">
+        {group ? (
+          <span className="pointer-events-none absolute inset-0.5 rounded-md border-focus-ring group-has-[[data-row-stop]:focus-visible]/row:border-2" />
+        ) : (
           <button
+            ref={stop}
             type="button"
-            aria-label={`${open ? "Close" : "Open"} ${name}`}
-            aria-expanded={open}
-            onClick={onToggleOpen}
-            className="relative grid size-4 place-items-center rounded-xs after:absolute after:-inset-x-1.5 after:-inset-y-3"
-          >
-            {open ? (
-              <CaretDownIcon className="-m-0.5 size-5" />
-            ) : (
-              <CaretRightIcon className="-m-0.5 size-5" />
-            )}
-          </button>
+            data-row-stop
+            data-select
+            tabIndex={tabIndex}
+            aria-label={`${active ? "Selected" : "Select"} ${name}`}
+            className="focus-ring-inset absolute! inset-0 cursor-default"
+          />
         )}
-      </Lead>
-      <Thumbnails
-        engine={engine}
-        row={row}
-        paintingMask={paintingMask}
-        onEmpty={setEmpty}
-      />
-      {/* Room for the button a finger opens the menu with. */}
-      <div
-        className={cn(
-          "relative min-w-0 flex-1",
-          active && !renaming && "pointer-coarse:pr-9"
+        {dropInside && (
+          <span className="pointer-events-none absolute inset-1 rounded-md border border-vermilion bg-vermilion/10" />
         )}
-      >
+        {menuOpen && (
+          <span className="pointer-events-none absolute inset-0.5 rounded-md border border-ink-2" />
+        )}
+        <Lead row={row}>
+          {group && (
+            <button
+              ref={stop}
+              type="button"
+              data-row-stop
+              tabIndex={tabIndex}
+              aria-label={`${open ? "Close" : "Open"} ${name}`}
+              aria-expanded={open}
+              onClick={onToggleOpen}
+              // Its ring is the row's, above.
+              className="relative grid size-4 place-items-center rounded-xs outline-none after:absolute after:-inset-x-1.5 after:-inset-y-3"
+            >
+              {open ? (
+                <CaretDownIcon className="-m-0.5 size-5" />
+              ) : (
+                <CaretRightIcon className="-m-0.5 size-5" />
+              )}
+            </button>
+          )}
+        </Lead>
+        <Thumbnails
+          engine={engine}
+          row={row}
+          paintingMask={paintingMask}
+          onEmpty={setEmpty}
+        />
+        {/* Room for the button a finger opens the menu with. */}
         <div
           className={cn(
-            "flex flex-col gap-0.5",
-            renaming &&
-              "rounded-[4px] border border-ink bg-paper-raised px-1.5 py-0.5"
+            "relative min-w-0 flex-1",
+            active && !renaming && "pointer-coarse:pr-9"
           )}
         >
-          {renaming ? (
-            <NameField
-              name={name}
-              onDone={(typed) => {
-                setRenaming(false)
-                if (typed && typed !== name)
-                  void engine.dispatch({
-                    type: "setLayer",
-                    id: layer.id,
-                    name: typed,
-                  })
-              }}
-            />
-          ) : (
-            <span
-              onDoubleClick={() => setRenaming(true)}
-              className="truncate text-label leading-4 group-data-hidden/row:text-ink-3"
-            >
-              {name}
-            </span>
-          )}
-          <span
+          <div
             className={cn(
-              "truncate text-meta leading-[15px]",
-              dropInside || paintingMask
-                ? "text-vermilion-ink"
-                : "text-ink-2 group-data-hidden/row:text-ink-3"
+              "flex flex-col gap-0.5",
+              renaming &&
+                "rounded-[4px] border border-ink bg-paper-raised px-1.5 py-0.5"
             )}
           >
-            {dropInside
-              ? "Drop to move inside"
-              : paintingMask
-                ? "Painting the mask"
-                : metaOf(layer)}
-          </span>
+            {renaming ? (
+              <NameField
+                name={name}
+                // Leaving it is what ends it. A key that began it goes on from
+                // the row.
+                onLeave={(field) =>
+                  keyed ? stop.current?.focus() : field.blur()
+                }
+                onDone={(typed) => {
+                  setRenaming(false)
+                  if (typed && typed !== name)
+                    void engine.dispatch({
+                      type: "setLayer",
+                      id: layer.id,
+                      name: typed,
+                    })
+                }}
+              />
+            ) : (
+              <span
+                onDoubleClick={() => setRenaming(true)}
+                className="truncate text-label leading-4 group-data-hidden/row:text-ink-3"
+              >
+                {name}
+              </span>
+            )}
+            <span
+              className={cn(
+                "truncate text-meta leading-[15px]",
+                dropInside || paintingMask
+                  ? "text-vermilion-ink"
+                  : "text-ink-2 group-data-hidden/row:text-ink-3"
+              )}
+            >
+              {dropInside
+                ? "Drop to move inside"
+                : paintingMask
+                  ? "Painting the mask"
+                  : metaOf(layer)}
+            </span>
+          </div>
         </div>
+        <LayerMenu
+          layer={layer}
+          active={active}
+          empty={empty}
+          open={menuOpen}
+          onOpenChange={setMenuOpen}
+          onReturnFocus={() => stop.current?.focus()}
+          canRun={canRun}
+          runCommand={runCommand}
+        />
       </div>
-      <LayerMenu
-        layer={layer}
-        active={active}
-        empty={empty}
-        open={menuOpen}
-        onOpenChange={setMenuOpen}
-        canRun={canRun}
-        runCommand={runCommand}
-      />
-      {group ? (
-        <span className="size-7 shrink-0" />
-      ) : (
+      <div role="gridcell" className="contents">
+        {group ? (
+          <span className="size-7 shrink-0" />
+        ) : (
+          <IconButton
+            label={`${locked ? "Unlock" : "Lock"} ${called}`}
+            aria-label={`${locked ? "Unlock" : "Lock"} ${name}`}
+            size="icon-sm"
+            tabIndex={tabIndex}
+            onClick={() => runCommand("layer.toggleLock", layer.id)}
+            className={cn(
+              !locked &&
+                !menuOpen &&
+                "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+              // Without a hover, the row in hand is the one that shows it.
+              !locked && active && "[@media(hover:none)]:opacity-100"
+            )}
+          >
+            {locked ? (
+              <LockIcon className="size-5" />
+            ) : (
+              <LockOpenIcon className="size-5" />
+            )}
+          </IconButton>
+        )}
+      </div>
+      <div role="gridcell" className="contents">
         <IconButton
-          label={locked ? "Unlock layer" : "Lock layer"}
-          aria-label={`${locked ? "Unlock" : "Lock"} ${name}`}
+          label={`${layer.visible ? "Hide" : "Show"} ${called}`}
+          aria-label={`${layer.visible ? "Hide" : "Show"} ${name}`}
           size="icon-sm"
-          onClick={() => runCommand("layer.toggleLock", layer.id)}
-          className={cn(
-            !locked &&
-              !menuOpen &&
-              "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
-            // Without a hover, the row in hand is the one that shows it.
-            !locked && active && "[@media(hover:none)]:opacity-100"
-          )}
+          tabIndex={tabIndex}
+          onClick={() => runCommand("layer.toggleVisible", layer.id)}
         >
-          {locked ? (
-            <LockIcon className="size-5" />
-          ) : (
-            <LockOpenIcon className="size-5" />
-          )}
+          <VisibilityIcon visible={layer.visible} />
         </IconButton>
-      )}
-      <IconButton
-        label={`${layer.visible ? "Hide" : "Show"} ${group ? "group" : "layer"}`}
-        aria-label={`${layer.visible ? "Hide" : "Show"} ${name}`}
-        size="icon-sm"
-        onClick={() => runCommand("layer.toggleVisible", layer.id)}
-      >
-        <VisibilityIcon visible={layer.visible} />
-      </IconButton>
+      </div>
     </div>
   )
 }
@@ -347,9 +434,12 @@ const VisibilityIcon = ({ visible }: { visible: boolean }) =>
 /** The name, typed over in place. Enter and leaving keep it, Escape does not. */
 function NameField({
   name,
+  onLeave,
   onDone,
 }: {
   name: string
+  /** A key has ended it, and the focus is to go. */
+  onLeave(field: HTMLInputElement): void
   onDone(typed: string | null): void
 }) {
   const abandoned = useRef(false)
@@ -367,7 +457,7 @@ function NameField({
         // Escape is for this first, and not for what else it would close.
         event.preventDefault()
         abandoned.current = event.key === "Escape"
-        event.currentTarget.blur()
+        onLeave(event.currentTarget)
       }}
       className="h-4 w-full min-w-0 bg-transparent p-0 text-label leading-4 text-ink outline-none select-text"
     />

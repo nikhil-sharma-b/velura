@@ -366,7 +366,8 @@ test("a right-click opens a layer's menu without making it active", async ({
     /^Move, scale or rotate/,
     "Flip horizontally",
     "Flip vertically",
-    /^Filters/,
+    // Once the stroke is in its thumbnail: until then the layer is empty.
+    /^Filters(?!Empty)/,
     "Clear layer",
     "Delete layer",
   ])
@@ -377,14 +378,127 @@ test("a right-click opens a layer's menu without making it active", async ({
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
-  // The keyboard has a button for it.
-  await row(page, "Layer 1")
-    .getByRole("button", { name: /^More for/ })
-    .focus()
-  await page.keyboard.press("Enter")
+  // The keyboard has a key for it, and gets the row back.
+  const select = page.getByRole("button", { name: "Selected Layer 1" })
+  await select.focus()
+  await page.keyboard.press("Shift+F10")
   await expect(menu).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(menu).toHaveCount(0)
+  await expect(select).toBeFocused()
+})
+
+test("the list is one Tab stop: the arrows go between rows, and Tab to a row's lock and eye", async ({
+  page,
+}) => {
+  await openSheet(page, 3)
+  await sheet(page).getByRole("button", { name: "Group active layer" }).click()
+  const group = sheet(page).locator("[data-layer-row][aria-expanded]")
+  const caret = group.locator("[data-row-stop]")
+  await expect(rows(page)).resolves.toHaveLength(4)
+  await page.mouse.move(600, 500)
+
+  // Tab comes to the active layer, though a group and its caret lie above it.
+  const press = (key: string) => page.keyboard.press(key)
+  const named = (name: string) =>
+    sheet(page).getByRole("button", { name, exact: true })
+  await named("Collapse layers").focus()
+  await press("Tab")
+  await expect(named("Selected Layer 3")).toBeFocused()
+  await press("ArrowDown")
+  await expect(named("Select Layer 2")).toBeFocused()
+  await expect(row(page, "Layer 3")).toHaveAttribute("data-active", "true")
+
+  await press("Tab")
+  const lock = named("Lock Layer 2")
+  await expect(lock).toBeFocused()
+  await expect(lock).toHaveCSS("opacity", "1")
+  // By name, as the one before it is still fading.
+  const tooltip = (name: string) => page.getByRole("tooltip", { name })
+  await expect(tooltip("Lock Layer 2")).toBeVisible()
+  await press("Tab")
+  await expect(named("Hide Layer 2")).toBeFocused()
+  await expect(tooltip("Hide Layer 2")).toBeVisible()
+  await press("Tab")
+  await expect(page.getByRole("combobox", { name: "Blend mode" })).toBeFocused()
+
+  // Back to the row it left. The ends of the list are where it stops.
+  await press("Shift+Tab")
+  await press("Shift+Tab")
+  await press("Shift+Tab")
+  await expect(named("Select Layer 2")).toBeFocused()
+  await press("ArrowDown")
+  await press("ArrowDown")
+  await expect(named("Select Layer 1")).toBeFocused()
+
+  await press("Enter")
+  await expect(row(page, "Layer 1")).toHaveAttribute("data-active", "true")
+  await expect(named("Selected Layer 1")).toBeFocused()
+
+  await press("F2")
+  await page.keyboard.type("Paper")
+  await press("Enter")
+  await expect(named("Selected Paper")).toBeFocused()
+
+  // To its group, which closes and opens.
+  await press("ArrowUp")
+  await press("ArrowUp")
+  await expect(named("Select Layer 3")).toBeFocused()
+  await press("ArrowLeft")
+  await expect(caret).toBeFocused()
+  await press("ArrowLeft")
+  await expect(caret).toHaveAttribute("aria-expanded", "false")
+  await expect(row(page, "Layer 3")).toHaveCount(0)
+  await press("ArrowDown")
+  await expect(named("Select Layer 2")).toBeFocused()
+  await press("ArrowUp")
+  await press("ArrowRight")
+  await expect(row(page, "Layer 3")).toBeVisible()
+  await expect(caret).toBeFocused()
+})
+
+test("a row that was clicked leaves the arrows to the canvas, and names no layer in its tooltip", async ({
+  page,
+}) => {
+  await openSheet(page, 2)
+  await row(page, "Layer 2").click()
+  await page.keyboard.press("ArrowDown")
+  await expect(
+    page.getByRole("button", { name: "Select Layer 1" })
+  ).not.toBeFocused()
+  const lock = (await page
+    .getByRole("button", { name: "Lock Layer 2" })
+    .boundingBox())!
+  await page.mouse.move(lock.x + 14, lock.y + 14, { steps: 10 })
+  await expect(page.getByRole("tooltip")).toHaveText("Lock layer")
+})
+
+test("a closed group opens once a row has been held over its middle", async ({
+  page,
+}) => {
+  await openSheet(page, 2)
+  await sheet(page).getByRole("button", { name: "Group active layer" }).click()
+  const group = sheet(page).locator("[data-layer-row][aria-expanded]")
+  const inside = row(page, "Layer 2")
+  await group.locator("[data-row-stop]").click()
+  await expect(inside).toHaveCount(0)
+
+  // Gone before the time is up, and beside it rather than over its middle.
+  await pull(page, row(page, "Layer 1"), group, 0.5)
+  await expect(group).toHaveAttribute("data-drop-inside", "true")
+  await page.waitForTimeout(200)
+  const box = (await group.boundingBox())!
+  await page.mouse.move(box.x + 150, box.y + 4)
+  await page.waitForTimeout(800)
+  await expect(inside).toHaveCount(0)
+
+  await page.mouse.move(box.x + 150, box.y + 26)
+  await expect(inside).toBeVisible()
+  await expect(group).toHaveAttribute("data-drop-inside", "true")
+  await page.mouse.up()
+  await expect(row(page, "Layer 1")).toHaveAttribute("aria-level", "2")
+  // At the top of the group.
+  expect((await rows(page)).slice(1)).toEqual(["Layer 1", "Layer 2"])
 })
 
 test("a menu dims what a layer can't take, and says why it can't be filtered", async ({

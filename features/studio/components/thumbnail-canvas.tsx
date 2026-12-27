@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 
 import type { Engine } from "@/engine"
 
@@ -14,25 +14,25 @@ export function ThumbnailCanvas({
   id,
   edge,
   className,
-  onEmpty,
+  onDrawn,
 }: {
   engine: Pick<Engine, "attachThumbnail">
   id: string
   edge: number
   className?: string
   /** Must be stable, such as a state setter: a new one reattaches the canvas. */
-  onEmpty?(empty: boolean): void
+  onDrawn?(drawn: { empty: boolean }): void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
+  // Before the first paint, as the engine draws at once where it can: a tile
+  // that waits for its picture is only for when it can't.
+  useLayoutEffect(() => {
     const element = canvas.current
     if (!element) return
     const density = Math.min(2, window.devicePixelRatio || 1)
     element.width = element.height = Math.round(edge * density)
-    return engine.attachThumbnail(id, element, (drawn) =>
-      onEmpty?.(drawn.empty)
-    )
-  }, [engine, id, edge, onEmpty])
+    return engine.attachThumbnail(id, element, onDrawn)
+  }, [engine, id, edge, onDrawn])
   return (
     <canvas
       ref={canvas}

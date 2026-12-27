@@ -23,9 +23,9 @@ import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 
 /**
- * What can be done to one layer: a right-click on its row opens it. The button
- * it hangs from is for whoever has no right button, so it shows on the active
- * row under a finger, and wherever the keyboard finds it.
+ * What can be done to one layer: a right-click on its row opens it, or the
+ * keyboard's context key. The button it hangs from is for whoever has neither,
+ * so it shows only on the active row under a finger.
  */
 export function LayerMenu({
   layer,
@@ -33,6 +33,7 @@ export function LayerMenu({
   empty,
   open,
   onOpenChange,
+  onReturnFocus,
   canRun,
   runCommand,
 }: {
@@ -42,6 +43,8 @@ export function LayerMenu({
   empty: boolean
   open: boolean
   onOpenChange(open: boolean): void
+  /** A key has closed it: the focus goes back to the row. */
+  onReturnFocus(): void
   /** Whether a command would do anything to a layer. */
   canRun(id: string, layerId: string): boolean
   runCommand: RunCommand
@@ -68,11 +71,12 @@ export function LayerMenu({
           label="More"
           aria-label={`More for ${layer.name}`}
           size="icon-sm"
+          tabIndex={-1}
           className={
             // Out of the pointer's way, and out of sight: no frame draws it.
             active
-              ? "pointer-events-none absolute top-3 right-20 opacity-0 focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
-              : "pointer-events-none absolute top-3 right-20 opacity-0 focus-visible:opacity-100"
+              ? "pointer-events-none absolute top-3 right-20 opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
+              : "pointer-events-none absolute top-3 right-20 opacity-0"
           }
         >
           <DotsThreeIcon className="size-5" />
@@ -84,8 +88,11 @@ export function LayerMenu({
         alignOffset={-39}
         sideOffset={13}
         className="w-55"
+        // The context key can ask twice, and the second time finds the menu.
+        onContextMenu={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
-          if (lastInputWasPointer()) event.preventDefault()
+          event.preventDefault()
+          if (!lastInputWasPointer()) onReturnFocus()
           next.current?.()
           next.current = null
         }}

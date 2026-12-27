@@ -175,6 +175,47 @@ test("the refusal offers the way through, and the panel offers it too", async ({
   await expect(page.getByText("is a placed photo")).toBeHidden()
 })
 
+test("the refusal offers a mask first, which takes the pen and leaves the photo a photo", async ({
+  page,
+}) => {
+  const layers = await openStudio(page)
+  await layers.locator('input[type="file"]').setInputFiles({
+    name: "Reference.png",
+    mimeType: "image/png",
+    buffer: redPng(),
+  })
+  const row = page.getByTestId("layer-row-Reference")
+  await expect(row).toContainText("Photo · Normal")
+
+  const canvas = page.getByRole("img", { name: "Drawing canvas" })
+  await canvas.click({ position: { x: 300, y: 300 } })
+  const toast = page.locator("[data-sonner-toast]")
+  await expect(toast.getByRole("button")).toHaveText([
+    "Add mask",
+    "Paint on it",
+  ])
+  await toast.getByRole("button", { name: "Add mask" }).click()
+  await expect(toast).toHaveCount(0)
+  await expect(row).toContainText("Painting the mask")
+  await expect(page.getByTestId("thumbnail-Reference mask")).toHaveAttribute(
+    "data-painting",
+    "true"
+  )
+  await expect(
+    layers.getByRole("button", { name: "Paint the layer" })
+  ).toHaveAttribute("aria-pressed", "true")
+
+  // The mask takes the stroke, so nothing is refused, and one undo is enough
+  // to be rid of each.
+  await canvas.click({ position: { x: 320, y: 320 } })
+  await expect(toast).toHaveCount(0)
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(row).toContainText("Painting the mask")
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(row).toContainText("Photo · Normal")
+  await expect(page.getByTestId("thumbnail-Reference mask")).toHaveCount(0)
+})
+
 test("a placed image can be moved from the panel, and the move cancelled", async ({
   page,
 }) => {

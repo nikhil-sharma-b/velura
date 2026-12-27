@@ -231,3 +231,46 @@ test("a vector layer's row shows the shapes on it", async ({ page }) => {
   await page.getByRole("button", { name: "Clear", exact: true }).click()
   await expect(row).toHaveAttribute("data-state", "empty")
 })
+
+test("a thumbnail is a plain tile until the engine draws it, and its row is all there", async ({
+  page,
+}) => {
+  // Stands in for an engine that is busy: a canvas it is given in the sheet
+  // can't be drawn on until it is let go.
+  await page.addInitScript(() => {
+    const held = window as { held?: boolean }
+    held.held = true
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      ...args: Parameters<typeof getContext>
+    ) {
+      return held.held && this.closest("[data-layer-row]")
+        ? null
+        : getContext.apply(this, args)
+    } as typeof getContext
+  })
+  const layers = await openStudio(page)
+  await (
+    await stroke(page, 200, 600)
+  )()
+  const first = layers.getByTestId("thumbnail-Layer 1")
+  const tile = first.locator("> span")
+  await expect(first).toHaveAttribute("data-state", "loading")
+  await expect(tile).toHaveCSS("background-color", "rgb(222, 215, 201)")
+  await expect(first.locator("canvas")).toHaveCSS("opacity", "0")
+  await expect(layers.getByText("Normal · 100%")).toBeVisible()
+  await expect(
+    layers.getByRole("button", { name: "Hide Layer 1" })
+  ).toBeVisible()
+
+  await page.evaluate(() => {
+    ;(window as { held?: boolean }).held = false
+  })
+  await (
+    await stroke(page, 300, 700)
+  )()
+  await expect(first).toHaveAttribute("data-state", "shown")
+  await expect(first.locator("canvas")).toHaveCSS("opacity", "1")
+  await expect(tile).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+})
