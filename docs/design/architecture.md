@@ -451,6 +451,7 @@ What each kind of row shows, decided rather than inherited:
 | Group | Its visible children flattened as the group draws them, without the group's own opacity, blend or mask; a folder badge marks it. |
 | Mask | A second thumbnail beside its layer: white reveals, black hides. A new mask is all white, not empty. Outlined while it is being painted. |
 | Clipped layer | Its own pixels, with a clip mark before the thumbnail: what it holds, not what the clip lets through. |
+| Not drawn yet | A plain hairline tile, which its first picture fades into over 120 ms. The rest of the row does not wait for it. |
 | Empty | A dashed outline with no picture. "Empty" is history's index holding no tiles for it, so a layer erased back to nothing is empty again. |
 | Hidden | The picture faded; a slashed eye when hidden by its own eye, no eye when hidden by a group around it. |
 

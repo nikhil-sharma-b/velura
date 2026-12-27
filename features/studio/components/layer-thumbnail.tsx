@@ -1,7 +1,7 @@
 "use client"
 
 import { ImageIcon, FolderSimpleIcon, PenNibIcon } from "@phosphor-icons/react"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import {
   Tooltip,
@@ -29,7 +29,8 @@ const BADGES = { vector: PenNibIcon, photo: ImageIcon }
  *
  * Empty and hidden are both states a reader must tell apart from work at a
  * glance, and neither is a picture: empty is a dashed outline with nothing in
- * it, hidden is the picture faded.
+ * it, hidden is the picture faded. Until the engine has drawn it, it is a plain
+ * tile that the picture then fades into (22g).
  */
 export function LayerThumbnail({
   engine,
@@ -52,7 +53,13 @@ export function LayerThumbnail({
   /** Hears whether the layer has anything on it; must be stable. */
   onEmpty?(empty: boolean): void
 }) {
-  const [empty, setEmpty] = useState(false)
+  const [state, setState] = useState<"loading" | "empty" | "shown">("loading")
+  const onDrawn = useCallback(
+    (drawn: { empty: boolean }) => setState(drawn.empty ? "empty" : "shown"),
+    []
+  )
+  const empty = state === "empty"
+  const loading = !folder && state === "loading"
   useEffect(() => onEmpty?.(empty), [empty, onEmpty])
   const Badge = badge && BADGES[badge]
   return (
@@ -64,7 +71,7 @@ export function LayerThumbnail({
         <span
           data-testid={`thumbnail-${label}`}
           // Hidden wins; an empty hidden layer still draws its outline.
-          data-state={hiddenBy ? "hidden" : empty ? "empty" : "shown"}
+          data-state={hiddenBy ? "hidden" : folder ? "shown" : state}
           data-hidden-by={hiddenBy || undefined}
           data-painting={painting || undefined}
           className={cn(
@@ -75,7 +82,11 @@ export function LayerThumbnail({
           <span
             className={cn(
               "grid size-full place-items-center overflow-hidden rounded-sm",
-              folder ? "bg-ink/5" : !empty && "border border-ink/12",
+              folder && "bg-ink/5",
+              !folder &&
+                !empty &&
+                "border transition-colors duration-tooltip ease-appear",
+              loading ? "border-transparent bg-hairline" : "border-ink/12",
               hiddenBy && "opacity-40"
             )}
           >
@@ -87,8 +98,12 @@ export function LayerThumbnail({
                   engine={engine}
                   id={id}
                   edge={THUMBNAIL_EDGE}
-                  onEmpty={setEmpty}
-                  className={cn("rounded-[5px]", empty && "invisible")}
+                  onDrawn={onDrawn}
+                  className={cn(
+                    "rounded-[5px] transition-opacity duration-tooltip ease-appear",
+                    loading && "opacity-0",
+                    empty && "invisible"
+                  )}
                 />
                 {empty && <EmptyOutline />}
               </>

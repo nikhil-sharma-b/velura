@@ -16,6 +16,8 @@ const LIFT_AFTER = 4
 export const HOLD_MS = 400
 /** How far a resting finger may drift: past it, it scrolls the list. */
 const HELD_STILL = 8
+/** How long a lifted row is held over a closed group before it opens. */
+const OPENS_AFTER_MS = 600
 /** This near an end of the list, a lifted row scrolls it. */
 const SCROLL_WITHIN = 28
 const SCROLL_STEP = 6
@@ -37,16 +39,20 @@ export type LayerDrag = Readonly<{
  *
  * A mouse or a pen lifts the row by pulling it. A finger scrolls the list that
  * way, so it holds the row still first. Escape puts the row back.
+ *
+ * `onHover` hears of a group that a row has been held over the middle of, to
+ * open it.
  */
 export function useLayerDrag(
   rows: readonly LayerRow[],
-  onDrop: (id: string, drop: LayerDrop) => void
+  onDrop: (id: string, drop: LayerDrop) => void,
+  onHover: (groupId: string) => void
 ) {
   const list = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<LayerDrag | null>(null)
-  const latest = useRef({ rows, onDrop })
+  const latest = useRef({ rows, onDrop, onHover })
   useEffect(() => {
-    latest.current = { rows, onDrop }
+    latest.current = { rows, onDrop, onHover }
   })
   /** Ends the press in hand, if there is one. */
   const letGo = useRef<(() => void) | null>(null)
@@ -73,6 +79,8 @@ export function useLayerDrag(
     let lifted: LayerDrop | null | undefined
     let y = clientY
     let frame = 0
+    let over: string | null = null
+    let opens = 0
     holding.current = false
     const hold = touch
       ? window.setTimeout(() => (holding.current = true), HOLD_MS)
@@ -92,6 +100,16 @@ export function useLayerDrag(
         }
       }
       lifted = dropAt(latest.current.rows, id, y - box.top + element.scrollTop)
+      const into = lifted?.into ?? null
+      if (into !== over) {
+        over = into
+        window.clearTimeout(opens)
+        if (into)
+          opens = window.setTimeout(
+            () => latest.current.onHover(into),
+            OPENS_AFTER_MS
+          )
+      }
       const top = Math.min(
         Math.max(y - box.top + HANGS_BELOW, 0),
         box.height - ROW_HEIGHT
@@ -104,6 +122,7 @@ export function useLayerDrag(
     const end = () => {
       listeners.abort()
       window.clearTimeout(hold)
+      window.clearTimeout(opens)
       cancelAnimationFrame(frame)
       holding.current = false
       letGo.current = null
