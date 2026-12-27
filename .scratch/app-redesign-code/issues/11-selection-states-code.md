@@ -12,7 +12,11 @@
 - [ ] Polygonal lasso: placed points as 6 px paper squares with an ink line, the 2/4 dash to the pointer, and the first point as a 12 px paper circle with a 2 px vermilion ring while the pointer is within its close reach; the bar tip reads "Double-click closes"
 - [ ] With a selection tool in hand, held ⌥ is the subtract modifier and does not start the eyedropper (today the eyedropper takes it, so ⌥ never subtracts)
 - [ ] New selection crosshair (16 px ink, paper 70% halo; today the plain CSS crosshair) with a 13 px ink badge while a mode modifier is held: + (⇧), − (⌥), × (⇧⌥); the matching mode button lights (ink 8%)
-- [ ] Feather selection opens the shared filter card (filters 9d, 9g) with a live soft band, in place of the modal dialog
+- [x] Feather selection opens the shared filter card (filters 9d, 9g) with a live soft band, in place of the modal dialog
 - [ ] Without a selection the bar's Feather field stays in place in ink-3, not clickable, with the tooltip "Feather selection · Needs a selection" (today the option and its To layer button disappear; Copy selection to new layer stays on ⌘J and the palette)
 - [ ] Deselect, Invert selection and Copy selection to new layer get an availability rule (a selection exists), as Feather selection has, so the palette lists them in ink-3 with "Needs a selection" and their keys do nothing
 - [ ] Placed-photo and vector-object transforms use the 7c box and handles (ink line, 8 px paper squares, vermilion when snapped) in place of the gold and coral ones
+
+## Notes
+
+- The feather card was done in 27. Opening it from the bar's Feather field (9g) is 28's.

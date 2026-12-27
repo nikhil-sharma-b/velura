@@ -79,8 +79,7 @@ import {
 } from "./confirm-layer-dialog"
 import { EraserTrail } from "./eraser-trail"
 import { EyedropperLoupe } from "./eyedropper-loupe"
-import { FeatherDialog } from "./feather-dialog"
-import { FilterDialog } from "./filter-dialog"
+import { FeatherCard, LayerFilterCard } from "./filter-card"
 import {
   ImageTransform,
   LayerTransform,
@@ -381,7 +380,7 @@ export function CanvasHost({
     (sync === "saved" || (sync === "saving" && failure === "retried"))
   )
     setFailure(null)
-  // A selection that goes while the dialog is up (an undo by key) takes the
+  // A selection that goes while the card is up (an undo by key) takes the
   // question with it, rather than leaving it to reappear with the next one.
   const [featherFor, setFeatherFor] = useState(snapshot.selection)
   if (featherFor !== snapshot.selection) {
@@ -625,17 +624,20 @@ export function CanvasHost({
     !isViewPanButton(event) &&
     !eyedropper.over &&
     !event.altKey
+  /** A filter's settings are being chosen, or a feather's. */
+  const cardUp = !!snapshot.filter || featherOpen
   const edges = useStudioEdges({
     studio,
     canvas: canvasElement,
     inset: snapshot.rulersVisible ? RULER_SIZE : 0,
     zen,
     // A version on trial is taken back by its panel, so the panel stays, and
-    // so does a failed sync until it has been seen.
-    held:
-      openPanels.history || (failure === "unseen" && sync !== "offline")
-        ? "top"
-        : null,
+    // so does a failed sync until it has been seen. The filter card stands on
+    // the bottom edge.
+    held: {
+      top: openPanels.history || (failure === "unseen" && sync !== "offline"),
+      bottom: cardUp,
+    },
     paints,
   })
   const controlsAway = zen && !edges.peeking
@@ -647,8 +649,9 @@ export function CanvasHost({
   /** It lies over the corners the top and bottom edges have controls in. */
   const layersUp = openPanels.layers && edges.shown.right
 
-  // These belong to the bottom edge, and go for good when it does.
-  if (!edges.shown.bottom)
+  // These belong to the bottom edge, and go for good when it does. The filter
+  // card takes the place they stand in.
+  if (!edges.shown.bottom || cardUp)
     for (const panel of BOTTOM_EDGE_PANELS)
       if (openPanels[panel]) setPanelOpen(panel, false)
 
@@ -1268,16 +1271,22 @@ export function CanvasHost({
           </section>
         </div>
       )}
-      {engine && <FilterDialog engine={engine} open={snapshot.filter} />}
-      <FeatherDialog
-        open={featherOpen}
-        radius={featherRadius}
-        onOpenChange={setFeatherOpen}
-        onApply={(radius) => {
-          setFeatherRadius(radius)
-          void engine?.dispatch({ type: "featherSelection", radius })
-        }}
-      />
+      {engine && (
+        <>
+          <LayerFilterCard engine={engine} snapshot={snapshot} />
+          <FeatherCard
+            engine={engine}
+            snapshot={snapshot}
+            open={featherOpen}
+            initial={featherRadius}
+            onOpenChange={setFeatherOpen}
+            onApply={(radius) => {
+              setFeatherRadius(radius)
+              void engine.dispatch({ type: "featherSelection", radius })
+            }}
+          />
+        </>
+      )}
       <ConfirmLayerDialog
         confirming={confirming}
         onOpenChange={(open) => !open && setConfirming(null)}

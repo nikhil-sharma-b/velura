@@ -269,6 +269,105 @@ test("a locked or empty layer is not filtered", async ({ page }) => {
   ).toBeNull()
 })
 
+test("hidden, a preview gives way to the untouched pixels and keeps its settings", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paintBands(page, origin)
+  const original = await painted(page)
+  const filter: Filter = { kind: "hsl", hue: 90, saturation: 0, lightness: 0 }
+  await preview(page, filter)
+  const previewed = await painted(page)
+  const show = (shown: boolean) =>
+    page.evaluate(
+      (shown) => window.engine.dispatch({ type: "setFilterShown", shown }),
+      shown
+    )
+
+  await show(false)
+  expect(await painted(page)).toEqual(original)
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().filter)
+  ).toMatchObject({ filter, shown: false, previewing: false })
+  await show(true)
+  expect(await painted(page)).toEqual(previewed)
+
+  // Settings chosen while it is hidden show nothing until it is back, and
+  // are what is applied whether it is or not.
+  await show(false)
+  const later: Filter = { ...filter, hue: -60 }
+  await page.evaluate(
+    (filter) => window.engine.dispatch({ type: "previewFilter", filter }),
+    later
+  )
+  expect(await painted(page)).toEqual(original)
+  await apply(page)
+  const applied = await painted(page)
+  expect(applied).not.toEqual(original)
+  expect(applied).not.toEqual(previewed)
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  expect(await painted(page)).toEqual(original)
+  await preview(page, later)
+  expect(await painted(page)).toEqual(applied)
+})
+
+test("previews are drawn one at a time, the last settings last, and a slow one says so", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paintBands(page, origin)
+  const wanted: Filter = { kind: "blur", radius: 12 }
+  await preview(page, wanted)
+  const once = await painted(page)
+
+  const seen = await page.evaluate(async (wanted) => {
+    // A GPU that finishes only when it is told to.
+    const native = GPUQueue.prototype.onSubmittedWorkDone
+    let land = () => {}
+    GPUQueue.prototype.onSubmittedWorkDone = () =>
+      new Promise((resolve) => (land = () => resolve(undefined)))
+    const previewing = () => window.engine.getSnapshot().filter?.previewing
+    const settled = [4, 30, 12].map((radius) =>
+      window.engine.dispatch({
+        type: "previewFilter",
+        filter: { kind: "blur", radius },
+      })
+    )
+    const seen = [previewing()]
+    const wait = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms))
+    await wait(400)
+    seen.push(previewing())
+    // The first lands, and one more follows for the two that waited.
+    land()
+    await wait(50)
+    seen.push(previewing())
+    land()
+    await Promise.all(settled)
+    seen.push(previewing())
+    GPUQueue.prototype.onSubmittedWorkDone = native
+    return { seen, filter: window.engine.getSnapshot().filter?.filter, wanted }
+  }, wanted)
+  expect(seen.seen).toEqual([false, true, true, false])
+  expect(seen.filter).toEqual(wanted)
+  expect(await painted(page)).toEqual(once)
+})
+
+test("the layer sheet's highlight and the view leave an open filter open", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await paintBands(page, origin)
+  await preview(page, { kind: "blur", radius: 6 })
+  await page.evaluate(async () => {
+    await window.engine.dispatch({ type: "highlightLayer", id: null })
+    await window.engine.dispatch({ type: "panView", dx: 4, dy: 0 })
+  })
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().filter?.filter)
+  ).toEqual({ kind: "blur", radius: 6 })
+})
+
 test("the studio opens a filter from the palette, previews it and applies it", async ({
   page,
 }) => {
@@ -316,7 +415,8 @@ test("the studio opens a filter from the palette, previews it and applies it", a
     await expect(dialog).toBeVisible()
     const radius = dialog.getByRole("textbox", { name: "Radius" })
     await radius.fill("12")
-    await radius.press("Enter")
+    // Enter would apply it as well.
+    await radius.press("Tab")
     await expect.poll(shot).not.toEqual(original)
     return dialog
   }

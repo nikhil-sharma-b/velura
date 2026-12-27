@@ -93,8 +93,8 @@ export function useStudioEdges({
   inset: number
   /** Every edge is away, pinned ones too, and only the key shows them. */
   zen: boolean
-  /** An edge that has to stay, whatever else, for what it opened or says. */
-  held: Edge | null
+  /** Edges that have to stay, whatever else, for what they opened or say. */
+  held: Readonly<Partial<Record<Edge, boolean>>>
   /** Whether a press on the canvas starts a stroke, rather than a pan or pick. */
   paints(event: PointerEvent): boolean
 }): StudioEdges {
@@ -109,7 +109,7 @@ export function useStudioEdges({
   /** Whether an edge shows with nobody reaching for it. */
   const stays = (edge: Edge) =>
     !zen &&
-    ((edge === held && !heldBack) || (pins.includes(edge) && !showing.pinsAway))
+    ((!!held[edge] && !heldBack) || (pins.includes(edge) && !showing.pinsAway))
   const isShown = (edge: Edge) =>
     zen
       ? peeking
@@ -125,10 +125,11 @@ export function useStudioEdges({
   })
   /** A stroke is in flight: nothing is revealed until it ends. */
   const painting = useRef(false)
+  const holding = EDGES.filter((edge) => held[edge]).join()
   // Before the edge it would reveal is painted.
   useLayoutEffect(() => {
-    if (held && painting.current) setHeldBack(true)
-  }, [held])
+    if (holding && painting.current) setHeldBack(true)
+  }, [holding])
 
   useEffect(() => {
     if (!studio || !canvas) return
@@ -369,7 +370,7 @@ export function useStudioEdges({
           ? { ...AT_FIRST, pinsAway: true }
           : { ...was, called: EDGES, pinsAway: false, cut: false }
       )
-      if (hide) dropFocus((edge) => edge === held)
+      if (hide) dropFocus((edge) => !!held[edge])
     },
     linger: (edge) =>
       setShowing((was) => ({

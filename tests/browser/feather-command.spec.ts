@@ -90,11 +90,10 @@ test("feather selection runs from the palette, asks a radius, and softens a stro
   await page.keyboard.press("Enter")
   const dialog = page.getByRole("dialog", { name: "Feather selection" })
   await expect(dialog).toBeVisible()
-  const radius = dialog.getByRole("textbox", { name: "Feather radius" })
+  const radius = dialog.getByRole("textbox", { name: "Radius" })
   await radius.fill("24")
+  // Sets the number and applies it, in one press.
   await radius.press("Enter")
-  // Pressed without waiting for a still frame, which the ants make rare.
-  await dialog.getByRole("button", { name: "Apply" }).dispatchEvent("click")
   await expect(page.getByRole("dialog")).toHaveCount(0)
 
   // A stroke from well inside the selection to well outside it, measured

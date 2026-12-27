@@ -12,9 +12,9 @@
 - [ ] When the device is lost with a filter open, the engine keeps the open filter's settings, the card shows "Preview stopped" (13 Medium, vermilion-ink) and "The graphics card reset, so the layer is back as it was. The preview returns with the canvas." (12, ink-2) under the title, growing upward, and Apply is disabled (hairline fill, ink-3 label); after recovery the filter begins again on the reloaded layer and previews the kept settings; a failed recovery closes the card (today the dialog stays open over a released renderer)
 - [ ] The engine's open filter says whether the selection overlaps the layer's pixels (today it learns only when `applyFilter` gets no region back); with a selection that holds none of the layer's pixels the chip reads "Empty selection" in vermilion-ink, is a Tab stop before the sliders (only in this state) and shows the tooltip "None of <layer> is in the selection · nothing will change" on hover or focus, and Apply is disabled the same way (today Apply does nothing and closes)
 - [x] The layer row whose menu is open has a 1 px ink-2 outline (radius 8, 2 px inside the row), with no fill unless it is the active row; on a group the menu says "Duplicate group" and "Delete group"
-- [ ] The card sits centred, 12 above the bottom bar (78 above the edge)
-- [ ] Keyboard focus on the sliders, Preview switch, Cancel and Apply shows the foundations ring (2 px vermilion, 2 px gap); Enter applies from anywhere in the card but Cancel, where it cancels (the dialog already traps focus and wraps; Space on the switch is native)
+- [x] The card sits centred, 12 above the bottom bar (78 above the edge)
+- [x] Keyboard focus on the sliders, Preview switch, Cancel and Apply shows the foundations ring (2 px vermilion, 2 px gap); Enter applies from anywhere in the card but Cancel, where it cancels (the dialog already traps focus and wraps; Space on the switch is native)
 
 ## Notes
 
-- The ticked items were done in 26. The menu's reasons come from `filterRefusal` in `features/studio/lib/filter-refusal.ts`, for the palette and `beginFilter` to share. The tooltip has two tones and no "·", as 25a draws it.
+- The menu and its row were done in 26, the card's place and its keys in 27. The menu's reasons come from `filterRefusal` in `features/studio/lib/filter-refusal.ts`, for the palette and `beginFilter` to share. The tooltip has two tones and no "·", as 25a draws it.

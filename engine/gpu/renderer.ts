@@ -68,6 +68,7 @@ import {
   type FluidOpening,
   type WetViews,
 } from "./fluid-stroke"
+import { createFeatherBand, type FeatherBand } from "./feather-band"
 import { createFreezeLedger, FREEZE_CHUNK } from "./freeze-ledger"
 import { DEFAULT_PAPER, type Paper } from "../doc/paper"
 import { FLAT_BOARD, sameBoard, type Board } from "../doc/board"
@@ -204,6 +205,14 @@ export type VectorDraw = {
  * layer's size again; one this size is 32 MB whatever the document is.
  */
 export const VECTOR_CHUNK = 1024
+
+/** What is said about the selection on the screen, and only there. */
+export type ScreenOverlay = {
+  /** How far its marching ants have marched, in screen pixels. */
+  ants: number
+  /** Where a feather of this many pixels would fade its edge, if asked. */
+  feather: number | null
+}
 
 export interface Renderer {
   /** (Re)allocates every render target; layers must be uploaded again after. */
@@ -401,9 +410,10 @@ export interface Renderer {
   beginFilter(surfaceId: string): boolean
   /**
    * Redraws the filtering surface from what it held at the start, through
-   * `filter` and within the selection. Answers the region that can differ.
+   * `filter` and within the selection, or as it was with none. Answers the
+   * region the filter can have changed.
    */
-  previewFilter(filter: Filter): PixelRect | null
+  previewFilter(filter: Filter | null): PixelRect | null
   /**
    * Ends the filter: kept, the surface holds the last preview; not kept, it
    * holds what it did before the filter began.
@@ -508,10 +518,9 @@ export interface Renderer {
   copySelected(sourceId: string, targetId: string): PixelRect | null
   /**
    * Draws the document through the view. `overlay` is what goes over it on
-   * screen and nowhere else: the selection's marching ants, marched `ants`
-   * pixels along. A readback leaves it out.
+   * screen and nowhere else. A readback leaves it out.
    */
-  render(view: GPUTextureView, overlay?: { ants: number }): void
+  render(view: GPUTextureView, overlay?: ScreenOverlay): void
   /**
    * Draws nothing into what the next stroke's first frame draws into: the
    * surface it paints, the stroke buffer, the brush's load. A large texture
@@ -1064,11 +1073,17 @@ export function createRenderer(
         tiles: Map<string, Uint8Array>
         /** The mask's own bounds: nothing outside them is selected. */
         bounds: PixelRect
+        /** Moves on with every mask given, for what is drawn from it. */
+        version: number
       }
     | undefined
+  let selectionVersion = 0
+  /** Made for the first feather asked for; most documents never see one. */
+  let featherBand: FeatherBand | undefined
   function releaseSelection() {
     selection?.texture.destroy()
     selection = undefined
+    featherBand?.release()
   }
   let width = 0
   let height = 0
@@ -2521,11 +2536,10 @@ export function createRenderer(
 
     /**
      * Draws the plan into `view`, which is this compositor's target.
-     * `overlay` is the selection's marching ants, marched `ants` pixels along.
      */
     function draw(
       view: GPUTextureView,
-      overlay?: { ants: number },
+      overlay?: ScreenOverlay,
       using: ActivePlan | undefined = plan
     ) {
       // A view that moved, or pixels a cache was flattened from, rebuild the
@@ -2572,6 +2586,15 @@ export function createRenderer(
           if (source) blendSurface(source, frame, item)
         }
       }
+      const feather = (selection && overlay?.feather) ?? 0
+      if (selection && feather > 0) {
+        featherBand ??= createFeatherBand(
+          device,
+          options.format,
+          presentUniform
+        )
+        featherBand.prepare(selection, feather, documentSize)
+      } else if (overlay) featherBand?.release()
       const encoder = device.createCommandEncoder()
       const pass = encoder.beginRenderPass({
         colorAttachments: [
@@ -2592,6 +2615,7 @@ export function createRenderer(
         pass.setPipeline(antsPipeline)
         pass.setBindGroup(0, selection.bindGroup)
         pass.draw(3)
+        if (feather > 0) featherBand?.draw(pass)
       }
       pass.end()
       device.queue.submit([encoder.finish()])
@@ -3503,6 +3527,7 @@ export function createRenderer(
           }),
           tiles: new Map(),
           bounds: mask.bounds,
+          version: 0,
         }
         // From the next dab on, the stroke is clipped to the new texture.
         refreshStampBindGroup()
@@ -3538,6 +3563,7 @@ export function createRenderer(
         }
       selection.tiles = next
       selection.bounds = mask.bounds
+      selection.version = ++selectionVersion
     },
     clearSelected(surfaceId) {
       if (!selection) return null
@@ -3556,7 +3582,9 @@ export function createRenderer(
     },
     previewFilter(filter) {
       if (!filtering) return null
-      return drawFilter(filter)
+      if (filter) return drawFilter(filter)
+      copySurface(filtering.original, filtering.target)
+      return null
     },
     endFilter,
     cleanBrush: () => direct.cleanBrush(),
@@ -3769,6 +3797,7 @@ export function createRenderer(
       vector?.uniform.destroy()
       vector = undefined
       antsUniform.destroy()
+      featherBand?.destroy()
       thumbnailUniform.destroy()
       for (const surface of surfaces.values()) surface.texture.destroy()
       surfaces.clear()

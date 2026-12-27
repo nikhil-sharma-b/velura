@@ -8,6 +8,8 @@ import { ChangedDot } from "@/components/ui/changed-dot"
 import { Slider } from "@/components/ui/slider"
 import { cn } from "@/lib/utils"
 
+import { readNumber, writeNumber } from "../lib/number-text"
+
 /**
  * A number the artist can both drag to and type. It reads in the units they
  * think in — pixels, per cent, degrees — so the field carries the unit beside
@@ -29,6 +31,8 @@ export function NumberField({
   labelledBy,
   className,
   disabled,
+  signed = false,
+  inTabOrder = true,
   onCommit,
 }: {
   /** In display units, already scaled. */
@@ -43,6 +47,10 @@ export function NumberField({
   labelledBy?: string
   className?: string
   disabled?: boolean
+  /** Reads as so much either way of nothing: "+12", "−12". */
+  signed?: boolean
+  /** Whether Tab stops here, or only at the slider that sets the same. */
+  inTabOrder?: boolean
   /** Called with a finite value clamped to [min, max], in display units. */
   onCommit(value: number): void
 }) {
@@ -67,7 +75,7 @@ export function NumberField({
     const entry = pending.current
     if (entry === null) return
     edit(null)
-    const typed = Number.parseFloat(entry)
+    const typed = readNumber(entry)
     if (!Number.isFinite(typed)) return
     const clamped = Math.min(max, Math.max(min, typed))
     // Rounded to what the field can show, so reading it back gives the same
@@ -81,7 +89,7 @@ export function NumberField({
    * entry moves that entry rather than the value it has not replaced yet.
    */
   function nudge(direction: 1 | -1, coarse: boolean): void {
-    const shown = Number.parseFloat(pending.current ?? String(value))
+    const shown = pending.current === null ? value : readNumber(pending.current)
     const from = Number.isFinite(shown) ? shown : value
     const next = from + direction * step * (coarse ? 10 : 1)
     edit(null)
@@ -121,7 +129,8 @@ export function NumberField({
         aria-label={label}
         aria-labelledby={labelledBy}
         disabled={disabled}
-        value={draft ?? String(Number(value.toFixed(decimals)))}
+        tabIndex={inTabOrder ? undefined : -1}
+        value={draft ?? writeNumber(value, decimals, signed)}
         // A click is for typing another number, not for editing this one.
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => edit(event.target.value)}
@@ -168,6 +177,8 @@ export function SliderSetting({
   unit,
   disabled,
   changed = false,
+  signed,
+  fieldInTabOrder,
   onChange,
 }: {
   label: string
@@ -187,6 +198,9 @@ export function SliderSetting({
   disabled?: boolean
   /** Not what was saved, which a dot beside the label says. */
   changed?: boolean
+  signed?: boolean
+  /** Off, Tab goes from slider to slider, past the fields. */
+  fieldInTabOrder?: boolean
   onChange(value: number): void
 }) {
   // Generated, because the same setting can appear twice on one page: the
@@ -210,6 +224,8 @@ export function SliderSetting({
           unit={unit}
           label={label}
           disabled={disabled}
+          signed={signed}
+          inTabOrder={fieldInTabOrder}
           onCommit={(next) => onChange(next / scale)}
         />
       </div>
