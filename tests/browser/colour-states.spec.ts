@@ -116,8 +116,9 @@ test.describe("the keyboard", () => {
       stops.push(await focused(page))
     }
     expect(stops).toEqual([
-      "Hex colour",
+      // First, though it stands to the right of the hex.
       "Eyedropper",
+      "Hex colour",
       "Hue",
       // The lightness thumb is named by the words over it.
       null,
@@ -131,6 +132,9 @@ test.describe("the keyboard", () => {
       "Palette options for Sumi",
       "Sumi colour 1, #1e1c19",
     ])
+    const eyedropper = picker(page).getByRole("button", { name: "Eyedropper" })
+    const hex = picker(page).getByRole("textbox", { name: "Hex colour" })
+    expect((await boxOf(eyedropper)).x).toBeGreaterThan((await boxOf(hex)).x)
   })
 
   test("every stop has the ring, and on colour it has paper round it", async ({

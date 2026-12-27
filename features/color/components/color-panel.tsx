@@ -227,7 +227,6 @@ export function ColorPanel({
             className="size-9 shrink-0 rounded-md border border-[#1e1c19]/12"
             style={{ backgroundColor: hex }}
           />
-          <HexField hex={hex} onChange={chooseHex} />
           <IconButton
             ref={eyedropper}
             size="icon-lg"
@@ -242,9 +241,12 @@ export function ColorPanel({
             // Clear of the card, whose edge it would sit across.
             sideOffset={24}
             onClick={onEyedropper}
+            // Tab comes to it before the hex, which it stands to the right of.
+            className="order-last"
           >
             <EyedropperIcon />
           </IconButton>
+          <HexField hex={hex} onChange={chooseHex} />
         </div>
 
         <ColorWheel

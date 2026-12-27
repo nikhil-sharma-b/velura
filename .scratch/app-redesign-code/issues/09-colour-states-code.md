@@ -26,7 +26,7 @@
 - A name field left as it was opened renames nothing, even if another rename landed meanwhile.
 - Recent's placeholders stop at 8, the one row Recent shows since 25, though 12 are kept.
 - ⌫ held down, or pressed again before the first is saved, removes one colour. The next colour has the focus then, or the one before, or Add current colour.
-- Tab goes hex, eyedropper, wheel, as they stand on screen. Design 21's note has the eyedropper before the hex.
+- Tab goes to the eyedropper before the hex, as design 21 has it, though it stands to the right of it.
 - Dragging colours to another place in their row still works, and a drag that fails has a card too.
 - The signed-out card is rarely seen: the studio goes to /signin as soon as it learns of it.
 - What is stored for palettes and recent colours is unchanged. The remembered shape is a new key, `velura.palette-shape`, kept only for palettes read from an account.
