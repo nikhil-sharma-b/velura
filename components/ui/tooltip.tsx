@@ -27,15 +27,20 @@ function TooltipProvider({
   )
 }
 
-const EscapeContext = React.createContext<{
+const TooltipState = React.createContext<{
   escaped: boolean
   escape: () => void
-}>({ escaped: false, escape: () => {} })
+  /** Told what the focus is on, in the trigger. */
+  reach: (control: Element) => void
+}>({ escaped: false, escape: () => {}, reach: () => {} })
 
 /**
  * Escape takes a tooltip down and then goes on to whatever it was meant for.
  * Radix has it stop at the topmost layer, which a tooltip would be: with one
  * showing on its close button, a dialog would need the key twice.
+ *
+ * Scrolling takes one down too, unless the keyboard is on its control: coming
+ * to a control may be what scrolled it into view.
  */
 function Tooltip({
   onOpenChange,
@@ -47,31 +52,42 @@ function Tooltip({
   const [state, setState] = React.useState<"open" | "closed" | "escaped">(
     "closed"
   )
-  const escape = React.useMemo(
+  const reached = React.useRef<Element>(null)
+  const shared = React.useMemo(
     () => ({
       escaped: state === "escaped",
       escape: () => setState("escaped"),
+      reach: (control: Element) => {
+        reached.current = control
+      },
     }),
     [state]
   )
   return (
-    <EscapeContext value={escape}>
+    <TooltipState value={shared}>
       <TooltipPrimitive.Root
         data-slot="tooltip"
         open={state === "open"}
         onOpenChange={(open) => {
+          // Radix does not say why it closes; the event under way does.
+          if (
+            !open &&
+            window.event?.type === "scroll" &&
+            reached.current?.matches(":focus-visible")
+          )
+            return
           setState(open ? "open" : "closed")
           onOpenChange?.(open)
         }}
         {...props}
       />
-    </EscapeContext>
+    </TooltipState>
   )
 }
 
 /** Mounted for as long as the tooltip is, its fade out included. */
 function EscapeFirst() {
-  const { escape } = React.use(EscapeContext)
+  const { escape } = React.use(TooltipState)
   React.useEffect(() => {
     // Radix listens on the document, so the window hears of it sooner. The
     // tooltip has to be gone by then, not merely on its way.
@@ -88,12 +104,14 @@ function TooltipTrigger({
   onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  const { reach } = React.use(TooltipState)
   return (
     <TooltipPrimitive.Trigger
       data-slot="tooltip-trigger"
       {...props}
       onFocus={(event) => {
         onFocus?.(event)
+        reach(event.target)
         // Focus the keyboard did not move, as when a closing dialog hands it
         // back after a click, is nobody asking what this is. It may land on
         // one of several controls the trigger holds, as in a segmented one.
@@ -117,7 +135,7 @@ function TooltipContent({
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   const pill = React.useRef<HTMLDivElement>(null)
   const [paper, setPaper] = React.useState<string>()
-  if (React.use(EscapeContext).escaped) return null
+  if (React.use(TooltipState).escaped) return null
   // Radix hands this on to Popper, which calls it before the first paint in
   // place, though a tooltip's own type leaves it out.
   const placed = {
@@ -131,6 +149,8 @@ function TooltipContent({
         data-paper={paper}
         sideOffset={sideOffset}
         collisionPadding={8}
+        // Its control may scroll out of sight with the focus still on it.
+        hideWhenDetached
         className={cn(
           // Over every veil, dialog and menu, which are at 50.
           "z-60 inline-flex min-h-7 w-fit max-w-xs items-center gap-2 rounded-[14px] bg-ink/90 px-3 py-1 text-meta text-paper ease-appear",

@@ -149,6 +149,23 @@ export function resetCommand<Context>(
   return sparse(defaults, bindings)
 }
 
+/**
+ * Puts back the overrides a reset cleared. What another command was given since
+ * stays, but for a key that is coming back.
+ */
+export function restoreOverrides<Context>(
+  defaults: Registry<Context>,
+  since: KeybindOverrides,
+  cleared: KeybindOverrides
+): KeybindOverrides {
+  const back = new Set(Object.values(cleared).flat())
+  const kept = Object.entries(since).map(
+    ([id, chords]) => [id, chords.filter((chord) => !back.has(chord))] as const
+  )
+  const both = { ...Object.fromEntries(kept), ...cleared }
+  return sparse(defaults, effective(defaults, both))
+}
+
 /** Overrides read back from storage, keeping only what is well formed. */
 export function parseOverrides(stored: unknown): KeybindOverrides {
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {}

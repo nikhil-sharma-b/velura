@@ -5,6 +5,7 @@ import {
   parseOverrides,
   rebind,
   resetCommand,
+  restoreOverrides,
   unbind,
 } from "../../features/commands/lib/overrides"
 import {
@@ -142,6 +143,24 @@ describe("unbind and reset", () => {
     const next = resetCommand(defaults, overrides, "brush")
     expect(next).toEqual({})
     expect(applyOverrides(defaults, next).lookup("b")?.id).toBe("brush")
+  })
+})
+
+describe("restoreOverrides", () => {
+  test("puts back what a reset cleared", () => {
+    const cleared = { brush: ["e"], redo: [] }
+    expect(restoreOverrides(defaults, {}, cleared)).toEqual(cleared)
+  })
+
+  test("keeps a key given since, unless it is one coming back", () => {
+    const cleared = { brush: ["e"] }
+    expect(restoreOverrides(defaults, { add: ["n"] }, cleared)).toEqual({
+      add: ["n"],
+      brush: ["e"],
+    })
+    expect(
+      restoreOverrides(defaults, { undo: ["mod+z", "e"] }, cleared)
+    ).toEqual(cleared)
   })
 })
 

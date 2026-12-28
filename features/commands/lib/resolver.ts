@@ -1,4 +1,12 @@
-import { chordFromEvent, chordKey, normaliseKey, type KeyLike } from "./chord"
+import {
+  chordFromEvent,
+  chordKey,
+  keyFromEvent,
+  normaliseKey,
+  typedChordFromEvent,
+  type Chord,
+  type KeyLike,
+} from "./chord"
 import type { Command, Registry } from "./registry"
 
 /** The parts of a keyboard event the resolver reads and acts on. */
@@ -17,6 +25,19 @@ export function isTypingTarget(target: unknown): boolean {
     !!element.isContentEditable ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName ?? "")
   )
+}
+
+/**
+ * The chord an event asks a registry for: as it is spelled now, unless only the
+ * spelling of an older choice is bound.
+ */
+export function chordIn<Context>(
+  registry: Registry<Context>,
+  event: KeyLike
+): Chord {
+  const chord = chordFromEvent(event)
+  const typed = typedChordFromEvent(event)
+  return !registry.lookup(chord) && registry.lookup(typed) ? typed : chord
 }
 
 export interface KeybindResolver {
@@ -40,7 +61,7 @@ export function createKeybindResolver<Context>(
   }
 
   const find = (event: KeyEventLike) => {
-    const chord = chordFromEvent(event)
+    const chord = chordIn(registry, event)
     const exact = registry.lookup(chord)
     if (exact) return { command: exact, chord }
     // A modifier pressed while another is already down still starts its own
@@ -89,7 +110,8 @@ export function createKeybindResolver<Context>(
     },
     keyup(event) {
       if (!held || typeof event.key !== "string") return
-      if (normaliseKey(event.key) === held.key) end()
+      if ([normaliseKey(event.key), keyFromEvent(event)].includes(held.key))
+        end()
     },
     blur: end,
   }

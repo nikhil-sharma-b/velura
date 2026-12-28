@@ -246,3 +246,199 @@ test("searching the shortcuts narrows them by command name", async ({
   await expect(rows).toHaveCount(0)
   await expect(dialog.getByText("No shortcuts match")).toBeVisible()
 })
+
+test("Reset all can be undone, with a key chosen since", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("seen")) return
+    sessionStorage.setItem("seen", "1")
+    localStorage.setItem(
+      "velura.keybinds",
+      JSON.stringify({ "tool.eraser": ["x"], "tool.brush": ["q"] })
+    )
+  })
+  await openStudio(page)
+  const dialog = await openShortcuts(page)
+  const key = (name: string) => dialog.getByRole("button", { name })
+  const resetAll = key("Reset all")
+  await resetAll.click()
+  await expect(key("Change E for Eraser tool")).toBeVisible()
+  await expect(resetAll).toBeDisabled()
+  const toast = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "Shortcuts back to the defaults" })
+  await expect(toast).toBeVisible()
+
+  await key("Change H for Flip canvas horizontally").click()
+  await page.keyboard.press("y")
+  await toast.getByRole("button", { name: "Undo" }).click()
+  await expect(toast).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await expect(key("Change X for Eraser tool")).toBeVisible()
+  await expect(key("Change Q for Brush tool")).toBeVisible()
+  await expect(key("Change Y for Flip canvas horizontally")).toBeVisible()
+  await expect(resetAll).toBeEnabled()
+
+  await page.reload()
+  await openShortcuts(page)
+  await expect(key("Change X for Eraser tool")).toBeVisible()
+})
+
+test("Reset all says why it is off, under the button", async ({ page }) => {
+  await openStudio(page)
+  const dialog = await openShortcuts(page)
+  const resetAll = dialog.getByRole("button", { name: "Reset all" })
+  await resetAll.hover()
+  const tooltip = page.locator('[data-slot="tooltip-content"]')
+  await expect(tooltip).toContainText(
+    /Nothing to reset\s*every shortcut is the default/
+  )
+  const button = (await resetAll.boundingBox())!
+  const said = (await tooltip.boundingBox())!
+  expect(said.y).toBeCloseTo(button.y + button.height + 8, 0)
+  expect(said.x + said.width).toBeCloseTo(button.x + button.width, 0)
+})
+
+test("pressing keys in the search finds the command that has them", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const dialog = await openShortcuts(page)
+  const field = dialog.getByRole("searchbox", { name: "Search shortcuts" })
+  const rows = dialog.locator("[data-command]")
+  const all = await rows.count()
+  const status = dialog.getByRole("status").filter({ hasText: "Keys pressed" })
+
+  await field.fill("eras")
+  await page.keyboard.press("ControlOrMeta+Shift+z")
+  await expect(field).toHaveValue("")
+  await expect(status).toBeVisible()
+  await expect(rows).toHaveCount(1)
+  await expect(shortcutRow(dialog, "edit.redo")).toBeVisible()
+  // The one that matches is picked out from the command's others.
+  const [match, other] = await rows
+    .locator("[data-slot-name] kbd")
+    .evaluateAll((caps) =>
+      caps.map((cap) => getComputedStyle(cap).borderTopColor)
+    )
+  expect(match).not.toBe(other)
+
+  // Nothing opens or prints: the keys were only asked about.
+  await page.keyboard.press("ControlOrMeta+k")
+  await expect(rows).toHaveCount(1)
+  await expect(shortcutRow(dialog, "palette.toggle")).toBeVisible()
+
+  await page.keyboard.press("ControlOrMeta+Alt+p")
+  await expect(rows).toHaveCount(0)
+  await expect(dialog.getByText(/^No command uses /)).toBeVisible()
+  await expect(dialog.getByText(/^It’s free to use\./)).toBeVisible()
+
+  await page.keyboard.press("Backspace")
+  await expect(status).toBeHidden()
+  await expect(rows).toHaveCount(all)
+
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(rows).toHaveCount(1)
+  await dialog.getByRole("button", { name: /Clear$/ }).click()
+  await expect(rows).toHaveCount(all)
+  await expect(field).toBeFocused()
+
+  // Without ⌘, ⌃ or ⌥ a key is part of a name, which takes the keys' place.
+  await page.keyboard.press("ControlOrMeta+z")
+  await page.keyboard.press("Shift+E")
+  await page.keyboard.type("ras")
+  await expect(field).toHaveValue("Eras")
+  await expect(status).toBeHidden()
+  await expect(shortcutRow(dialog, "tool.eraser")).toBeVisible()
+
+  // Given another key, the command is no longer one that has these.
+  await page.keyboard.press("ControlOrMeta+z")
+  await dialog.getByRole("button", { name: /^Change .* for Undo$/ }).click()
+  await page.keyboard.press("y")
+  await expect(rows).toHaveCount(0)
+  await expect(field).toBeFocused()
+})
+
+test("the shortcut list is one Tab stop, and arrows go through it", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "velura.keybinds",
+      JSON.stringify({ "edit.redo": ["mod+shift+z", "mod+y"] })
+    )
+  )
+  await openStudio(page)
+  const dialog = await openShortcuts(page)
+  const on = (id: string, name: RegExp) =>
+    expect(shortcutRow(dialog, id).getByRole("button", { name })).toBeFocused()
+  const stops = dialog.locator('[data-slot-name][tabindex="0"]')
+
+  await dialog.getByRole("button", { name: "Reset all" }).focus()
+  await page.keyboard.press("Tab")
+  await on("palette.toggle", /^Change/)
+  await expect(stops).toHaveCount(1)
+  await page.keyboard.press("ArrowUp")
+  await on("palette.toggle", /^Change/)
+
+  // A command without a key is come to at its +.
+  await page.keyboard.press("ArrowDown")
+  await on("preferences.open", /^Change/)
+  await page.keyboard.press("ArrowDown")
+  await expect(
+    dialog.getByRole("button", {
+      name: "Add a shortcut for Keyboard shortcuts",
+    })
+  ).toBeFocused()
+
+  await dialog.getByRole("button", { name: /^Change .*Y for Redo$/ }).focus()
+  await page.keyboard.press("ArrowRight")
+  await on("edit.redo", /^Add a shortcut/)
+  await page.keyboard.press("ArrowRight")
+  await on("edit.redo", /^Add a shortcut/)
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft")
+  await on("edit.redo", /^Reset to/)
+  await page.keyboard.press("ArrowUp")
+  await on("edit.undo", /^Change/)
+  await page.keyboard.press("ArrowDown")
+  await on("edit.redo", /Z for Redo$/)
+
+  // Tab leaves the list, and comes back to where it was left.
+  await page.keyboard.press("Shift+Tab")
+  await expect(dialog.getByRole("button", { name: "Reset all" })).toBeFocused()
+  await page.keyboard.press("Tab")
+  await on("edit.redo", /Z for Redo$/)
+
+  await page.keyboard.press("Enter")
+  await expect(
+    dialog.getByRole("button", { name: /^Press keys for Redo/ })
+  ).toBeFocused()
+  await page.keyboard.press("Escape")
+  await on("edit.redo", /Z for Redo$/)
+
+  // What the search leaves out is not where Tab comes in.
+  await dialog.getByRole("searchbox").fill("eraser tool")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Tab")
+  await on("tool.eraser", /^Change/)
+})
+
+test("a key reached by the arrows says how to change it", async ({ page }) => {
+  await openStudio(page)
+  const dialog = await openShortcuts(page)
+  const tooltip = page.locator('[data-slot="tooltip-content"]')
+  await dialog.getByRole("button", { name: "Reset all" }).focus()
+  await page.keyboard.press("Tab")
+  await expect(tooltip).toContainText(/Change shortcut\s*Enter/)
+
+  // Far enough for the list to scroll, which takes no tooltip down with it.
+  const list = dialog.locator(".scroll-rounded")
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowDown")
+  expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  const key = (await dialog.locator("[data-slot-name]:focus").boundingBox())!
+  await expect
+    .poll(async () => {
+      const said = await tooltip.last().boundingBox()
+      return said && Math.round(key.y - said.y - said.height)
+    })
+    .toBe(8)
+})

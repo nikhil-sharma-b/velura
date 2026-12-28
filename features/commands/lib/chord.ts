@@ -16,6 +16,8 @@ export interface KeyLike {
   ctrlKey: boolean
   altKey: boolean
   shiftKey: boolean
+  /** Which key it is, whatever it types: "KeyP". */
+  code?: string
 }
 
 export const MODIFIERS = ["mod", "alt", "shift"] as const
@@ -48,16 +50,50 @@ export function normaliseChord(chord: string): Chord {
   return [...modifiers, ...rest].join("+")
 }
 
-export function chordFromEvent(event: KeyLike): Chord {
-  // Chrome's autofill dispatches a keydown with no `key` at all when a saved
-  // entry is picked, whatever the type says.
-  const key = typeof event.key === "string" ? normaliseKey(event.key) : ""
+/**
+ * What a key event typed, as a chord spells it. Chrome's autofill dispatches a
+ * keydown with no `key` at all when a saved entry is picked, whatever the type
+ * says.
+ */
+function typedKey(event: KeyLike): string {
+  return typeof event.key === "string" ? normaliseKey(event.key) : ""
+}
+
+/**
+ * The key of an event. A Mac's ⌥ has a letter or digit type something else (⌥P
+ * is π, ⌥E half of an accent), which nobody knows the key by, so there the key
+ * itself is read.
+ */
+export function keyFromEvent(
+  event: KeyLike,
+  platform: Platform = detectPlatform()
+): string {
+  const key = typedKey(event)
+  if (platform !== "mac" || !event.altKey) return key
+  if (key !== "dead" && /^[ -~]*$/.test(key)) return key
+  const plain = /^(?:Key|Digit)([A-Z0-9])$/.exec(event.code ?? "")?.[1]
+  return plain?.toLowerCase() ?? key
+}
+
+function spell(event: KeyLike, key: string): Chord {
   const parts: string[] = []
   if (event.metaKey || event.ctrlKey || key === "mod") parts.push("mod")
   if (event.altKey || key === "alt") parts.push("alt")
   if (event.shiftKey || key === "shift") parts.push("shift")
   if (key && !(MODIFIERS as readonly string[]).includes(key)) parts.push(key)
   return parts.join("+")
+}
+
+export function chordFromEvent(event: KeyLike, platform?: Platform): Chord {
+  return spell(event, keyFromEvent(event, platform))
+}
+
+/**
+ * The chord by what was typed ("alt+π"), as one chosen on a Mac used to be
+ * stored.
+ */
+export function typedChordFromEvent(event: KeyLike): Chord {
+  return spell(event, typedKey(event))
 }
 
 /** A chord's parts, modifiers then key; a bare "+" is a key, not a pair. */

@@ -13,7 +13,7 @@ import { Kbd, KeyHint, KeyHints } from "@/components/ui/kbd"
 import { cn } from "@/lib/utils"
 
 import { usePlatform } from "../hooks/use-keybinds"
-import { chordFromEvent, formatChord } from "../lib/chord"
+import { formatChord } from "../lib/chord"
 import {
   closesPalette,
   paletteEntries,
@@ -21,6 +21,7 @@ import {
   rememberRecent,
 } from "../lib/palette"
 import type { Registry } from "../lib/registry"
+import { chordIn } from "../lib/resolver"
 
 const RECENT_KEY = "velura.recentCommands"
 
@@ -144,7 +145,7 @@ export function CommandPalette<Context>({
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     // Mid-composition the keys are the input method's, not ours.
     if (event.nativeEvent.isComposing) return
-    if (closesPalette(registry, chordFromEvent(event), toggleId)) {
+    if (closesPalette(registry, chordIn(registry, event), toggleId)) {
       event.preventDefault()
       setOpen(false)
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
