@@ -1,11 +1,12 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { Brush } from "@/engine/brush/brush"
 import type { VectorBrush } from "@/engine/brush/vector-brush"
 import { GRAIN_CUT } from "@/engine/shaders/grain"
 import { usePageTheme } from "@/hooks/use-page-theme"
+import { cn } from "@/lib/utils"
 
 import { adjustHsl, type PreviewBox, previewStroke } from "../lib/brush-preview"
 import { previewVectorStroke } from "../lib/vector-brush-preview"
@@ -16,17 +17,34 @@ import { previewVectorStroke } from "../lib/vector-brush-preview"
  */
 const TINT_BASE = [0.2, 0.45, 0.85] as const
 
+/** Where a brush is one of many: on a library card, or in a picker's row. */
+type Place = "card" | "row"
+
 /**
- * Thumbnails drawn once per brush, box, density and ink colour. Keyed weakly on
- * the brush object: built-ins are frozen constants and a saved brush keeps its
- * object until its row changes, so a changed brush is a new key and a dropped
- * one is collected. This is what lets a library of 60+ rows scroll, and
+ * Thumbnails drawn once per brush, place, box, density and ink colour. Keyed
+ * weakly on the brush object: built-ins are frozen constants and a saved brush
+ * keeps its object until its row changes, so a changed brush is a new key and a
+ * dropped one is collected. This is what lets a library of 60+ rows scroll, and
  * re-open, without laying out every stroke again.
  */
-const thumbnails = new WeakMap<
-  Brush | VectorBrush,
-  Map<string, HTMLCanvasElement>
->()
+const thumbnails: Record<
+  Place,
+  WeakMap<Brush | VectorBrush, Map<string, HTMLCanvasElement>>
+> = { card: new WeakMap(), row: new WeakMap() }
+
+/** The stroke that stands in for one not drawn yet, in the box of each place. */
+const PLACEHOLDERS = {
+  card: {
+    viewBox: "0 0 144 36",
+    path: "M10 22C34 8 58 8 72 18S112 28 134 14",
+    width: 6,
+  },
+  row: {
+    viewBox: "0 0 96 24",
+    path: "M7 15C23 5 39 5 48 12S75 19 89 9",
+    width: 4,
+  },
+} as const satisfies Record<Place, unknown>
 
 /** Draws a paint brush's stroke across `box`, onto a clear canvas. */
 function drawPaintStroke(
@@ -118,23 +136,23 @@ function drawVectorStroke(
 export function BrushPreview({
   brush,
   className,
-  cached = false,
-  lazy = false,
+  place,
 }: {
   brush: Brush | VectorBrush
   className?: string
   /**
-   * Reuse a stroke already drawn for this brush. For library rows, whose
-   * brushes do not change under them; the editor's live preview leaves it off.
+   * For a list too long to draw at one go without holding up the press that
+   * opened it. The stroke is drawn once it comes into sight, over a still one
+   * that holds its place, and kept for the next time. The list says when the
+   * still one is on the current brush or under the hand, by `--placeholder`.
    */
-  cached?: boolean
-  /**
-   * Draw the stroke once it comes into sight. For a list too long to draw at
-   * one go without holding up the press that opened it.
-   */
-  lazy?: boolean
+  place?: Place
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // One drawn before is only copied, which leaves nothing to wait for.
+  const [drawn, setDrawn] = useState(
+    () => !place || thumbnails[place].has(brush)
+  )
   // The ink is the text colour, read as the stroke is drawn; a theme change
   // swaps it, so it redraws rather than leave a light stroke on a light panel.
   const theme = usePageTheme()
@@ -142,6 +160,7 @@ export function BrushPreview({
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    const kept = place && thumbnails[place]
     const draw = () => {
       const bounds = canvas.getBoundingClientRect()
       const box = {
@@ -157,7 +176,7 @@ export function BrushPreview({
       ink.clearRect(0, 0, box.width, box.height)
       const foreground = getComputedStyle(canvas).color
       const key = `${canvas.width}x${canvas.height}:${density}:${foreground}`
-      const hit = cached ? thumbnails.get(brush)?.get(key) : undefined
+      const hit = kept?.get(brush)?.get(key)
       if (hit) {
         ink.setTransform(1, 0, 0, 1, 0, 0)
         ink.drawImage(hit, 0, 0)
@@ -165,15 +184,15 @@ export function BrushPreview({
       }
       if ("kind" in brush) drawVectorStroke(ink, brush, box, foreground)
       else drawPaintStroke(ink, brush, box, density, foreground)
-      if (cached) {
+      if (kept) {
         // The finished picture, stroke opacity included, so a hit is one copy.
         const snapshot = document.createElement("canvas")
         snapshot.width = canvas.width
         snapshot.height = canvas.height
         snapshot.getContext("2d")?.drawImage(canvas, 0, 0)
-        const sizes = thumbnails.get(brush) ?? new Map()
+        const sizes = kept.get(brush) ?? new Map()
         sizes.set(key, snapshot)
-        thumbnails.set(brush, sizes)
+        kept.set(brush, sizes)
       }
     }
     // The box is what the stroke is laid out in, so a panel that resizes
@@ -181,6 +200,7 @@ export function BrushPreview({
     const resized = new ResizeObserver(draw)
     const start = () => {
       draw()
+      setDrawn(true)
       resized.observe(canvas)
     }
     const seen = new IntersectionObserver((entries) => {
@@ -188,21 +208,53 @@ export function BrushPreview({
       seen.disconnect()
       start()
     })
-    if (lazy) seen.observe(canvas)
+    if (place) seen.observe(canvas)
     else start()
     return () => {
       seen.disconnect()
       resized.disconnect()
     }
-  }, [brush, cached, lazy, theme])
+  }, [brush, place, theme])
 
-  return (
+  const canvas = (
     <canvas
       ref={canvasRef}
       role="img"
       aria-label="Brush preview stroke"
       data-testid="brush-preview"
-      className={className}
+      className={
+        place
+          ? cn(
+              "relative size-full transition-opacity duration-tooltip ease-appear",
+              !drawn && "opacity-0"
+            )
+          : className
+      }
     />
+  )
+  if (!place) return canvas
+  const { viewBox, path, width } = PLACEHOLDERS[place]
+  return (
+    <span className={cn("relative block", className)}>
+      {/* As wide as the box is, however wide that is, and no thicker for it. */}
+      <svg
+        aria-hidden
+        data-testid="brush-placeholder"
+        viewBox={viewBox}
+        preserveAspectRatio="none"
+        className={cn(
+          "absolute inset-0 size-full fill-none stroke-(--placeholder,var(--brush-preview)) transition-opacity duration-tooltip ease-appear",
+          drawn && "opacity-0"
+        )}
+      >
+        <path
+          d={path}
+          strokeWidth={width}
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      {canvas}
+    </span>
   )
 }

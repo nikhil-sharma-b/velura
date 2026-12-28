@@ -97,8 +97,8 @@ export function LibraryCard<Kind extends Brush | VectorBrush>({
       className={cn(
         "group/card relative h-27 rounded-lg border transition-colors duration-tooltip",
         current
-          ? "border-transparent bg-brush-current"
-          : "border-hairline hover:bg-brush-hover has-aria-expanded:bg-brush-hover"
+          ? "border-transparent bg-brush-current [--placeholder:var(--brush-preview-active)]"
+          : "border-hairline hover:bg-brush-hover hover:[--placeholder:var(--brush-preview-active)] has-aria-expanded:bg-brush-hover has-aria-expanded:[--placeholder:var(--brush-preview-active)]"
       )}
     >
       <button
@@ -113,8 +113,7 @@ export function LibraryCard<Kind extends Brush | VectorBrush>({
         )}
       >
         <BrushPreview
-          cached
-          lazy
+          place="card"
           brush={brush}
           className="h-9 w-full shrink-0"
         />

@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
 
+import { createFakeBrushes, type FakeBrushes } from "./fake-brushes"
 import { createFakeCloud, type FakeCloud } from "./fake-cloud"
 import { createFakePalettes, type FakePalettes } from "./fake-palettes"
 
@@ -21,12 +22,15 @@ declare global {
     fakeCloud: FakeCloud
     /** The artist's palettes, on the account the harness stands in for. */
     fakePalettes: FakePalettes
+    /** The artist's brushes of both kinds, on the same account. */
+    fakeBrushes: FakeBrushes
   }
 }
 
 const documentSize = { width: 1280, height: 720 }
 window.fakeCloud = createFakeCloud(documentSize)
 window.fakePalettes = createFakePalettes()
+window.fakeBrushes = createFakeBrushes()
 
 createRoot(document.getElementById("studio")!).render(
   <ThemeProvider>
@@ -38,6 +42,8 @@ createRoot(document.getElementById("studio")!).render(
         libraryHref="/library"
         remote={window.fakeCloud.remote}
         palettes={window.fakePalettes.store}
+        brushes={window.fakeBrushes.store}
+        vectorBrushes={window.fakeBrushes.vectorStore}
       />
     </TooltipProvider>
     <Toaster />

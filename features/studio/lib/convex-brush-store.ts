@@ -8,6 +8,7 @@ import type { Id } from "@/convex/_generated/dataModel"
 import { normaliseBrushDefinition } from "@/convex/lib/brush"
 
 import type { BrushStore, StoredBrush, StoredTexture } from "./brush-store"
+import { useKeepSetShape } from "./set-shape"
 
 /**
  * Brushes on the account, which is what makes them follow the artist to
@@ -35,7 +36,7 @@ export function useConvexBrushStore(): BrushStore {
           api.brushes.lastUsed,
           documentId ? { documentId: documentId as Id<"documents"> } : "skip"
         )
-        return useMemo(
+        const state = useMemo(
           () => ({
             brushes: (brushes ?? []).flatMap((row): StoredBrush[] => {
               try {
@@ -78,6 +79,8 @@ export function useConvexBrushStore(): BrushStore {
           }),
           [brushes, textures, favourites, lastUsed, documentId]
         )
+        useKeepSetShape("paint", state)
+        return state
       },
       save: (name, set, brush) =>
         convex.mutation(api.brushes.save, { name, set, definition: brush }),

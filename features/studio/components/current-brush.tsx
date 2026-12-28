@@ -237,6 +237,7 @@ export function CurrentBrush({
               <BrushSets
                 key={kind}
                 sets={vectorSets}
+                loaded={vectorBrushLibrary.loaded}
                 home={homeSet(vectorSets, vectorBrush).name}
                 current={vectorBrush.id}
                 query={query}
@@ -251,6 +252,7 @@ export function CurrentBrush({
               <BrushSets
                 key={kind}
                 sets={paintSets}
+                loaded={library.loaded}
                 home={
                   paintSets.find((set) =>
                     set.brushes.some(({ id }) => id === brush.id)
@@ -321,6 +323,7 @@ function showCurrent(list: HTMLElement | null) {
  */
 function BrushSets<Kind extends Brush | VectorBrush>({
   sets,
+  loaded,
   home,
   current,
   query,
@@ -332,6 +335,8 @@ function BrushSets<Kind extends Brush | VectorBrush>({
     name: string
     brushes: readonly Readonly<{ id: string; name: string; brush: Kind }>[]
   }>[]
+  /** Whether every brush is here: until then none can be said to be missing. */
+  loaded: boolean
   /** The set to open on: the one the brush in the hand is in. */
   home: string
   /** The id of the brush in the hand. */
@@ -426,13 +431,20 @@ function BrushSets<Kind extends Brush | VectorBrush>({
             aria-label={name}
             aria-pressed={id === current}
             onClick={() => onPick(brush)}
-            className={cn(ROW, "h-11 aria-pressed:font-medium")}
+            className={cn(
+              ROW,
+              "h-11 hover:[--placeholder:var(--brush-preview-active)] aria-pressed:font-medium aria-pressed:[--placeholder:var(--brush-preview-active)]"
+            )}
           >
-            <BrushPreview cached brush={brush} className="h-6 w-24 shrink-0" />
+            <BrushPreview
+              place="row"
+              brush={brush}
+              className="h-6 w-24 shrink-0"
+            />
             <span className="truncate">{name}</span>
           </button>
         ))}
-        {searching && shown.length === 0 && (
+        {searching && loaded && shown.length === 0 && (
           <p role="status" className="px-3 py-3.5 text-label">
             No brushes match “{wanted}”
             <span className="mt-1 block text-meta text-ink-2">

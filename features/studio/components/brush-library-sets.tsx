@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { FieldNote } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { MAX_SET_NAME_LENGTH } from "@/convex/lib/brush"
 import { cn } from "@/lib/utils"
 
@@ -23,6 +24,7 @@ export function LibrarySets<Kind>({
   open,
   searching,
   compact,
+  awaited,
   onOpen,
   onDrop,
   children,
@@ -33,6 +35,11 @@ export function LibrarySets<Kind>({
   searching: boolean
   /** Closer together, for the report under them to be read whole. */
   compact: boolean
+  /**
+   * How many of the artist's sets to hold a place for while they are read, or
+   * null once they are. No set's count is known before then.
+   */
+  awaited: number | null
   onOpen(key: string): void
   /** Takes the brush being dragged into a set; absent while there is none. */
   onDrop?: (set: LibrarySet<Kind>) => void
@@ -48,12 +55,16 @@ export function LibrarySets<Kind>({
     >
       {sets.map((set) => {
         const takes = onDrop && set.own
+        const holds =
+          awaited !== null
+            ? "still loading"
+            : `${set.count} ${set.count === 1 ? "brush" : "brushes"}`
         return (
           <button
             key={set.key}
             type="button"
             data-testid={`brush-set-${set.key}`}
-            aria-label={`${set.name}, ${set.count} ${set.count === 1 ? "brush" : "brushes"}`}
+            aria-label={`${set.name}, ${holds}`}
             aria-pressed={set.key === open && !searching}
             disabled={searching}
             data-over={(takes && over === set.key) || undefined}
@@ -78,12 +89,28 @@ export function LibrarySets<Kind>({
             )}
           >
             <span className="truncate">{set.name}</span>
-            <span className="text-meta font-normal text-ink-2 tabular-nums group-disabled/row:text-ink-3">
-              {set.count}
-            </span>
+            {awaited !== null ? (
+              <Skeleton className="h-2.5 w-4 shrink-0 rounded-[5px]" />
+            ) : (
+              <span className="text-meta font-normal text-ink-2 tabular-nums group-disabled/row:text-ink-3">
+                {set.count}
+              </span>
+            )}
           </button>
         )
       })}
+      {Array.from({ length: awaited ?? 0 }, (_, at) => (
+        <div
+          key={at}
+          data-testid="brush-set-place"
+          className={cn(
+            "flex shrink-0 items-center px-3",
+            compact ? "h-8" : "h-9"
+          )}
+        >
+          <Skeleton className="h-2.5 w-18 rounded-[5px]" />
+        </div>
+      ))}
       {children}
     </div>
   )
