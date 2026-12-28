@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { ArrowLeftIcon, EnvelopeSimpleIcon } from "@phosphor-icons/react"
-import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 
@@ -25,10 +24,11 @@ const PROVIDER = "email-code"
 /**
  * Two steps, one provider: the address receives a code, the code becomes a
  * session. There is no password field anywhere in this flow by design (D8).
+ * Where a session leads is the page's to say, which has the form go as it
+ * begins.
  */
 export function SignInForm() {
   const { signIn } = useAuthActions()
-  const router = useRouter()
   const [email, setEmail] = useState<string | null>(null)
 
   const emailForm = useForm<EmailFormValues>({
@@ -55,7 +55,6 @@ export function SignInForm() {
     if (email === null) return
     try {
       await signIn(PROVIDER, { email, code })
-      router.replace("/library")
     } catch {
       codeForm.setError("code", {
         message: "That code is wrong or has expired. Ask for a new one.",
@@ -129,7 +128,12 @@ export function SignInForm() {
       <Button
         type="submit"
         size="lg"
-        busy={codeForm.formState.isSubmitting && "Signing in…"}
+        // Until the page has heard of the session, too.
+        busy={
+          (codeForm.formState.isSubmitting ||
+            codeForm.formState.isSubmitSuccessful) &&
+          "Signing in…"
+        }
       >
         Sign in
       </Button>

@@ -35,11 +35,17 @@ export async function migrateAnonymousDocuments(options: {
   retry?: UploadRetryOptions
   /** Retires browser identity after confirmation, before local deletion. */
   onConfirmed?: (manifest: DocumentManifest) => void | Promise<void>
+  /** The one to move before the others, by its id on this device. */
+  first?: string
+  /** It has moved, all of it, and this is its id on the account. */
+  onMoved?: (manifest: DocumentManifest, documentId: string) => void
 }): Promise<AnonymousMigrationResult> {
   const local = createDocumentStore(options.blobs)
-  const manifests = (await local.list()).filter((document) =>
-    isAnonymousDocumentId(document.id)
-  )
+  const manifests = (await local.list())
+    .filter((document) => isAnonymousDocumentId(document.id))
+    .sort(
+      (a, b) => Number(b.id === options.first) - Number(a.id === options.first)
+    )
   let migrated = 0
 
   for (const manifest of manifests) {
@@ -68,7 +74,10 @@ export async function migrateAnonymousDocuments(options: {
         throw failure ?? new Error("Anonymous document did not finish syncing.")
       }
       await options.onConfirmed?.(manifest)
-      if (await local.removeIfUnchanged(manifest)) migrated++
+      if (await local.removeIfUnchanged(manifest)) {
+        migrated++
+        options.onMoved?.(manifest, documentId)
+      }
     } catch {
       // One damaged or temporarily offline document must not prevent the rest
       // from reaching the account. Its manifest is the durable retry marker.

@@ -11,6 +11,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { signInFrom } from "@/features/library/lib/sign-in-return"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -34,12 +35,15 @@ const refusal = (error: unknown) =>
 
 /** The painting's unlisted link: making it, copying it and ending it. */
 export function ShareLinkTab({
+  documentId,
   painting,
   share,
   online,
   revoking,
   onRevoking,
 }: {
+  /** What the painting is kept under, to come back to from signing in. */
+  documentId?: string
   painting: string
   /** Without one, there is no account to keep a link on. */
   share?: ShareLink
@@ -222,8 +226,7 @@ export function ShareLinkTab({
               >
                 {/* A full navigation, as from the documents button: where the
                     painting is only in memory, the browser asks first. */}
-                {/* oxlint-disable-next-line next/no-html-link-for-pages */}
-                <a href="/signin">Sign in</a>
+                <a href={signInFrom(documentId)}>Sign in</a>
               </Button>
             )}
           </>

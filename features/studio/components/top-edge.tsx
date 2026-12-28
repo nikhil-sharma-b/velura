@@ -29,6 +29,7 @@ import { VersionPanel } from "./version-panel"
  */
 export function TopEdge({
   engine,
+  documentId,
   snapshot,
   documentName,
   onRename,
@@ -55,6 +56,8 @@ export function TopEdge({
   runCommand,
 }: {
   engine: Engine
+  /** What the painting is kept under, which signing in to share comes back to. */
+  documentId?: string
   snapshot: Pick<
     EngineSnapshot,
     | "board"
@@ -226,6 +229,7 @@ export function TopEdge({
         </IconButton>
         <ShareExport
           engine={engine}
+          documentId={documentId}
           size={snapshot}
           painting={documentName}
           share={shareLink}

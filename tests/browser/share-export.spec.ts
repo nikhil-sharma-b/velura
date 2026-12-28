@@ -387,6 +387,23 @@ test.describe("a file", () => {
     await expect(card(page)).toContainText("Paint layers are left out")
     expect(await drawn("Export SVG")).not.toContain("<image")
   })
+
+  test("Keep brush settings is where 27a has it, its knob lighter in dark", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" })
+    await openStudio(page)
+    await openCard(page)
+    await radio(page, "SVG").click()
+    const keep = card(page).getByRole("switch", { name: "Keep brush settings" })
+    const top = (await card(page).boundingBox())!.y
+    expect((await keep.boundingBox())!.y - top).toBe(389)
+    const knob = keep.locator("[data-slot=switch-thumb]")
+    await expect(knob).toHaveCSS("background-color", "rgb(168, 160, 148)")
+    // On, it is the shared one: paper on an ink pill.
+    await keep.click()
+    await expect(knob).toHaveCSS("background-color", "rgb(36, 34, 31)")
+  })
 })
 
 test.describe("a link", () => {
@@ -527,8 +544,9 @@ test.describe("a link", () => {
     await expect(page.getByRole("tooltip")).toHaveText(
       "Signed outsign in to share"
     )
+    // With the painting named, to come back to: sign-in-return.spec.ts.
     await expect(
       card(page).getByRole("link", { name: "Sign in" })
-    ).toHaveAttribute("href", "/signin")
+    ).toHaveAttribute("href", /^\/signin\?painting=local-[\da-f-]{36}$/)
   })
 })

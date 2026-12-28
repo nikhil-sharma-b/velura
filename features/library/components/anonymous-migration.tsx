@@ -14,8 +14,36 @@ import { migrateAnonymousDocuments } from "@/features/studio/lib/anonymous-migra
 import { resetAnonymousDocumentId } from "@/features/studio/lib/anonymous-document"
 import { toast } from "@/lib/toast"
 
+/** Says how the move of one kind of work went, once it is over. */
+async function report(
+  move: Promise<Readonly<{ migrated: number; remaining: number }>>,
+  /** One error a kind: a second try says it again in the same place. */
+  id: string,
+  say: { moved(count: number): string; left: string; unread: string }
+) {
+  try {
+    const { migrated, remaining } = await move
+    if (migrated > 0) toast.success(say.moved(migrated))
+    if (remaining > 0) toast.error(say.left, { id })
+    else toast.dismiss(id)
+  } catch {
+    toast.error(say.unread, { id })
+  }
+}
+
 /** Runs once after authentication; local manifests themselves are retry state. */
-export function AnonymousMigration() {
+export function AnonymousMigration({
+  first,
+  onFirst,
+}: {
+  /** The painting to move before any other, by its id on this device. */
+  first?: string
+  /**
+   * That painting is on the account, under this id. Without one it is not,
+   * and by then there is nothing left on its way.
+   */
+  onFirst?(documentId?: string): void
+}) {
   const convex = useConvex()
   const started = useRef(false)
 
@@ -24,34 +52,28 @@ export function AnonymousMigration() {
     started.current = true
     // Palettes are small and independent of the pixels, so they go up on
     // their own rather than riding on a document flush that may not happen.
-    const palettes = createLocalPalettes(localStorage)
-    void migrateLocalPalettes({
-      local: palettes,
-      remote: {
-        create: async (name, colors) =>
-          await convex.mutation(api.palettes.create, {
-            name,
-            colors: [...colors],
-          }),
-        recordUsed: (hex) => convex.mutation(api.palettes.recordUsed, { hex }),
-      },
-    }).then(
-      ({ migrated, remaining }) => {
-        if (migrated > 0)
-          toast.success(
-            migrated === 1
-              ? "Your palette is now on your account."
-              : `${migrated} palettes are now on your account.`
-          )
-        if (remaining > 0)
-          toast.error(
-            "Some palettes could not be saved to your account. They are safe on this device and will retry next time."
-          )
-      },
-      () => {
-        toast.error(
-          "Palettes could not be checked. They remain safe on this device."
-        )
+    const palettes = report(
+      migrateLocalPalettes({
+        local: createLocalPalettes(localStorage),
+        remote: {
+          create: async (name, colors) =>
+            await convex.mutation(api.palettes.create, {
+              name,
+              colors: [...colors],
+            }),
+          recordUsed: (hex) =>
+            convex.mutation(api.palettes.recordUsed, { hex }),
+        },
+      }),
+      "carry-palettes",
+      {
+        moved: (count) =>
+          count === 1
+            ? "Your palette is now on your account."
+            : `${count} palettes are now on your account.`,
+        left: "Some palettes could not be saved to your account. They are safe on this device and will retry next time.",
+        unread:
+          "Palettes could not be checked. They remain safe on this device.",
       }
     )
 
@@ -59,62 +81,61 @@ export function AnonymousMigration() {
     // before signing in is work, and it should be on the account rather than
     // stranded on the browser that made it (25). Both kinds are one library
     // to the artist, so one toast counts them.
-    void carryBrushes(convex, localStorage).then(
-      ({ migrated, remaining }) => {
-        if (migrated > 0)
-          toast.success(
-            migrated === 1
-              ? "Your brush is now on your account."
-              : `${migrated} brushes are now on your account.`
-          )
-        if (remaining > 0)
-          toast.error(
-            "Some brushes could not be saved to your account. They are safe on this device and will retry next time."
-          )
-      },
-      () => {
-        toast.error(
-          "Brushes could not be checked. They remain safe on this device."
-        )
+    const brushes = report(
+      carryBrushes(convex, localStorage),
+      "carry-brushes",
+      {
+        moved: (count) =>
+          count === 1
+            ? "Your brush is now on your account."
+            : `${count} brushes are now on your account.`,
+        left: "Some brushes could not be saved to your account. They are safe on this device and will retry next time.",
+        unread:
+          "Brushes could not be checked. They remain safe on this device.",
       }
     )
 
-    void migrateAnonymousDocuments({
-      blobs: createLocalBlobStore(),
-      remote: {
-        claimDocument: async (source) =>
-          await convex.mutation(api.documents.claimAnonymous, {
-            sourceId: source.id,
-            name: source.name,
-            width: source.width,
-            height: source.height,
-          }),
-        forDocument: (documentId) =>
-          createConvexRemoteIndex(convex, documentId as Id<"documents">),
-      },
-      onConfirmed: () => resetAnonymousDocumentId(),
-    }).then(
-      ({ migrated, remaining }) => {
-        if (migrated > 0) {
-          toast.success(
-            migrated === 1
-              ? "Your local drawing is now in your library."
-              : `${migrated} local drawings are now in your library.`
-          )
-        }
-        if (remaining > 0) {
-          toast.error(
-            "Some local drawings could not be uploaded. They are safe on this device and will retry next time."
-          )
-        }
-      },
-      () => {
-        toast.error(
-          "Local drawings could not be checked. They remain safe on this device."
-        )
+    let firstMoved = false
+    const drawings = report(
+      migrateAnonymousDocuments({
+        blobs: createLocalBlobStore(),
+        remote: {
+          claimDocument: async (source) =>
+            await convex.mutation(api.documents.claimAnonymous, {
+              sourceId: source.id,
+              name: source.name,
+              width: source.width,
+              height: source.height,
+            }),
+          forDocument: (documentId) =>
+            createConvexRemoteIndex(convex, documentId as Id<"documents">),
+        },
+        onConfirmed: () => resetAnonymousDocumentId(),
+        first,
+        onMoved: ({ id }, documentId) => {
+          if (id !== first) return
+          firstMoved = true
+          onFirst?.(documentId)
+        },
+      }),
+      "carry-drawings",
+      {
+        moved: (count) =>
+          count === 1
+            ? "Your local drawing is now in your library."
+            : `${count} local drawings are now in your library.`,
+        left: "Some local drawings could not be uploaded. They are safe on this device and will retry next time.",
+        unread:
+          "Local drawings could not be checked. They remain safe on this device.",
       }
     )
-  }, [convex])
+
+    // Whoever waits for the first is told that it stays here only once all is
+    // over: what they do next is likely to start this again.
+    void Promise.all([palettes, brushes, drawings]).then(() => {
+      if (!firstMoved) onFirst?.()
+    })
+  }, [convex, first, onFirst])
 
   return null
 }
