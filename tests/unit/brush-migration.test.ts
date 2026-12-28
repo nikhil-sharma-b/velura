@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test"
 
 import { BUILTIN_BRUSHES } from "@/engine/brush/presets"
-import { migrateLocalBrushes } from "@/features/studio/lib/brush-migration"
+import { BUILTIN_VECTOR_BRUSHES } from "@/engine/brush/vector-brush"
+import {
+  migrateLocalBrushes,
+  migrateLocalVectorBrushes,
+  type VectorBrushUpload,
+} from "@/features/studio/lib/brush-migration"
 import type {
   StoredBrush,
   StoredTexture,
 } from "@/features/studio/lib/brush-store"
+import { createLocalVectorBrushes } from "@/features/studio/lib/local-vector-brush-store"
 
 const pencil = BUILTIN_BRUSHES[0]
 
@@ -208,5 +214,144 @@ describe("carrying brushes into a new account", () => {
     expect(starred).toEqual([pencil.id])
     expect(store.kept.favourites).toEqual([])
     expect(result).toEqual({ migrated: 0, remaining: 0 })
+  })
+})
+
+const solid = BUILTIN_VECTOR_BRUSHES[0]
+const ROPE = "vector:rope"
+
+/** Three vector brushes in two sets, the last two starred, and a shipped star. */
+async function vectorBrowser() {
+  const entries = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => void entries.set(key, value),
+  }
+  const local = createLocalVectorBrushes(storage)
+  await local.save("Broad", "Inks", solid)
+  const fine = await local.save("Fine", "Inks", solid)
+  const loose = await local.save("Loose", "", solid)
+  await local.move(fine, "Inks", 0)
+  for (const id of [loose, ROPE, fine]) await local.setFavourite(id, true)
+  return {
+    ids: { fine, loose },
+    /** What the browser holds, read afresh as the next visit reads it. */
+    reopen: () => createLocalVectorBrushes(storage),
+    kept: () => {
+      const { brushes, favourites } = createLocalVectorBrushes(storage).read()
+      return { brushes: brushes.map(({ name }) => name), favourites }
+    },
+  }
+}
+
+/** An account that takes vector brushes, apart from what `refuses` names. */
+function vectorAccount() {
+  const saved: { name: string; set: string }[] = []
+  const starred: string[] = []
+  const refuses = new Set<string>()
+  const remote: VectorBrushUpload = {
+    async save(name, set, brush) {
+      if (refuses.has(name)) throw new Error("offline")
+      expect(brush).toEqual({ ...solid, id: brush.id, name })
+      saved.push({ name, set })
+      return `remote-${name}`
+    },
+    async setFavourite(id) {
+      if (refuses.has(id)) throw new Error("offline")
+      starred.push(id)
+    },
+  }
+  return { remote, saved, starred, refuses }
+}
+
+describe("carrying vector brushes into a new account", () => {
+  test("each goes up into its set, in its order there, and its star follows", async () => {
+    const browser = await vectorBrowser()
+    const account = vectorAccount()
+    expect(
+      await migrateLocalVectorBrushes({
+        local: browser.reopen(),
+        remote: account.remote,
+      })
+    ).toEqual({ migrated: 3, remaining: 0 })
+    const inks = account.saved.filter(({ set }) => set === "Inks")
+    expect(inks.map(({ name }) => name)).toEqual(["Fine", "Broad"])
+    expect(account.saved).toContainEqual({ name: "Loose", set: "My brushes" })
+    expect(account.starred).toEqual(["remote-Loose", ROPE, "remote-Fine"])
+    expect(browser.kept()).toEqual({ brushes: [], favourites: [] })
+  })
+
+  test("one that fails stays with its set and star, and goes up alone next time", async () => {
+    const browser = await vectorBrowser()
+    const account = vectorAccount()
+    account.refuses.add("Fine")
+    expect(
+      await migrateLocalVectorBrushes({
+        local: browser.reopen(),
+        remote: account.remote,
+      })
+    ).toEqual({ migrated: 2, remaining: 1 })
+    expect(browser.kept()).toEqual({
+      brushes: ["Fine"],
+      favourites: [browser.ids.fine],
+    })
+    expect(browser.reopen().read().brushes[0].set).toBe("Inks")
+
+    account.refuses.clear()
+    account.saved.length = account.starred.length = 0
+    expect(
+      await migrateLocalVectorBrushes({
+        local: browser.reopen(),
+        remote: account.remote,
+      })
+    ).toEqual({ migrated: 1, remaining: 0 })
+    expect(account.saved).toEqual([{ name: "Fine", set: "Inks" }])
+    expect(account.starred).toEqual(["remote-Fine"])
+    expect(browser.kept()).toEqual({ brushes: [], favourites: [] })
+  })
+
+  test("a star that fails waits under the account's id, without its brush", async () => {
+    const browser = await vectorBrowser()
+    const account = vectorAccount()
+    account.refuses.add("remote-Loose")
+    const move = async () =>
+      await migrateLocalVectorBrushes({
+        local: browser.reopen(),
+        remote: account.remote,
+      })
+    expect(await move()).toEqual({ migrated: 3, remaining: 0 })
+    expect(browser.kept()).toEqual({
+      brushes: [],
+      favourites: ["remote-Loose"],
+    })
+    account.refuses.clear()
+    expect(await move()).toEqual({ migrated: 0, remaining: 0 })
+    expect(account.saved.length).toBe(3)
+    expect(account.starred).toEqual([ROPE, "remote-Fine", "remote-Loose"])
+    expect(browser.kept().favourites).toEqual([])
+  })
+
+  test("a move cut short has already let go of what went up", async () => {
+    const browser = await vectorBrowser()
+    const account = vectorAccount()
+    // The tab closes with the second brush on its way: no answer ever comes.
+    const second = new Promise<void>((reached) => {
+      void migrateLocalVectorBrushes({
+        local: browser.reopen(),
+        remote: {
+          ...account.remote,
+          save: (...brush) => {
+            if (account.saved.length === 0) return account.remote.save(...brush)
+            reached()
+            return new Promise<string>(() => {})
+          },
+        },
+      })
+    })
+    await second
+    const [first] = account.saved
+    const left = ["Fine", "Broad", "Loose"].filter((n) => n !== first.name)
+    expect(browser.kept().brushes.sort()).toEqual(left.sort())
+    expect(browser.kept().favourites).toContain(ROPE)
   })
 })
