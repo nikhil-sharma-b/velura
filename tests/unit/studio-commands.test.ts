@@ -1147,6 +1147,28 @@ describe("undo and redo", () => {
   })
 })
 
+describe("Enter on a vector layer", () => {
+  const entered = (tool: string, nodes = 0) => {
+    const { engine, sent } = fakeEngine([raster("a")], "a", {
+      tool,
+      penNodes: Array.from({ length: nodes }, () => ({})),
+    })
+    if (canRunStudioCommand("path.closePolygon", context(engine)))
+      runStudioCommand("path.closePolygon", context(engine))
+    return sent
+  }
+
+  test("ends what is being drawn: a polygon closed, a pen path left open", () => {
+    expect(entered("polygon")).toEqual([{ type: "closePolygon" }])
+    expect(entered("pen", 2)).toEqual([{ type: "finishPenPath" }])
+  })
+
+  test("does nothing with a single node, or another tool", () => {
+    expect(entered("pen", 1)).toEqual([])
+    expect(entered("node", 3)).toEqual([])
+  })
+})
+
 describe("reasons", () => {
   test("every command that can be refused says why, in a few words", () => {
     // Nothing selected, nothing drawn, on a group: refused all it can be.

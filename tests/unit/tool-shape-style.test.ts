@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { DEFAULT_SHAPE_STYLE, toolShapeStyle } from "../../engine"
+import { nextShapeStyle } from "../../features/studio/lib/tool-settings"
 
 describe("what a tool gives a new shape", () => {
   test("a line or a brush stroke is outlined, never filled", () => {
@@ -27,5 +28,18 @@ describe("what a tool gives a new shape", () => {
   test("an outline-only style is kept as it is for a line", () => {
     const outlined = { ...DEFAULT_SHAPE_STYLE, fill: false, stroke: true }
     expect(toolShapeStyle("line", outlined)).toBe(outlined)
+  })
+})
+
+describe("what the vector bar shows for the next shape", () => {
+  const filled = { ...DEFAULT_SHAPE_STYLE, fill: true, stroke: false }
+
+  test("a line is outlined, and leaves the fill set for the shapes after it", () => {
+    expect(nextShapeStyle("line", filled)).toEqual({ ...filled, stroke: true })
+  })
+
+  test("any other tool shows the style as it is", () => {
+    for (const tool of ["rectangle", "ellipse", "polygon", "pen"] as const)
+      expect(nextShapeStyle(tool, filled)).toBe(filled)
   })
 })

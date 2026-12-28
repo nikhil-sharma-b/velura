@@ -44,6 +44,7 @@ import { SliderSetting } from "./slider-setting"
 import {
   BarButton,
   BarDivider,
+  BarEnd,
   BarField,
   BarTip,
   StudioBar,
@@ -264,20 +265,20 @@ export function SelectionBar({
             disabled={!!whyNoFeather}
             onClick={() => runCommand("select.feather")}
           />
-          <span className="flex-1" />
-          <BarDivider className="mr-2 max-[684px]:hidden" />
-          <BarTip
-            keys={
-              selection
-                ? [
-                    [formatChord("shift", platform), "Add"],
-                    [formatChord("alt", platform), "Subtract"],
-                  ]
-                : [[selectAll, "Select all"]]
-            }
-          >
-            {closes}
-          </BarTip>
+          <BarEnd>
+            <BarTip
+              keys={
+                selection
+                  ? [
+                      [formatChord("shift", platform), "Add"],
+                      [formatChord("alt", platform), "Subtract"],
+                    ]
+                  : [[selectAll, "Select all"]]
+              }
+            >
+              {closes}
+            </BarTip>
+          </BarEnd>
         </>
       )}
     </StudioBar>

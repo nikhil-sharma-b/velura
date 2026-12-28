@@ -4,6 +4,7 @@ import {
   joinableEnds,
   deleteSegments,
   joinNodes,
+  joinPicked,
   type VectorNode,
 } from "../../engine/doc/node-tool"
 import {
@@ -220,4 +221,26 @@ test("deleting a segment adds the far piece above; nothing left removes it", () 
   expect(result.edits[2]).toMatchObject({ index: 1, object: { id: "new-1" } })
   expect(result.added).toEqual(["new-1"])
   expect(result.removed).toEqual(["b"])
+})
+
+test("the bar's Join is for two ends or whole open paths, not any node of one", () => {
+  const paths = [
+    object("a", open(at(0, 0), at(50, 0), at(100, 0))),
+    object("b", open(at(0, 0), at(50, 0), at(100, 0)), 200),
+    object("ring", square),
+  ]
+  const picked = (nodes: VectorNode[], selection: string[] = ["a"]) =>
+    joinPicked(paths, nodes, selection)
+  expect(picked([node("a", 0), node("a", 2)])).toBe(true)
+  expect(picked([node("a", 2), node("b", 0)], ["a", "b"])).toBe(true)
+  // Whole paths, by themselves or by every one of their nodes.
+  expect(picked([], ["a"])).toBe(true)
+  expect(picked([], ["a", "b"])).toBe(true)
+  expect(picked([0, 1, 2].map((index) => node("a", index)))).toBe(true)
+  // The key joins these too, as their path is an open one.
+  expect(picked([node("a", 1)])).toBe(false)
+  expect(canJoin(paths, [node("a", 1)])).toBe(true)
+  expect(picked([node("a", 0), node("a", 1)])).toBe(false)
+  expect(picked([], [])).toBe(false)
+  expect(picked([], ["ring"])).toBe(false)
 })

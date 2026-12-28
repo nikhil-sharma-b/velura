@@ -302,7 +302,7 @@ test("the last row edits the brush, or says what is in the hand instead", async 
 
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushCard(page)
   await expect(row).toHaveText("Edit brush…Vector brush")
   await expect(row).toHaveAttribute("aria-disabled", "true")
@@ -328,15 +328,15 @@ test("the edge's row stays where it is, whatever is in the hand", async ({
   const brush = await places()
   // Pin, brush, five swatches, dot; the pen's settings; fit to screen.
   expect(brush).toHaveLength(10)
-  for (const tool of [
-    "Eraser tool",
-    "Smudge tool",
-    "Vector brush tool",
-    "Rectangle tool",
+  for (const [role, tool] of [
+    ["button", "Eraser tool"],
+    ["button", "Smudge tool"],
+    ["radio", "Vector brush"],
+    ["radio", "Rectangle"],
     // Last, as its own bar takes the place of the vector tools'.
-    "Select",
-  ]) {
-    await page.getByRole("button", { name: tool, exact: true }).click()
+    ["button", "Select"],
+  ] as const) {
+    await page.getByRole(role, { name: tool, exact: true }).click()
     expect(await places(), tool).toEqual(brush)
   }
   await openBrushCard(page)

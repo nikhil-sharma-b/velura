@@ -327,6 +327,32 @@ export function handlesShown(
 }
 
 /**
+ * Where on the paths being edited a double-click at `point` would add a node,
+ * in document coordinates: on the segment under it, unless there is an anchor
+ * or a handle there to be taken hold of instead.
+ */
+export function insertPoint(
+  paths: readonly VectorObject[],
+  nodes: readonly VectorNode[],
+  point: Point,
+  reach: number
+): Point | null {
+  const topDown = paths.filter(isPath).reverse()
+  const taken = topDown.some((object) =>
+    pickPathNode(object.geometry, point, object.transform, reach, {
+      handles: (index) => handlesShown(object, index, nodes),
+    })
+  )
+  if (taken) return null
+  for (const object of topDown) {
+    const hit = nearestPathSegment(object.geometry, point, object.transform)
+    if (hit && hit.distance <= reach)
+      return placed(object, segmentPoint(object.geometry, hit.index, hit.t))
+  }
+  return null
+}
+
+/**
  * The grabbed path with its part moved to `point`, in document coordinates;
  * the very object grabbed when the part is still where it was.
  */
@@ -1011,6 +1037,31 @@ export function canJoin(
   selection: readonly string[] = []
 ): boolean {
   return joinableEnds(paths, nodes, selection, mode) !== null
+}
+
+/**
+ * Whether what is picked out is itself what a join would join: two ends, or
+ * one or two whole open paths. A few of a path's nodes stand for all of it to
+ * the join's key, but are as likely picked out for something else.
+ */
+export function joinPicked(
+  paths: readonly VectorObject[],
+  nodes: readonly VectorNode[],
+  selection: readonly string[]
+): boolean {
+  if (joinEnds(paths, nodes, "merge")) return true
+  const picked = new Set(nodes.map((n) => `${n.objectId}:${n.index}`))
+  const whole = nodes.every(({ objectId }) => {
+    const object = paths.find((o) => o.id === objectId)
+    return (
+      !!object &&
+      isPath(object) &&
+      object.geometry.nodes.every((_, index) =>
+        picked.has(`${objectId}:${index}`)
+      )
+    )
+  })
+  return whole && canJoin(paths, nodes, "merge", selection)
 }
 
 /**

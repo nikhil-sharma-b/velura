@@ -10,10 +10,15 @@ import {
 import { PNG } from "pngjs"
 
 /**
- * The shape options (21) on the real studio: with an object selected they
- * show its own style and edit it in place; with nothing selected they are
- * what the shape tools give a new shape.
+ * The style panel under the vector bar's Fill and Outline chips (8c), on the
+ * real studio: with an object selected it shows its own style and edits it in
+ * place; with nothing selected it is what the shape tools give a new shape.
  */
+
+/** The chip on the bar that opens the panel, by what the shape is filled with. */
+const fillChip = (page: Page) => page.getByRole("button", { name: /^Fill: / })
+const stylePanel = (page: Page) =>
+  page.getByRole("dialog", { name: "Fill and outline" })
 
 async function openStudio(page: Page) {
   await page.goto("/")
@@ -44,7 +49,7 @@ test("a selected object's fill colour and outline width change from the shape op
   await layers.getByRole("button", { name: "Add vector layer" }).click()
 
   // A filled rectangle, left of where the shape options open.
-  await page.getByRole("button", { name: "Rectangle tool" }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   const cx = box.x + box.width / 4
   const cy = box.y + box.height / 2
   await page.mouse.move(cx - 80, cy - 50)
@@ -55,19 +60,22 @@ test("a selected object's fill colour and outline width change from the shape op
   const paper = await screenPixel(page, outside.x, outside.y)
 
   // Nothing selected: the options are the tool's.
-  const trigger = page.getByRole("button", { name: /^Shape:/ })
+  const trigger = fillChip(page)
   await trigger.click()
-  const options = page.getByRole("dialog", { name: "Shape adjustment" })
-  await expect(options.getByText("New shapes")).toBeVisible()
+  const options = stylePanel(page)
   await expect(
     options.getByRole("group", { name: "Object actions" })
   ).toHaveCount(0)
   await page.keyboard.press("Escape")
 
-  await page.getByRole("button", { name: "Object selection tool" }).click()
+  await page
+    .getByRole("radio", { name: "Object selection", exact: true })
+    .click()
   await page.mouse.click(cx, cy)
   await trigger.click()
-  await expect(options.getByText("Selected objects")).toBeVisible()
+  await expect(
+    options.getByRole("group", { name: "Object actions" })
+  ).toBeVisible()
   await expect(options.getByRole("switch", { name: "Fill" })).toHaveAttribute(
     "aria-checked",
     "true"
@@ -75,7 +83,7 @@ test("a selected object's fill colour and outline width change from the shape op
   await expect(
     options.getByRole("switch", { name: "Outline", exact: true })
   ).toHaveAttribute("aria-checked", "false")
-  // The actions and the six anchors are there, each named.
+  // The actions are there, each named.
   const actions = options.getByRole("group", { name: "Object actions" })
   for (const name of [
     "Transform objects",
@@ -85,9 +93,6 @@ test("a selected object's fill colour and outline width change from the shape op
     "Send to back",
   ])
     await expect(actions.getByRole("button", { name })).toBeVisible()
-  await expect(
-    options.getByRole("group", { name: "Align to canvas" }).getByRole("button")
-  ).toHaveCount(6)
 
   // A new fill colour lands on the object as it is picked, and a run of
   // picks is one step to take back.
@@ -107,14 +112,14 @@ test("a selected object's fill colour and outline width change from the shape op
   // A fill-only object has no outline to colour until it has one.
   await expect(options.getByLabel("Outline colour")).toBeDisabled()
 
-  // An outline, widened from the brush dot, reaches past the edge the fill
-  // stopped at.
+  // An outline, widened from the bar, reaches past the edge the fill stopped
+  // at. The brush dot on the bottom edge is the same width.
   await options.getByRole("switch", { name: "Outline", exact: true }).click()
   await page.keyboard.press("Escape")
-  const width = (await openBrushCard(page)).getByRole("textbox", {
-    name: "Outline width",
-  })
-  await expect(width).toBeEnabled()
+  await page.getByRole("button", { name: /^Width/ }).click()
+  const width = page
+    .getByRole("dialog", { name: "Outline width" })
+    .getByRole("textbox", { name: "Width" })
   await width.fill("24")
   await width.press("Enter")
   await expect(width).toHaveValue("24")
@@ -145,15 +150,15 @@ test("the opacity slider sets a new shape's opacity, then the selected object's"
   const box = await openStudio(page)
   const layers = page.getByRole("region", { name: "Layers" })
   await layers.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Rectangle tool" }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   const cx = box.x + box.width / 2
   const cy = box.y + box.height / 2
   const paper = await screenPixel(page, cx, cy)
 
   // Lowered before drawing: the next shape is that see-through.
-  const trigger = page.getByRole("button", { name: /^Shape:/ })
+  const trigger = fillChip(page)
   await trigger.click()
-  const options = page.getByRole("dialog", { name: "Shape adjustment" })
+  const options = stylePanel(page)
   const field = options.getByRole("textbox", { name: "Opacity" })
   await expect(field).toHaveValue("100")
   await field.fill("40")
@@ -167,12 +172,16 @@ test("the opacity slider sets a new shape's opacity, then the selected object's"
 
   // Selected, the object shows its own opacity, and the slider moves it on
   // the canvas as it goes.
-  await page.getByRole("button", { name: "Object selection tool" }).click()
+  await page
+    .getByRole("radio", { name: "Object selection", exact: true })
+    .click()
   await page.mouse.click(cx, cy)
   await expect.poll(() => screenPixel(page, cx, cy)).not.toEqual(paper)
   const drawn = await screenPixel(page, cx, cy)
   await trigger.click()
-  await expect(options.getByText("Selected objects")).toBeVisible()
+  await expect(
+    options.getByRole("group", { name: "Object actions" })
+  ).toBeVisible()
   await expect(field).toHaveValue("40")
   const slider = options.getByRole("slider", { name: "Opacity" })
   await slider.focus()
@@ -193,7 +202,7 @@ test("with a vector tool in hand the size setting is the outline width", async (
 }) => {
   await openStudio(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
 
   // The size setting now reads the width a vector stroke is drawn at.
   const dot = brushDot(page)
@@ -207,21 +216,12 @@ test("with a vector tool in hand the size setting is the outline width", async (
   await page.keyboard.press("Escape")
   await expect(dot).toHaveAccessibleName(/size 9 px/)
 
-  // The shape options read the same width, and send the artist to the edge.
-  await expect(
-    page.getByRole("button", { name: /^Shape:/ })
-  ).toHaveAccessibleName("Shape: 9px outline")
-  await page.getByRole("button", { name: /^Shape:/ }).click()
-  const options = page.getByRole("dialog", { name: "Shape adjustment" })
-  await expect(
-    options.getByText(
-      "Outline width is set with the brush dot on the bottom edge."
-    )
-  ).toBeVisible()
-  await expect(
-    options.getByRole("textbox", { name: "Outline width" })
-  ).toHaveCount(0)
+  // A shape tool's bar reads the same width.
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
+  await fillChip(page).click()
+  await stylePanel(page).getByRole("switch", { name: "Outline" }).click()
   await page.keyboard.press("Escape")
+  await expect(page.getByRole("button", { name: /^Width/ })).toHaveText(/9 px/)
 
   // Back to the pixel brush, the setting is its size again.
   await page.getByRole("button", { name: "Brush tool", exact: true }).click()
@@ -236,24 +236,26 @@ test("two curves selected whole join from the objects' actions", async ({
   await layers.getByRole("button", { name: "Add vector layer" }).click()
   const cx = box.x + box.width / 2
   const cy = box.y + box.height / 2
-  await page.getByRole("button", { name: "Pen tool" }).click()
+  await page.getByRole("radio", { name: "Pen", exact: true }).click()
   for (const dy of [-40, 40]) {
     for (const dx of [-60, 60]) {
       await page.mouse.move(cx + dx, cy + dy)
       await page.mouse.down()
       await page.mouse.up()
     }
-    await page.getByRole("button", { name: "Finish open path" }).click()
+    await page.keyboard.press("Enter")
   }
-  await page.getByRole("button", { name: "Object selection tool" }).click()
+  await page
+    .getByRole("radio", { name: "Object selection", exact: true })
+    .click()
   // A band round both curves selects them.
   await page.mouse.move(cx - 100, cy - 80)
   await page.mouse.down()
   await page.mouse.move(cx + 100, cy + 80, { steps: 8 })
   await page.mouse.up()
-  await page.getByRole("button", { name: /^Shape:/ }).click()
+  await fillChip(page).click()
   const actions = page
-    .getByRole("dialog", { name: "Shape adjustment" })
+    .getByRole("dialog", { name: "Fill and outline" })
     .getByRole("group", { name: "Object actions" })
   await expect(
     actions.getByRole("button", { name: "Join curves", exact: true })

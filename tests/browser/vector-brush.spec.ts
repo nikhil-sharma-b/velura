@@ -28,7 +28,7 @@ test("the solid vector brush sets its tapers in the brush card, and a pressure o
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
     .click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   // Pressure is the default, and shapes both ends itself.
   const card = await openBrushCard(page)
   const start = card.getByRole("textbox", { name: "Start taper" })
@@ -68,7 +68,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
     .getByRole("region", { name: "Layers" })
     .getByRole("button", { name: "Add vector layer" })
     .click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushLibrary(page)
   await page
     .getByRole("button", { name: "Paint with Solid", exact: true })
@@ -83,7 +83,7 @@ test("pick a preset, draw, and apply another preset to the selected stroke", asy
   await page.mouse.move(x + 100, y, { steps: 20 })
   await page.mouse.up()
   await page
-    .getByRole("button", { name: "Object selection tool", exact: true })
+    .getByRole("radio", { name: "Object selection", exact: true })
     .click()
   await page.mouse.click(x, y)
   await openBrushLibrary(page)
@@ -115,7 +115,7 @@ test("custom vector brushes are duplicated, edited, reloaded and deleted", async
   )
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushLibrary(page)
   await fromBrushMenu(page, "Solid", "Duplicate")
   await fromBrushMenu(page, "Solid copy", "Edit…")
@@ -133,7 +133,7 @@ test("custom vector brushes are duplicated, edited, reloaded and deleted", async
     "ready"
   )
   await showLayers(page)
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushLibrary(page)
   // It opens on the brush in hand, which a reload may not keep.
   await brushSet(page, "My brushes").click()
@@ -577,13 +577,13 @@ test("make a pattern brush from a selection and draw with it", async ({
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2
   // The art: a long, low rectangle.
-  await page.getByRole("button", { name: "Rectangle tool" }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   await page.mouse.move(x - 60, y - 10)
   await page.mouse.down()
   await page.mouse.move(x + 60, y + 10, { steps: 5 })
   await page.mouse.up()
   await page
-    .getByRole("button", { name: "Object selection tool", exact: true })
+    .getByRole("radio", { name: "Object selection", exact: true })
     .click()
   // On its edge: an unfilled shape is picked by its outline.
   await page.mouse.click(x - 60, y)
@@ -602,7 +602,7 @@ test("make a pattern brush from a selection and draw with it", async ({
     "Choose vector brush: Bricks"
   )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await page.mouse.move(x - 150, y + 80)
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
@@ -652,7 +652,7 @@ test("a pattern brush's caps are picked from the selection", async ({
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2
   // The art: a long body, then a short square end.
-  await page.getByRole("button", { name: "Rectangle tool" }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   for (const [x0, x1] of [
     [-60, 20],
     [30, 50],
@@ -663,7 +663,7 @@ test("a pattern brush's caps are picked from the selection", async ({
     await page.mouse.up()
   }
   await page
-    .getByRole("button", { name: "Object selection tool", exact: true })
+    .getByRole("radio", { name: "Object selection", exact: true })
     .click()
   // A marquee round both.
   await page.mouse.move(x - 80, y - 40)
@@ -708,7 +708,7 @@ test("a pattern brush's caps are picked from the selection", async ({
   await expect(currentBrush(page)).toHaveAccessibleName(
     "Choose vector brush: Capped"
   )
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await page.mouse.move(x - 150, y + 80)
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
@@ -749,13 +749,13 @@ test("make a scatter brush from a selection and draw with it", async ({
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2
   // The art: a small square.
-  await page.getByRole("button", { name: "Rectangle tool" }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   await page.mouse.move(x - 10, y - 10)
   await page.mouse.down()
   await page.mouse.move(x + 10, y + 10, { steps: 5 })
   await page.mouse.up()
   await page
-    .getByRole("button", { name: "Object selection tool", exact: true })
+    .getByRole("radio", { name: "Object selection", exact: true })
     .click()
   // On its edge: an unfilled shape is picked by its outline.
   await page.mouse.click(x - 10, y)
@@ -772,7 +772,7 @@ test("make a scatter brush from a selection and draw with it", async ({
     "Choose vector brush: Tiles"
   )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await page.mouse.move(x - 150, y + 80)
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })

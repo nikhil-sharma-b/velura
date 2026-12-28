@@ -9,6 +9,7 @@ import type {
   SceneCommand,
   VectorObject,
   VectorScene,
+  VectorStyle,
 } from "./vector-scene"
 
 /**
@@ -31,12 +32,43 @@ export type ShapeStyle = Readonly<{
   opacity: number
 }>
 
+type Paints = Pick<VectorStyle, "fill" | "stroke">
+
+/**
+ * What a style was given to paint with before it was turned off, by the style
+ * without it: for the session only, as the document keeps no such thing.
+ */
+const putAway = new WeakMap<VectorStyle, Paints>()
+
+/** A style's fill and outline, one that is off as it was while it was on. */
+export function paintsOf(style: VectorStyle): Paints {
+  const kept = putAway.get(style)
+  return {
+    fill: style.fill ?? kept?.fill ?? null,
+    stroke: style.stroke ?? kept?.stroke ?? null,
+  }
+}
+
+/** `next`, which will be turned back on with the paints `was` had. */
+export function keepingPaints(
+  was: VectorStyle,
+  next: VectorStyle
+): VectorStyle {
+  const { fill, stroke } = paintsOf(was)
+  putAway.set(next, {
+    fill: next.fill ?? fill,
+    stroke: next.stroke ?? stroke,
+  })
+  return next
+}
+
 /**
  * The style the selected objects have, as the shape options show it, or
  * null with none selected. Of several, the lowest one's speaks for them; a
- * part an object lacks — the outline of a fill-only shape — keeps
- * `fallback`'s settings for when it is turned on. The opacity is the fill's,
- * or the outline's of an object with no fill: the options set both as one.
+ * part an object lacks — the outline of a fill-only shape — has what it was
+ * turned off with, else `fallback`'s settings, for when it is turned on. The
+ * opacity is the fill's, or the outline's of an object with no fill: the
+ * options set both as one.
  */
 export function selectionStyle(
   scene: VectorScene,
@@ -45,16 +77,19 @@ export function selectionStyle(
 ): ShapeStyle | null {
   const object = scene.objects.find((o) => ids.includes(o.id))
   if (!object) return null
-  const { fill, stroke } = object.style
+  const { fill, stroke } = paintsOf(object.style)
   return {
-    fill: fill !== null,
-    stroke: stroke !== null,
+    fill: object.style.fill !== null,
+    stroke: object.style.stroke !== null,
     strokeWidth: stroke?.width ?? fallback.strokeWidth,
     strokeCap: stroke?.cap ?? fallback.strokeCap,
     strokeJoin: stroke?.join ?? fallback.strokeJoin,
     fillColor: fill?.color ?? null,
     strokeColor: stroke?.color ?? null,
-    opacity: fill?.opacity ?? stroke?.opacity ?? fallback.opacity,
+    opacity:
+      object.style.fill?.opacity ??
+      object.style.stroke?.opacity ??
+      fallback.opacity,
   }
 }
 

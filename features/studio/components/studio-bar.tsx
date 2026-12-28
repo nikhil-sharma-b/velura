@@ -104,6 +104,20 @@ export function BarDivider({ className }: { className?: string }) {
   return <div aria-hidden className={cn("h-5 w-px bg-hairline", className)} />
 }
 
+/**
+ * The end of the bar, set off from the controls, where its tip goes: as far
+ * right as there is, and a little closer to the line where that is tight.
+ */
+export function BarEnd({ children }: { children: ReactNode }) {
+  return (
+    <div className="ml-auto flex min-w-0 shrink! items-center *:shrink-0 max-[684px]:hidden">
+      <BarDivider />
+      <span className="w-2.5 min-w-1.75 shrink!" />
+      {children}
+    </div>
+  )
+}
+
 /** Beside a control's name in its tooltip: how to reach it, or why not. */
 export function TipHint({ children }: { children: ReactNode }) {
   return (

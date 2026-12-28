@@ -31,34 +31,42 @@ function svgCursor(body: string, size: number, x: number, y: number) {
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${x} ${y}, crosshair`
 }
 
-/**
- * A line in ink edged with white, as Inkscape draws its cursors: strong on
- * the light paper most work is on, and still outlined over dark ink.
- */
-const haloed = (d: string, width = 1.25) =>
-  `<path d="${d}" stroke="#fff" stroke-width="${width + 2}"/><path d="${d}" stroke="${INK}" stroke-width="${width}"/>`
-
 const ARROW = "M3 2v15l4-4 3 6 2.5-1.2-3-5.8H15z"
 
-/** A thin cross, its centre the hotspot, with a badge of what it draws. */
-function crossWith(badge: string) {
-  return svgCursor(
-    `${haloed("M8 1v5M8 10v5M1 8h5M10 8h5")}<g transform="translate(13 13)">${badge}</g>`,
-    24,
-    8,
-    8
-  )
-}
+/**
+ * The light theme's ink and paper in both, as what a selection tool draws with,
+ * cursor and path, is over the art.
+ */
+export const SELECTION_INK = "#1e1c19"
+export const SELECTION_PAPER = "#fbf9f4"
 
-/** A small filled outline for a badge: ink with a light edge. */
-const badgeShape = (d: string) =>
-  `<path d="${d}" fill="#fff" stroke="${INK}" stroke-width="1.25"/>`
+/** A plain ink cross, at 0, 0: what a shape and an area are drawn out with. */
+const CROSSHAIR =
+  `<path stroke="${SELECTION_PAPER}" stroke-opacity="0.7" stroke-width="3" d="M-8 0H8M0-8V8"/>` +
+  `<path stroke="${SELECTION_INK}" d="M-8 0H8M0-8V8"/>`
+
+/** That cross alone, in the 32 px square browsers draw a cursor of anywhere. */
+const crossCursor = svgCursor(
+  `<g transform="translate(9 9)">${CROSSHAIR}</g>`,
+  32,
+  9,
+  9
+)
+
+const NODE_ARROW = `<path d="${ARROW}" fill="#fff" stroke="${INK}" stroke-width="1.25"/>`
+
+/** The node tool's over a segment, where a double-click adds a node. */
+export const NODE_INSERT_CURSOR = svgCursor(
+  `${NODE_ARROW}<path d="M12.9 14H19.1M16 10.9V17.1" stroke="#fff" stroke-width="3"/><path d="M12.9 14H19.1M16 10.9V17.1" stroke="${SELECTION_INK}" stroke-width="1.3"/>`,
+  32,
+  3,
+  2
+)
 
 /**
  * Each vector tool's own cursor, so the hand on the canvas says which tool
- * it holds, as Inkscape's do: arrows for picking, the nib for the pen, a
- * cross badged with its shape for each shape tool. Each hotspot is where
- * the tool acts.
+ * it holds: arrows for picking, the nib for the pen and a plain cross for
+ * drawing a shape out. Each hotspot is where the tool acts.
  */
 export const VECTOR_CURSORS = {
   objectSelect: svgCursor(
@@ -68,7 +76,7 @@ export const VECTOR_CURSORS = {
     2
   ),
   node: svgCursor(
-    `<path d="${ARROW}" fill="#fff" stroke="${INK}" stroke-width="1.25"/><rect x="13.5" y="13.5" width="5" height="5" fill="${INK}" stroke="#fff" stroke-width="1"/>`,
+    `${NODE_ARROW}<rect x="13.5" y="13.5" width="5" height="5" fill="${INK}" stroke="#fff" stroke-width="1"/>`,
     20,
     3,
     2
@@ -83,28 +91,15 @@ export const VECTOR_CURSORS = {
     2,
     2
   ),
-  rectangle: crossWith(badgeShape("M0.5 0.5h8v6h-8z")),
-  ellipse: crossWith(
-    `<ellipse cx="4.5" cy="3.5" rx="4" ry="3" fill="#fff" stroke="${INK}" stroke-width="1.25"/>`
-  ),
-  line: crossWith(haloed("M0.5 7.5l8-7", 1.25)),
-  polygon: crossWith(badgeShape("M4.5 0.5l4 3-1.5 4.5h-5L0.5 3.5z")),
+  rectangle: crossCursor,
+  ellipse: crossCursor,
+  line: crossCursor,
+  polygon: crossCursor,
 } as const
-
-/**
- * The light theme's ink and paper in both, as what a selection tool draws with,
- * cursor and path, is over the art.
- */
-export const SELECTION_INK = "#1e1c19"
-export const SELECTION_PAPER = "#fbf9f4"
 
 /** A tool's own icon (Phosphor Light), with the point that acts at 0, 0. */
 const selectionIcon = (d: string, size: number, x: number, y: number) =>
   `<path fill="${SELECTION_INK}" transform="translate(${-x} ${-y}) scale(${size / 256})" d="${d}"/>`
-
-const CROSSHAIR =
-  `<path stroke="${SELECTION_PAPER}" stroke-opacity="0.7" stroke-width="3" d="M-8 0H8M0-8V8"/>` +
-  `<path stroke="${SELECTION_INK}" d="M-8 0H8M0-8V8"/>`
 
 /**
  * What marks the spot, where its badge goes from there, and where the spot is

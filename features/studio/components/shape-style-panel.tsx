@@ -1,42 +1,27 @@
 "use client"
 
 import {
-  AlignBottomIcon,
-  AlignCenterHorizontalIcon,
-  AlignCenterVerticalIcon,
-  AlignLeftIcon,
-  AlignRightIcon,
-  AlignTopIcon,
   ArrowLineDownIcon,
   ArrowLineUpIcon,
   BoundingBoxIcon,
   CopyIcon,
   LineSegmentIcon,
-  LinkIcon,
+  LinkSimpleIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
-import { memo, useEffect, useId, useRef, type ReactNode } from "react"
+import { type ComponentProps, memo, useEffect, useId, useRef } from "react"
 
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import type { AlignAnchor, Engine, EngineCommand, ShapeStyle } from "@/engine"
+import type { Engine, EngineCommand, ShapeStyle } from "@/engine"
 import { lostOn } from "@/features/color/lib/contrast"
 import { cn } from "@/lib/utils"
 
-import { ALIGN_ANCHORS, type RunCommand } from "../lib/studio-commands"
+import type { RunCommand } from "../lib/studio-commands"
 import { IconButton } from "./icon-button"
 import { SliderSetting } from "./slider-setting"
-
-const ALIGN_ICONS: Record<AlignAnchor, ReactNode> = {
-  left: <AlignLeftIcon />,
-  hcenter: <AlignCenterHorizontalIcon />,
-  right: <AlignRightIcon />,
-  top: <AlignTopIcon />,
-  vcenter: <AlignCenterVerticalIcon />,
-  bottom: <AlignBottomIcon />,
-}
 
 const CAPS = [
   ["butt", "Butt"],
@@ -50,38 +35,73 @@ const JOINS = [
 ] as const
 
 /**
- * The shape options (19, 21): what the shape tools give a new shape, or —
- * with objects selected — the selected objects' own style, edited in place.
- * One panel for both, because to the artist they are the same question
- * asked of different things: what is this filled and outlined with.
+ * A fill's or an outline's colour, faint while that is off, as it comes back
+ * in it. As a `ring` an outline is drawn as one.
+ */
+export function PaintSwatch({
+  part,
+  hex,
+  on,
+  ring = false,
+  className,
+}: {
+  part: "fill" | "outline"
+  hex: string
+  on: boolean
+  ring?: boolean
+  className?: string
+}) {
+  const hollow = ring && part === "outline"
+  return (
+    <span
+      aria-hidden
+      data-lost={lostOn(hex)}
+      className={cn(
+        "block shrink-0 rounded-full transition-opacity duration-tooltip",
+        !on && "opacity-35",
+        hollow
+          ? "border-4 data-[lost=light]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--ink)_12%,transparent)]"
+          : part === "fill"
+            ? "border border-ink/12"
+            : "border border-transparent data-[lost=light]:border-ink/12",
+        className
+      )}
+      style={hollow ? { borderColor: hex } : { backgroundColor: hex }}
+    />
+  )
+}
+
+/**
+ * What the selected objects are filled and outlined with, changed in place,
+ * and what else is done to them; or with none selected, what the shape tools
+ * give the next one.
  */
 export const ShapeStylePanel = memo(function ShapeStylePanel({
   engine,
   style,
   selected,
-  outlineOnly = false,
+  alwaysOutlined = false,
   currentColor,
-  joinable = { merge: false, segment: false },
   curves = false,
+  joinsMerged = false,
+  joinsBySegment = false,
   runCommand,
 }: {
   engine: Pick<Engine, "dispatch">
-  /** The selection's style while there is one, else the tool's. */
+  /** The selection's style while there is one, else the next shape's. */
   style: ShapeStyle
   selected: boolean
-  /** The tool in the hand draws lines, outlined and never filled. */
-  outlineOnly?: boolean
+  /** The tool in the hand draws lines, whose outline cannot be turned off. */
+  alwaysOutlined?: boolean
   /** What a paint with no colour of its own is drawn in. */
   currentColor: string
-  /** Whether the selected curves can be joined, merged or by a segment. */
-  joinable?: { merge: boolean; segment: boolean }
   /** Curves are among the selected objects, so joining applies. */
   curves?: boolean
+  /** Whether they can be joined, merged or by a segment. */
+  joinsMerged?: boolean
+  joinsBySegment?: boolean
   runCommand: RunCommand
 }) {
-  // A selected object without an outline has no width, cap or join to set,
-  // nor a colour for a paint it lacks: those wait until the paint is on.
-  const outlined = !selected || style.stroke
   const dispatch = (command: EngineCommand) =>
     void engine.dispatch(command).catch(() => {
       // A style the engine will not take is simply not applied.
@@ -91,72 +111,60 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   ) => dispatch({ type: "setShapeStyle", ...change })
 
   return (
-    <div className="space-y-3">
-      <p className="border-b border-border pb-2 text-xs font-medium">
-        {selected ? "Selected objects" : "New shapes"}
-      </p>
-      <div role="group" aria-label="Paint" className="space-y-1.5">
-        <PaintRow
-          label="Fill"
-          on={style.fill}
-          locked={outlineOnly}
-          editable={!outlineOnly && (!selected || style.fill)}
-          color={style.fillColor ?? currentColor}
-          onToggle={() => setStyle({ fill: !style.fill })}
-          onColor={(fillColor) => setStyle({ fillColor })}
-        />
-        <PaintRow
-          label="Outline"
-          on={style.stroke}
-          locked={outlineOnly}
-          editable={outlined}
-          color={style.strokeColor ?? currentColor}
-          onToggle={() => setStyle({ stroke: !style.stroke })}
-          onColor={(strokeColor) => setStyle({ strokeColor })}
-        />
-      </div>
+    <div className="flex flex-col gap-3.5">
+      <PaintRow
+        part="fill"
+        label="Fill"
+        on={style.fill}
+        editable={!selected || style.fill}
+        color={style.fillColor ?? currentColor}
+        onToggle={(fill) => setStyle({ fill })}
+        onColor={(fillColor) => setStyle({ fillColor })}
+      />
+      <PaintRow
+        part="outline"
+        label="Outline"
+        on={style.stroke}
+        locked={alwaysOutlined}
+        editable={!selected || style.stroke}
+        color={style.strokeColor ?? currentColor}
+        onToggle={(stroke) => setStyle({ stroke })}
+        onColor={(strokeColor) => setStyle({ strokeColor })}
+      />
       {/* One opacity for the fill and the outline together: shading on a
           vector layer is this, a brush and the layer's blend mode. */}
-      <SliderSetting
-        label="Opacity"
-        value={style.opacity}
-        min={0}
-        max={1}
-        step={0.01}
-        scale={100}
-        unit="%"
-        disabled={selected && !style.fill && !style.stroke}
-        onChange={(opacity) => setStyle({ opacity })}
-      />
-      {/* The width is the dot on the bottom edge, as a brush's size is:
-          the adjustment made between one stroke and the next, a drag away
-          rather than in here. */}
-      <p className="text-xs text-muted-foreground">
-        Outline width is set with the{" "}
-        <strong className="text-foreground">brush dot</strong> on the bottom
-        edge.
-      </p>
+      <div className="-mt-0.5">
+        <SliderSetting
+          label="Opacity"
+          value={style.opacity}
+          min={0}
+          max={1}
+          step={0.01}
+          scale={100}
+          unit="%"
+          disabled={selected && !style.fill && !style.stroke}
+          onChange={(opacity) => setStyle({ opacity })}
+        />
+      </div>
       <Choice
         label="Line ends"
         options={CAPS}
         value={style.strokeCap}
-        disabled={!outlined}
+        disabled={!style.stroke}
         onChange={(strokeCap) => setStyle({ strokeCap })}
       />
       <Choice
         label="Corners"
         options={JOINS}
         value={style.strokeJoin}
-        disabled={!outlined}
+        disabled={!style.stroke}
         onChange={(strokeJoin) => setStyle({ strokeJoin })}
       />
       {selected && (
         <>
           <Separator />
-          {/* Grouped by what they do, one row each, so the panel's width
-              holds them and an action is found by its purpose. */}
-          <div role="group" aria-label="Object actions" className="space-y-1">
-            <ActionRow label="Edit">
+          <div role="group" aria-label="Object actions" className="space-y-0.5">
+            <div className="flex gap-0.5">
               <ActionButton
                 label="Transform objects"
                 command="object.transform"
@@ -171,15 +179,6 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
               >
                 <CopyIcon />
               </ActionButton>
-              <ActionButton
-                label="Delete objects"
-                command="object.delete"
-                onClick={() => runCommand("object.delete")}
-              >
-                <TrashIcon />
-              </ActionButton>
-            </ActionRow>
-            <ActionRow label="Order">
               <ActionButton
                 label="Bring to front"
                 onClick={() =>
@@ -196,50 +195,38 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
               >
                 <ArrowLineDownIcon />
               </ActionButton>
-            </ActionRow>
+              <ActionButton
+                label="Delete objects"
+                command="object.delete"
+                onClick={() => runCommand("object.delete")}
+                className="ml-auto"
+              >
+                <TrashIcon />
+              </ActionButton>
+            </div>
             {/* Only curves have ends to join; a rectangle never shows it. */}
             {curves && (
-              <ActionRow label="Join">
+              <div className="flex gap-0.5">
                 <ActionButton
                   label="Join curves"
                   command="node.join"
-                  disabled={!joinable.merge}
+                  disabled={!joinsMerged}
                   reason="Select two path ends"
                   onClick={() => runCommand("node.join")}
                 >
-                  <LinkIcon />
+                  <LinkSimpleIcon />
                 </ActionButton>
                 <ActionButton
                   label="Join curves with a segment"
                   command="node.joinWithSegment"
-                  disabled={!joinable.segment}
+                  disabled={!joinsBySegment}
                   reason="Select two path ends"
                   onClick={() => runCommand("node.joinWithSegment")}
                 >
                   <LineSegmentIcon />
                 </ActionButton>
-              </ActionRow>
+              </div>
             )}
-          </div>
-          <div role="group" aria-label="Align to canvas" className="space-y-1">
-            <p className="text-xs text-muted-foreground">Align to canvas</p>
-            <div className="flex gap-0.5">
-              {ALIGN_ANCHORS.map(([anchor, lines]) => (
-                <ActionButton
-                  key={anchor}
-                  label={`Align ${lines} to canvas`}
-                  onClick={() =>
-                    dispatch({
-                      type: "alignVectorObjects",
-                      anchor,
-                      to: "canvas",
-                    })
-                  }
-                >
-                  {ALIGN_ICONS[anchor]}
-                </ActionButton>
-              ))}
-            </div>
           </div>
         </>
       )}
@@ -247,61 +234,26 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   )
 })
 
-/**
- * A named row of actions: what they are for, then the buttons, which start
- * on one line down the rows so they read as a column.
- */
-function ActionRow({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <div className="grid grid-cols-[3.5rem_1fr] items-center">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <div className="flex gap-0.5">{children}</div>
-    </div>
-  )
-}
-
 function ActionButton({
-  label,
-  command,
-  disabled,
-  reason,
-  onClick,
-  children,
-}: {
-  label: string
-  command?: string
-  disabled?: boolean
-  reason?: string
-  onClick(): void
-  children: ReactNode
-}) {
+  className,
+  ...props
+}: ComponentProps<typeof IconButton>) {
   return (
     <IconButton
-      label={label}
-      command={command}
-      variant="ghost"
-      size="icon-sm"
-      disabled={disabled}
-      reason={reason}
-      onClick={onClick}
-    >
-      {children}
-    </IconButton>
+      side="bottom"
+      size="icon-lg"
+      {...props}
+      className={cn(
+        "aria-disabled:text-ink aria-disabled:[&_svg]:opacity-35 [&_svg:not([class*='size-'])]:size-5",
+        className
+      )}
+    />
   )
 }
 
-/**
- * A paint, fill or outline: whether the shape has it, and its colour. The
- * swatch shows the colour itself, and a paint turned off reads as none
- * rather than as a colour it does not have.
- */
+/** A paint, fill or outline: its colour, and whether the shape has it. */
 function PaintRow({
+  part,
   label,
   on,
   locked = false,
@@ -310,14 +262,15 @@ function PaintRow({
   onToggle,
   onColor,
 }: {
+  part: "fill" | "outline"
   label: string
   on: boolean
-  /** Whether the paint is fixed on or off by the tool, not the artist. */
+  /** Whether the paint is kept on by the tool, not the artist. */
   locked?: boolean
   /** Whether the colour can be chosen now. */
   editable: boolean
   color: string
-  onToggle(): void
+  onToggle(on: boolean): void
   onColor(hex: string): void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -357,33 +310,16 @@ function PaintRow({
     if (input.current) input.current.value = color.toLowerCase()
   }, [color])
   return (
-    <div className="flex items-center gap-2">
-      {/* A switch, not a button with the paint's name on it: the name is a
-          label, and whether the paint is on is a state to flip. */}
-      <span className="flex-1 text-xs">{label}</span>
-      <Switch
-        aria-label={label}
-        checked={on}
-        disabled={locked}
-        onCheckedChange={onToggle}
-      />
+    <div className="flex h-6 items-center gap-2.5">
+      <span className="flex-1 text-label text-ink-2">{label}</span>
       <label
         className={cn(
-          "relative flex h-7 w-14 items-center justify-center rounded-sm border border-hairline focus-ring-within",
-          editable ? "cursor-pointer" : "opacity-50",
-          on ? "dark:data-[lost=dark]:border-ink/24" : "bg-background"
+          "relative rounded-full focus-ring-within",
+          editable && "cursor-pointer"
         )}
-        data-lost={on ? lostOn(color) : undefined}
-        style={on ? { backgroundColor: color } : undefined}
-        title={on ? color : "None"}
+        title={color}
       >
-        {!on && (
-          // A slash through an empty swatch: the common mark for no paint.
-          <span
-            aria-hidden
-            className="absolute inset-0 rounded-sm bg-[linear-gradient(to_top_right,transparent_calc(50%-1px),var(--destructive)_calc(50%-1px),var(--destructive)_calc(50%+1px),transparent_calc(50%+1px))]"
-          />
-        )}
+        <PaintSwatch part={part} hex={color} on={on} className="size-6" />
         <input
           ref={input}
           type="color"
@@ -392,8 +328,14 @@ function PaintRow({
           disabled={!editable}
           defaultValue={color.toLowerCase()}
         />
-        <span className="sr-only">{on ? color : "None"}</span>
       </label>
+      <Switch
+        aria-label={label}
+        checked={on}
+        disabled={locked}
+        onCheckedChange={onToggle}
+        className="w-8 [&>span]:data-checked:translate-x-3.5"
+      />
     </div>
   )
 }
@@ -413,8 +355,8 @@ function Choice<T extends string>({
 }) {
   const id = useId()
   return (
-    <div className="space-y-1">
-      <Label id={id} className="text-xs text-muted-foreground">
+    <div className={cn("space-y-1.5", disabled && "opacity-35")}>
+      <Label id={id} className="h-4 text-ink-2">
         {label}
       </Label>
       <Segmented
@@ -423,6 +365,8 @@ function Choice<T extends string>({
         value={value}
         disabled={disabled}
         onChange={onChange}
+        // Faint as a whole, the one picked still in ink.
+        className="*:disabled:text-choice-idle! *:picked:disabled:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
       />
     </div>
   )

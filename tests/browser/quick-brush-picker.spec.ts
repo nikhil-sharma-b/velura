@@ -271,8 +271,8 @@ test("on a vector layer the picker lists vector brushes, and takes up the tool t
     "Choose vector brush: Dip pen"
   )
   await expect(
-    page.getByRole("button", { name: "Vector brush tool" })
-  ).toHaveAttribute("aria-pressed", "true")
+    page.getByRole("radio", { name: "Vector brush", exact: true })
+  ).toBeChecked()
 
   // What is on the layer it is over is what counts, not the last one.
   await page.getByRole("button", { name: "Add layer", exact: true }).click()
@@ -286,10 +286,10 @@ test("a vector brush picked with a shape selected leaves it selected, to be appl
   await openStudio(page)
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Vector brush tool" }).click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await stroke(page)
   await page
-    .getByRole("button", { name: "Object selection tool", exact: true })
+    .getByRole("radio", { name: "Object selection", exact: true })
     .click()
   await page.mouse.click(600, 220)
   await openBrushPicker(page)
@@ -309,10 +309,11 @@ test("a vector brush picked with the pen's new path selected leaves it selected"
   await openStudio(page)
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("button", { name: "Pen tool" }).click()
+  await page.getByRole("radio", { name: "Pen", exact: true }).click()
   await page.mouse.click(500, 220)
   await page.mouse.click(700, 260)
-  await page.getByRole("button", { name: "Finish open path" }).click()
+  // Enter leaves the path open.
+  await page.keyboard.press("Enter")
   await openBrushPicker(page)
   await row(page, "Marker").click()
   const library = await openBrushLibrary(page)

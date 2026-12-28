@@ -67,16 +67,12 @@ import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
 import {
   hasTip,
+  NODE_INSERT_CURSOR,
   NOTHING_WET_CURSOR,
   selectionCursor,
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
-import {
-  editorRefusal,
-  markTarget,
-  shapeStyleOf,
-  toolSize,
-} from "../lib/tool-settings"
+import { editorRefusal, markTarget, toolSize } from "../lib/tool-settings"
 import { useEyedropper } from "../lib/use-eyedropper"
 import { useHeldMode } from "../lib/use-held-mode"
 import { backingPoint, usePointerAt } from "../lib/use-pointer-at"
@@ -88,27 +84,27 @@ import {
   ConfirmLayerDialog,
   type LayerConfirmation,
 } from "./confirm-layer-dialog"
+import { DrawBox } from "./draw-box"
 import { EraserTrail } from "./eraser-trail"
 import { EyedropperLoupe } from "./eyedropper-loupe"
 import { FeatherCard, LayerFilterCard } from "./filter-card"
 import {
   ImageTransform,
   LayerTransform,
-  PolygonHint,
-  VectorNodes,
-  VectorSelection,
   VectorTransform,
 } from "./image-transform"
 import { LassoPath } from "./lasso-path"
 import { LeftEdge } from "./left-edge"
 import { RightEdge } from "./right-edge"
 import { RULER_SIZE, RulersAndGuides } from "./rulers-and-guides"
+import { SelectionBar } from "./selection-bar"
 import { SizeCursor } from "./size-cursor"
 import { StraightEdgeOverlay } from "./straight-edge"
 import { StudioChrome, StudioVeils, ZenHint } from "./studio-chrome"
 import { StudioNotices } from "./studio-notices"
-import { ToolBar } from "./tool-bar"
 import { TopEdge } from "./top-edge"
+import { VectorBar } from "./vector-bar"
+import { PathNodes, PenPath } from "./vector-nodes"
 import type { VersionPreviewState } from "./version-panel"
 
 const getInitialSnapshot = () => INITIAL_SNAPSHOT
@@ -731,13 +727,14 @@ export function CanvasHost({
     if (!layer.mask) await engine.dispatch({ type: "addMask", id })
     await engine.dispatch({ type: "selectMask", id })
   }
-  const { selectionStyle, shapeStyle, tool } = snapshot
-  const shapeOptions = useMemo(
-    () => shapeStyleOf({ selectionStyle, shapeStyle, tool }),
-    [selectionStyle, shapeStyle, tool]
-  )
   const handLayer = findSummary(snapshot.layers, snapshot.activeLayerId)
   const { intoMask, onVectorLayer } = markTarget(snapshot)
+  // The node tool is over a segment, where a double-click adds a node.
+  const [inserting, setInserting] = useState(false)
+  // It comes with a vector layer, or with its tools wherever they are held.
+  const vectorBarUp =
+    !isSelectionTool(snapshot.tool) &&
+    (onVectorLayer || isVectorTool(snapshot.tool))
   // The artist's own keybinds over the defaults. While preferences are open
   // the keys are being rebound, not used.
   const commands = useBoundRegistry(studioCommands)
@@ -1025,7 +1022,9 @@ export function CanvasHost({
               : isSelectionTool(snapshot.tool)
                 ? selectionCursor(snapshot.tool, selectionMode)
                 : isVectorTool(snapshot.tool)
-                  ? VECTOR_CURSORS[snapshot.tool]
+                  ? inserting && snapshot.tool === "node"
+                    ? NODE_INSERT_CURSOR
+                    : VECTOR_CURSORS[snapshot.tool]
                   : "crosshair",
         }}
       />
@@ -1047,17 +1046,29 @@ export function CanvasHost({
         <>
           {engine && (
             <>
-              <VectorNodes
-                engine={engine}
-                snapshot={snapshot}
-                canvas={canvasElement}
-              />
-              <VectorSelection
-                engine={engine}
-                snapshot={snapshot}
-                canvas={canvasElement}
-              />
-              <PolygonHint snapshot={snapshot} />
+              {snapshot.tool === "pen" && (
+                <PenPath
+                  engine={engine}
+                  snapshot={snapshot}
+                  canvas={canvasElement}
+                />
+              )}
+              {snapshot.tool === "node" && (
+                <PathNodes
+                  engine={engine}
+                  snapshot={snapshot}
+                  canvas={canvasElement}
+                  onInserting={setInserting}
+                />
+              )}
+              {(snapshot.tool === "rectangle" ||
+                snapshot.tool === "ellipse") && (
+                <DrawBox
+                  engine={engine}
+                  snapshot={snapshot}
+                  canvas={canvasElement}
+                />
+              )}
               {(snapshot.tool === "lasso" ||
                 snapshot.tool === "polygonLasso") && (
                 <LassoPath
@@ -1068,7 +1079,7 @@ export function CanvasHost({
               )}
             </>
           )}
-          {engine && snapshot.vectorTransform && (
+          {engine && (
             <VectorTransform
               engine={engine}
               snapshot={snapshot}
@@ -1206,7 +1217,7 @@ export function CanvasHost({
             }}
             onSyncFailureSeen={() => setFailure("seen")}
             covered={editingBrush || layersUp}
-            barUp={boxUp || isSelectionTool(snapshot.tool)}
+            barUp={boxUp || isSelectionTool(snapshot.tool) || vectorBarUp}
             historyOpen={openPanels.history}
             historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
@@ -1223,13 +1234,10 @@ export function CanvasHost({
             bar={
               boxUp ? (
                 <div ref={setBarSlot} className="contents" />
-              ) : (
-                <ToolBar
+              ) : isSelectionTool(snapshot.tool) ? (
+                <SelectionBar
                   engine={engine}
                   snapshot={snapshot}
-                  onVectorLayer={onVectorLayer}
-                  locked={handLayer?.kind === "vector" && !!handLayer.locked}
-                  shapeOptions={shapeOptions}
                   mode={selectionMode}
                   whyNoFeather={whyNotStudioCommand(
                     "select.feather",
@@ -1237,7 +1245,20 @@ export function CanvasHost({
                   )}
                   runCommand={runCommand}
                 />
-              )
+              ) : vectorBarUp ? (
+                <VectorBar
+                  engine={engine}
+                  snapshot={snapshot}
+                  usable={
+                    onVectorLayer &&
+                    !(handLayer?.kind === "vector" && handLayer.locked)
+                  }
+                  empty={
+                    handLayer?.kind === "vector" && handLayer.objects === 0
+                  }
+                  runCommand={runCommand}
+                />
+              ) : null
             }
           />
           {/* No edge's, and so there while they hide: a brush is shaped by
