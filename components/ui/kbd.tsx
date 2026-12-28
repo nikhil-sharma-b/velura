@@ -33,7 +33,7 @@ function Kbd({
         "pointer-events-none inline-flex w-fit shrink-0 items-center justify-center rounded-[4px] border border-hairline bg-ink/6 font-[system-ui,-apple-system,sans-serif] leading-none text-ink-2 tabular-nums select-none in-data-[slot=tooltip-content]:h-auto in-data-[slot=tooltip-content]:min-w-0 in-data-[slot=tooltip-content]:border-0 in-data-[slot=tooltip-content]:bg-transparent in-data-[slot=tooltip-content]:p-0 in-data-[slot=tooltip-content]:text-[length:inherit] in-data-[slot=tooltip-content]:text-ink-3",
         size === "lg"
           ? "h-5 min-w-5 gap-px px-1.5 text-[12px]"
-          : "h-4 min-w-4 gap-0.5 px-[3px] text-[10px]",
+          : "h-4 min-w-4 gap-0.5 px-1 text-[10px]",
         className
       )}
       {...props}
