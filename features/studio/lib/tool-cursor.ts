@@ -91,9 +91,12 @@ export const VECTOR_CURSORS = {
   polygon: crossWith(badgeShape("M4.5 0.5l4 3-1.5 4.5h-5L0.5 3.5z")),
 } as const
 
-/** The light theme's ink and paper in both, as the cursor is over the art. */
-const SELECTION_INK = "#1e1c19"
-const SELECTION_PAPER = "#fbf9f4"
+/**
+ * The light theme's ink and paper in both, as what a selection tool draws with,
+ * cursor and path, is over the art.
+ */
+export const SELECTION_INK = "#1e1c19"
+export const SELECTION_PAPER = "#fbf9f4"
 
 /** A tool's own icon (Phosphor Light), with the point that acts at 0, 0. */
 const selectionIcon = (d: string, size: number, x: number, y: number) =>

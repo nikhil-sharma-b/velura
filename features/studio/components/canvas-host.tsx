@@ -99,6 +99,7 @@ import {
   VectorSelection,
   VectorTransform,
 } from "./image-transform"
+import { LassoPath } from "./lasso-path"
 import { LeftEdge } from "./left-edge"
 import { RightEdge } from "./right-edge"
 import { RULER_SIZE, RulersAndGuides } from "./rulers-and-guides"
@@ -1057,6 +1058,14 @@ export function CanvasHost({
                 canvas={canvasElement}
               />
               <PolygonHint snapshot={snapshot} />
+              {(snapshot.tool === "lasso" ||
+                snapshot.tool === "polygonLasso") && (
+                <LassoPath
+                  engine={engine}
+                  snapshot={snapshot}
+                  canvas={canvasElement}
+                />
+              )}
             </>
           )}
           {engine && snapshot.vectorTransform && (

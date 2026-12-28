@@ -115,14 +115,25 @@ export function TipHint({ children }: { children: ReactNode }) {
 
 /**
  * The quiet end of the bar: the keys that change what the tool does, each with
- * its action. It fills what the controls leave, and goes where they leave
- * nothing.
+ * its action, or in words what ends the shape under way. It fills what the
+ * controls leave, and goes where they leave nothing.
  */
 export function BarTip({
-  keys,
+  keys = [],
+  children,
 }: {
-  keys: readonly (readonly [key: string | undefined, action: string])[]
+  keys?: readonly (readonly [key: string | undefined, action: string])[]
+  children?: ReactNode
 }) {
+  if (children)
+    return (
+      <span
+        data-testid="bar-tip"
+        className="text-meta whitespace-nowrap text-ink-2 max-[684px]:hidden"
+      >
+        {children}
+      </span>
+    )
   const bound = keys.filter(([key]) => key)
   if (!bound.length) return null
   return (

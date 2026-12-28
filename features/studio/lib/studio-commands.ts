@@ -3,6 +3,7 @@ import {
   type AlignAnchor,
   type Engine,
   type EngineCommand,
+  type EngineSnapshot,
   type FilterKind,
   type LayerSummary,
   filterRefusal,
@@ -117,6 +118,41 @@ function history(type: "undo" | "redo"): Rule & { ownsKeys: true } {
     },
   }
 }
+
+const needsSelection = ({ engine }: StudioContext) =>
+  engine?.getSnapshot().selection ? undefined : NO_SELECTION
+
+/**
+ * A command for the selection there is, or for what else it says is `held`.
+ * Its keys are the browser's own for a bookmark, the downloads and the
+ * inspector, so with nothing selected they are kept, and do nothing.
+ */
+function onSelection(
+  command: EngineCommand,
+  held: (snapshot: EngineSnapshot) => boolean = () => false
+): Rule & { ownsKeys: true } {
+  return {
+    ownsKeys: true,
+    unavailable: (context) =>
+      context.engine && held(context.engine.getSnapshot())
+        ? undefined
+        : needsSelection(context),
+    run: ({ engine }) => {
+      if (!engine) return
+      const snapshot = engine.getSnapshot()
+      const { selection, selectionGesture } = snapshot
+      // A shape just let go of may not have been made the selection yet, which
+      // the engine does before it runs a command. A polygon is not let go of.
+      const landing = selectionGesture && selectionGesture.shape !== "polygon"
+      if (selection || landing || held(snapshot)) void engine.dispatch(command)
+    },
+  }
+}
+
+/** Whether a vector tool holds nodes or objects, which Deselect lets go of. */
+const holdsObjects = ({ tool, vectorNodes, vectorSelection }: EngineSnapshot) =>
+  (tool === "node" && vectorNodes.length > 0) ||
+  ((tool === "node" || tool === "objectSelect") && vectorSelection.length > 0)
 
 /** A command for the node tool only, so its keys stay free elsewhere. */
 function onNodeTool(command: EngineCommand): Rule {
@@ -840,22 +876,21 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Deselect",
       category: "Select",
       keybinds: ["mod+d"],
-      ...dispatching({ type: "deselect" }),
+      ...onSelection({ type: "deselect" }, holdsObjects),
     },
     {
       id: "select.invert",
       label: "Invert selection",
       category: "Select",
       keybinds: ["mod+shift+i"],
-      ...dispatching({ type: "invertSelection" }),
+      ...onSelection({ type: "invertSelection" }),
     },
     {
       // Unbound by default: shift+f6 elsewhere, which no hand reaches for.
       id: "select.feather",
       label: "Feather selection",
       category: "Select",
-      unavailable: ({ engine }) =>
-        engine?.getSnapshot().selection ? undefined : NO_SELECTION,
+      unavailable: needsSelection,
       run: (context) => context.openFeather(),
     },
     {
@@ -864,7 +899,7 @@ export const studioCommands = createRegistry<StudioContext>(
       label: "Copy selection to new layer",
       category: "Select",
       keybinds: ["mod+j"],
-      ...dispatching({ type: "copySelectionToLayer" }),
+      ...onSelection({ type: "copySelectionToLayer" }),
     },
     {
       // A held modifier rather than a tool (D-input): the canvas samples while

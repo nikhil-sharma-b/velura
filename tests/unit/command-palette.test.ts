@@ -3,6 +3,7 @@ import {
   closesPalette,
   fuzzyScore,
   paletteEntries,
+  refusedCount,
   rememberRecent,
 } from "../../features/commands/lib/palette"
 import {
@@ -127,6 +128,29 @@ describe("ranking", () => {
     expect(fuzzyScore("undo", "Nudge nodes down")).toBeDefined()
     expect(ids("undo")).toEqual(["undo"])
     expect(ids("cln br")).toEqual(["clean"])
+  })
+})
+
+describe("refusedCount", () => {
+  const rows = (...reasons: (string | undefined)[]) =>
+    refusedCount(reasons.map((unavailable) => ({ unavailable })))
+
+  test("says what is needed when it is one thing (23h)", () => {
+    const need = "Needs a selection"
+    expect(rows(undefined, need, need, need, need)).toBe("4 need a selection")
+    expect(rows(need)).toBe("1 needs a selection")
+  })
+
+  test("only counts them when they differ, or nothing would help (10c)", () => {
+    expect(rows("Nothing to redo", "Needs a selection")).toBe(
+      "2 not available right now"
+    )
+    expect(rows(undefined, "Nothing to redo")).toBe("1 not available right now")
+  })
+
+  test("says nothing when all of them can run", () => {
+    expect(rows(undefined, undefined)).toBeUndefined()
+    expect(rows()).toBeUndefined()
   })
 })
 

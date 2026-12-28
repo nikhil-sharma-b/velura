@@ -27,6 +27,7 @@ import { Popover } from "@/components/ui/popover"
 import type {
   Engine,
   EngineSnapshot,
+  SelectionGesture,
   SelectionMode,
   SelectionTool,
   WandSample,
@@ -99,6 +100,12 @@ const SAMPLES: Record<WandSample, string> = {
   composite: "All layers",
 }
 
+/** What closes a lasso, said while one is being drawn. */
+const CLOSES: Partial<Record<SelectionGesture["shape"], string>> = {
+  lasso: "Let go to close",
+  polygon: "Double-click closes",
+}
+
 /**
  * The selection tools, how the next shape meets the selection there is, and
  * what the tool in the hand has to set. The options change with the tool, past
@@ -112,7 +119,10 @@ export function SelectionBar({
   runCommand,
 }: {
   engine: Pick<Engine, "dispatch">
-  snapshot: Pick<EngineSnapshot, "selection" | "tool" | "wand">
+  snapshot: Pick<
+    EngineSnapshot,
+    "selection" | "selectionGesture" | "tool" | "wand"
+  >
   /** What the next shape does, by the keys held or as picked here. */
   mode: SelectionMode
   /** What keeps the selection from being feathered, if anything does. */
@@ -124,7 +134,8 @@ export function SelectionBar({
     useBoundRegistry(studioCommands),
     "select.all"
   )
-  const { selection, tool, wand } = snapshot
+  const { selection, selectionGesture, tool, wand } = snapshot
+  const closes = selectionGesture && CLOSES[selectionGesture.shape]
 
   return (
     <StudioBar
@@ -264,7 +275,9 @@ export function SelectionBar({
                   ]
                 : [[selectAll, "Select all"]]
             }
-          />
+          >
+            {closes}
+          </BarTip>
         </>
       )}
     </StudioBar>

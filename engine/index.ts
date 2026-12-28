@@ -1436,6 +1436,20 @@ export type SelectionGesture = Readonly<{
   mode: SelectionMode
 }>
 
+/** A lasso's path so far, open until it closes, in document pixels. */
+export type LassoPath = Readonly<{
+  shape: "lasso" | "polygon"
+  points: readonly Point[]
+  /** The pen is down on the last corner of a polygon, which goes with it. */
+  placing: boolean
+}>
+
+/**
+ * How near a polygonal lasso's first point a click closes it, and how near
+ * its last a second click makes a double one, in CSS pixels.
+ */
+export const LASSO_CLOSE_REACH = 8
+
 export type ImageTransformState = Readonly<{
   layerId: string
   placement: ImagePlacement
@@ -1662,6 +1676,12 @@ export interface Engine {
       penNodes: readonly PathNode[]
     ) => void
   ): () => void
+  /**
+   * Called with the lasso's or polygonal lasso's path as it is drawn, for the
+   * host to show, and with null once it is closed or let go of. The points are
+   * the engine's own and go on growing; they are read, never kept.
+   */
+  observeLasso(observer: (path: LassoPath | null) => void): () => void
   observeFrames(observer: ((frame: FrameTiming) => void) | null): void
   /**
    * Called with each frame of the fluid simulation's clock, or null to stop:
@@ -1877,6 +1897,7 @@ export function createEngine(
   const vectorControlObservers = new Set<
     (objects: readonly VectorObject[], penNodes: readonly PathNode[]) => void
   >()
+  const lassoObservers = new Set<(path: LassoPath | null) => void>()
   const listeners = new Set<() => void>()
   let device: GPUDevice | undefined
   let context: GPUCanvasContext | null = null
@@ -4951,8 +4972,6 @@ export function createEngine(
    */
   let shiftLatched = false
   const constrained = () => shiftHeld && !shiftLatched
-  /** How near the first vertex, in backing pixels, a click closes a polygon. */
-  const CLOSE_RADIUS = 8
   // How far the ants have marched. They move on a timer of their own, which
   // runs only while there is a selection to outline.
   let antsPhase = 0
@@ -5117,8 +5136,25 @@ export function createEngine(
       : ellipseSelection(doc, box)
   }
 
+  /** The lasso being drawn, if one is, as its observers are given it. */
+  function lassoPath(): LassoPath | null {
+    if (marquee?.shape !== "lasso" && marquee?.shape !== "polygon") return null
+    return {
+      shape: marquee.shape,
+      points: marquee.points,
+      placing: marquee.shape === "polygon" && marquee.placing,
+    }
+  }
+
+  function notifyLasso() {
+    if (!lassoObservers.size) return
+    const path = lassoPath()
+    lassoObservers.forEach((observer) => observer(path))
+  }
+
   /** Tells the host of the shape being drawn, as one begins and ends. */
   function publishGesture() {
+    notifyLasso()
     const now = marquee && marquee.shape !== "move" ? marquee : null
     const was = snapshot.selectionGesture
     if (now?.shape === was?.shape && now?.mode === was?.mode) return
@@ -5133,6 +5169,22 @@ export function createEngine(
     if (!marquee || !doc) return null
     if (marquee.shape === "move") return marqueeShape()
     return combineSelections(doc, selection, marqueeShape(), marquee.mode)
+  }
+
+  /** The outline shown while a gesture is under way. */
+  function marqueePreview(): SelectionMask | null {
+    if (!marquee) return selection
+    // A lasso's path is shown open, by the host (`observeLasso`), beside the
+    // selection it will change. One it will replace goes once it would.
+    if (marquee.shape === "lasso" || marquee.shape === "polygon")
+      return marquee.mode === "replace" && marquee.points.length > 2
+        ? null
+        : selection
+    // Until the gesture outlines something, what is selected stays shown.
+    // A moved outline has nowhere to be shown once it is off the canvas.
+    return marqueeShape() || marquee.shape === "move"
+      ? marqueeMask()
+      : selection
   }
 
   /** Shift adds, Alt/Option subtracts, both intersect (09), else as picked. */
@@ -6016,7 +6068,8 @@ export function createEngine(
 
   /**
    * One frame of a selection drag: the pen's latest position outlines the
-   * shape, shown by its ants until the pen lifts and it becomes the selection.
+   * shape, shown by its ants, or for a lasso by the path itself, until the
+   * pen lifts and it becomes the selection.
    */
   function drawMarquee() {
     const drag = marquee!
@@ -6033,11 +6086,8 @@ export function createEngine(
       commitMarquee()
       return
     }
-    // Until the gesture outlines something, what is selected stays shown.
-    // A moved outline has nowhere to be shown once it is off the canvas.
-    holdSelection(
-      marqueeShape() || drag.shape === "move" ? marqueeMask() : selection
-    )
+    notifyLasso()
+    holdSelection(marqueePreview())
     try {
       if (snapshot.status === "ready") render()
     } catch (error) {
@@ -6118,7 +6168,9 @@ export function createEngine(
       point,
       polygon.clickedAt,
       time,
-      CLOSE_RADIUS * Math.hypot(toDoc[0], toDoc[1])
+      LASSO_CLOSE_REACH *
+        viewport.devicePixelRatio *
+        Math.hypot(toDoc[0], toDoc[1])
     )
     if (onFirst || doubled) {
       // Too few corners to hold any area: the outline is dropped rather than
@@ -6682,8 +6734,10 @@ export function createEngine(
       frame = undefined
       samples.clear()
       // Back to what was selected before the drag began.
-      if (marquee) holdSelection(marqueeShape() ? marqueeMask() : selection)
-      else showSelection(selection)
+      if (marquee) {
+        notifyLasso()
+        holdSelection(marqueePreview())
+      } else showSelection(selection)
       if (marquee && snapshot.status === "ready") render()
       return
     }
@@ -9030,6 +9084,13 @@ export function createEngine(
         vectorControlObservers.delete(observer)
       }
     },
+    observeLasso(observer) {
+      lassoObservers.add(observer)
+      observer(lassoPath())
+      return () => {
+        lassoObservers.delete(observer)
+      }
+    },
     observeFluid(observer) {
       fluidObserver = observer
     },
@@ -9467,6 +9528,7 @@ export function createEngine(
       } else release()
       publish({ status: "disposed" })
       vectorControlObservers.clear()
+      lassoObservers.clear()
       listeners.clear()
     },
   }
