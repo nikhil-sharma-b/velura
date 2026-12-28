@@ -422,6 +422,14 @@ body:has(
   box-shadow: var(--dialog-shadow);
 }
 
+/* What the rulers take off the top and left of the studio. Registered so that
+   what steps in past them can be moved by it. */
+@property --rulers {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* An edge of the studio, or the veil under it: `data-shown` while it shows,
    `data-cut` where it went for a stroke, so at once. The slide is only for
    coming in; going, it waits for the fade to end. */

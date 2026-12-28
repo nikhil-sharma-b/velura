@@ -1,6 +1,11 @@
 "use client"
 
-import { type ComponentProps, type ReactNode, useState } from "react"
+import {
+  type ComponentProps,
+  type CSSProperties,
+  type ReactNode,
+  useState,
+} from "react"
 
 import { Kbd } from "@/components/ui/kbd"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
@@ -13,8 +18,9 @@ import { RULER_SIZE } from "./rulers-and-guides"
 import { EdgeVeil } from "./studio-edge"
 
 /**
- * A box over the canvas that steps in past the rulers while they show, so
- * nothing in it sits under them; only what it holds moves, never the canvas.
+ * A box over the canvas. What the rulers take off the top and left while they
+ * show is `--rulers`, and what is on those edges steps in by it, so nothing is
+ * under a ruler. The canvas stays where it is, and so do the other two edges.
  * It lets the pointer through, and what is in it takes the pointer for itself.
  */
 function ChromeBox({
@@ -23,11 +29,10 @@ function ChromeBox({
 }: ComponentProps<"div"> & { rulersVisible: boolean }) {
   return (
     <div
-      className="pointer-events-none absolute right-0 bottom-0 motion-safe:transition-[top,left] motion-safe:duration-150 motion-safe:ease-out"
-      style={{
-        top: rulersVisible ? RULER_SIZE : 0,
-        left: rulersVisible ? RULER_SIZE : 0,
-      }}
+      className="pointer-events-none absolute inset-0 motion-safe:transition-[--rulers] motion-safe:duration-150 motion-safe:ease-out"
+      style={
+        { "--rulers": `${rulersVisible ? RULER_SIZE : 0}px` } as CSSProperties
+      }
       {...props}
     />
   )

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test"
 import { expect, test } from "./studio-test"
 
 /**
- * Rulers and guides (16). The guide model is checked through the engine's
+ * Rulers, guides and the straight-edge (16, 17). The guide model is checked through the engine's
  * facade — one step each, saved with the document, snapped to while shown —
  * and the rulers and guide dragging through the studio an artist uses.
  */
@@ -142,11 +142,27 @@ test("rulers toggle, and guides drag out of them, move, hide and go back", async
   await page.mouse.move(startX, bounds.y + 8)
   await page.mouse.down()
   await page.mouse.move(startX, bounds.y + 150, { steps: 5 })
-  await expect(page.getByTestId("guide-preview")).toBeAttached()
+  // Dashed, with its position beside the pointer, until it is let go.
+  await expect(page.getByTestId("guide-preview")).toHaveAttribute(
+    "stroke-dasharray",
+    "4 3"
+  )
+  const position = page.getByTestId("guide-position")
+  await expect(position).toHaveText(/^y -?\d+$/)
+  const read = Number((await position.textContent())!.slice(2))
   await page.mouse.up()
   await expect(guide).toHaveCount(1)
+  await expect(position).toHaveCount(0)
   await expect(guide).toHaveAttribute("data-axis", "y")
+  await expect(guide).not.toHaveAttribute("stroke-dasharray")
+  await expect(guide).toHaveCSS("stroke", "rgb(217, 84, 43)")
   const placed = Number(await guide.getAttribute("data-position"))
+  expect(placed).toBe(read)
+
+  // Twice as thick while the pointer is on it, and could take hold of it.
+  await expect(guide).toHaveAttribute("stroke-width", "2")
+  await page.mouse.move(startX, bounds.y + 300)
+  await expect(guide).toHaveAttribute("stroke-width", "1")
 
   // Dragged along: it moves, as one step.
   const line = (await guide.boundingBox())!
@@ -154,6 +170,8 @@ test("rulers toggle, and guides drag out of them, move, hide and go back", async
   await page.mouse.move(startX + 40, y)
   await page.mouse.down()
   await page.mouse.move(startX + 40, y + 60, { steps: 5 })
+  await expect(guide).toHaveAttribute("stroke-dasharray", "4 3")
+  await expect(position).toBeVisible()
   await page.mouse.up()
   await expect
     .poll(async () => Number(await guide.getAttribute("data-position")))
@@ -169,9 +187,126 @@ test("rulers toggle, and guides drag out of them, move, hide and go back", async
   const moved = (await guide.boundingBox())!
   await page.mouse.move(startX + 40, moved.y + moved.height / 2)
   await page.mouse.down()
+  // Down to the window's foot and past it on the way: it is held throughout.
+  await page.mouse.move(startX + 40, bounds.y + bounds.height + 20)
   await page.mouse.move(startX + 40, bounds.y + 6, { steps: 5 })
   await page.mouse.up()
   await expect(guide).toHaveCount(0)
+})
+
+test("the rulers move the top and left edges in by 24, and nothing else", async ({
+  page,
+}) => {
+  // Over at once, so they can be measured.
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.goto("/")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  const places = async () => {
+    const at = async (name: string | RegExp) => {
+      const { x, y } = (await page
+        .getByRole("button", { name, exact: true })
+        .boundingBox())!
+      return { x, y }
+    }
+    const { x, y, width, height } = (await page
+      .getByRole("img", { name: "Drawing canvas" })
+      .boundingBox())!
+    return {
+      canvas: { x, y, width, height },
+      undo: await at("Undo"),
+      brush: await at("Brush tool"),
+      layers: await at("Show layers"),
+      dot: await at(/^Brush settings:/),
+      topPin: await at("Unpin tools on the top edge"),
+    }
+  }
+  const before = await places()
+  await page.keyboard.press("Shift+R")
+  const top = (await page.getByTestId("ruler-top").boundingBox())!
+  const left = (await page.getByTestId("ruler-left").boundingBox())!
+  expect([top.x, top.y, top.height]).toEqual([0, 0, 24])
+  expect([left.x, left.y, left.width]).toEqual([0, 0, 24])
+
+  const { undo, brush, topPin } = before
+  expect(await places()).toEqual({
+    ...before,
+    undo: { x: undo.x, y: undo.y + 24 },
+    brush: { x: brush.x + 24, y: brush.y },
+    topPin: { x: topPin.x + 24, y: topPin.y + 24 },
+  })
+  await page.keyboard.press("Shift+R")
+  expect(await places()).toEqual(before)
+})
+
+test("the straight-edge is moved by its middle and turned by either end", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  await page.keyboard.press("ControlOrMeta+Shift+l")
+  const edge = page.getByTestId("straight-edge")
+  const body = page.getByTestId("straight-edge-move")
+  const angle = page.getByTestId("straight-edge-angle")
+  await expect(angle).toHaveText("0°")
+  const middle = async () => {
+    const { x, y, width, height } = (await body.boundingBox())!
+    return { x: x + width / 2, y: y + height / 2, width, height }
+  }
+  const laid = await middle()
+  const view = page.viewportSize()!
+  expect(laid.x).toBeCloseTo(view.width / 2, -1)
+
+  // Anywhere on it but the ends.
+  await page.mouse.move(laid.x + 100, laid.y)
+  await page.mouse.down()
+  await page.mouse.move(laid.x + 160, laid.y + 80, { steps: 5 })
+  await page.mouse.up()
+  // Level, it is drawn on whole pixels, so it may be one out.
+  await expect
+    .poll(async () => Math.abs((await middle()).x - laid.x - 60))
+    .toBeLessThanOrEqual(1)
+  const moved = await middle()
+  expect(Math.abs(moved.y - laid.y - 80)).toBeLessThanOrEqual(1)
+  await expect(angle).toHaveText("0°")
+
+  /** Drags a circle from where it is by so much, turning the ruler. */
+  const turn = async (end: "start" | "end", dx: number, dy: number) => {
+    const { x, y, width, height } = (await page
+      .getByTestId(`straight-edge-turn-${end}`)
+      .boundingBox())!
+    const from = { x: x + width / 2, y: y + height / 2 }
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(from.x + dx, from.y + dy, { steps: 5 })
+    await page.mouse.up()
+  }
+  // Its right end up is a turn upwards, and its left end up undoes it.
+  await turn("end", 0, -60)
+  await expect(angle).toHaveText(/^1[23]°$/)
+  await turn("start", 0, -60)
+  await expect(angle).toHaveText(/^-?[01]°$/)
+  await page.keyboard.down("Shift")
+  await turn("end", 0, -60)
+  await page.keyboard.up("Shift")
+  await expect(angle).toHaveText("15°")
+  expect(Number(await edge.getAttribute("data-angle"))).toBeCloseTo(
+    -Math.PI / 12,
+    6
+  )
+
+  // One size on the screen, whatever the zoom.
+  const { width } = await middle()
+  await page.keyboard.press("=")
+  await expect.poll(async () => (await middle()).x).not.toBeCloseTo(moved.x, 0)
+  expect((await middle()).width).toBeCloseTo(width, 0)
+  await page.keyboard.press("ControlOrMeta+Shift+l")
+  await expect(edge).toHaveCount(0)
 })
 
 test("the rulers follow the view as it zooms and turns", async ({ page }) => {

@@ -4,21 +4,33 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import type { Engine, EngineSnapshot, GuideAxis } from "@/engine"
+import { cn } from "@/lib/utils"
 
-import { rulerTicks } from "../lib/ruler"
+import { lineAcross, rulerTicks } from "../lib/ruler"
+import { CanvasPill } from "./canvas-pill"
+import { GuideLine } from "./guide-line"
 import { useDocumentToCss } from "./image-transform"
 
 /** How thick a ruler is, in CSS pixels. */
-export const RULER_SIZE = 20
-/** How far apart a ruler's labels sit at the least, in CSS pixels. */
-const LABEL_SPACING = 60
+export const RULER_SIZE = 24
+/** How long its marks are: one with a number, and one between two. */
+const LONG_MARK = 10
+const SHORT_MARK = 5
+/** From a mark to its number. */
+const LABEL_GAP = 3
 /** How far either side of a guide a pointer still picks it up. */
 const GUIDE_REACH = 4
-/**
- * Far enough past the canvas that a guide reaches every edge of the view at
- * any zoom or turn; SVG clips it to the overlay.
- */
-const FAR = 1e6
+/** How far up and to the right of the pointer the pill with a position is. */
+const PILL_GAP = { right: 16, above: 32 }
+const PILL_HEIGHT = 24
+/** As much room as the longest position takes, before a window's side. */
+const PILL_ROOM = 90
+/** The line of a guide that is not down yet. */
+const DASHES = "4 3"
+const NOWHERE = [
+  { x: 0, y: 0 },
+  { x: 0, y: 0 },
+] as const
 
 type Point = { x: number; y: number }
 
@@ -27,6 +39,8 @@ type Drag = {
   /** The guide being moved; absent while one is dragged out of a ruler. */
   id?: string
   position: number
+  /** Where the pointer is over the canvas, in CSS pixels. */
+  at: Point
   /** Over a ruler, letting go takes the guide away (or never lays it down). */
   overRuler: boolean
 }
@@ -44,6 +58,7 @@ export function RulersAndGuides({
   snapshot,
   canvas,
   rulerLayer,
+  rulersAway,
 }: {
   engine: Engine
   snapshot: EngineSnapshot
@@ -55,10 +70,14 @@ export function RulersAndGuides({
    * React carries a portal's events up its own tree. None, and no rulers.
    */
   rulerLayer: HTMLElement | null
+  /** That layer is out of sight, so the guides run on to the window's edges. */
+  rulersAway: boolean
 }) {
   const { toCss, toDoc } = useDocumentToCss(canvas, snapshot)
   const size = useCssSize(canvas)
   const [drag, setDrag] = useState<Drag | null>(null)
+  /** The guide under the pointer, which a press would take hold of. */
+  const [hovered, setHovered] = useState<string | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const update = (next: Drag | null) => {
     dragRef.current = next
@@ -72,8 +91,9 @@ export function RulersAndGuides({
       y: event.clientY - (bounds?.top ?? 0),
     }
   }
-  const onRuler = (point: Point) =>
-    snapshot.rulersVisible && (point.x < RULER_SIZE || point.y < RULER_SIZE)
+  /** What the rulers take off the top and left, while they are in sight. */
+  const inset = snapshot.rulersVisible && !rulersAway ? RULER_SIZE : 0
+  const onRuler = (point: Point) => point.x < inset || point.y < inset
 
   // Which document axis each ruler reads: the one that changes faster along
   // it, so a view turned past forty-five degrees swaps what they measure.
@@ -93,6 +113,13 @@ export function RulersAndGuides({
     update(next)
   }
 
+  /** Takes a new guide out of a ruler. */
+  const fromRuler = (event: React.PointerEvent, axis: GuideAxis) => {
+    const at = local(event)
+    const position = Math.round(toDoc(at)[axis])
+    begin(event, { axis, position, at, overRuler: true })
+  }
+
   const onPointerMove = (event: React.PointerEvent) => {
     const active = dragRef.current
     if (!active) return
@@ -102,6 +129,7 @@ export function RulersAndGuides({
       ...active,
       // Whole pixels, so a guide lands where paint and pictures do.
       position: Math.round(doc[active.axis]),
+      at: point,
       overRuler: onRuler(point),
     })
   }
@@ -131,33 +159,29 @@ export function RulersAndGuides({
     }
   }
 
-  const endpoints = (axis: GuideAxis, position: number) => {
-    const [from, to] =
-      axis === "x"
-        ? [
-            { x: position, y: -FAR },
-            { x: position, y: FAR },
-          ]
-        : [
-            { x: -FAR, y: position },
-            { x: FAR, y: position },
-          ]
-    const a = toCss(from)
-    const b = toCss(to)
-    return { x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+  // Up to the rulers and no further, as they are not quite opaque.
+  const view = {
+    left: inset,
+    top: inset,
+    right: size.width,
+    bottom: size.height,
   }
+  /** Where a guide crosses the view, or null while it is out of it. */
+  const endsOf = ({ axis, position }: { axis: GuideAxis; position: number }) =>
+    axis === "x"
+      ? lineAcross(
+          toCss({ x: position, y: 0 }),
+          toCss({ x: position, y: 1 }),
+          view
+        )
+      : lineAcross(
+          toCss({ x: 0, y: position }),
+          toCss({ x: 1, y: position }),
+          view
+        )
 
-  const shown = snapshot.guidesVisible
-    ? snapshot.guides.map((guide) =>
-        guide.id === drag?.id ? { ...guide, position: drag.position } : guide
-      )
-    : []
-  const preview =
-    drag && drag.id === undefined && !drag.overRuler
-      ? { axis: drag.axis, position: drag.position }
-      : null
-  // A guide carried onto a ruler is shown fading, as one about to go.
-  const leaving = (id: string) => drag?.id === id && drag.overRuler
+  // Carried onto a ruler a guide is out of sight, as letting go takes it away.
+  const dragged = drag && !drag.overRuler ? endsOf(drag) : null
 
   return (
     <div
@@ -170,45 +194,65 @@ export function RulersAndGuides({
       }}
     >
       <svg className="absolute inset-0 size-full overflow-visible" aria-hidden>
-        {shown.map((guide) => (
-          <g key={guide.id} data-guide>
-            <line
-              {...endpoints(guide.axis, guide.position)}
-              className="stroke-sky-500"
-              strokeWidth={1}
-              opacity={leaving(guide.id) ? 0.3 : 1}
-              data-testid="guide"
-              data-axis={guide.axis}
-              data-position={guide.position}
-            />
-            <line
-              {...endpoints(guide.axis, guide.position)}
-              stroke="transparent"
-              strokeWidth={GUIDE_REACH * 2}
-              style={{
-                pointerEvents: "stroke",
-                cursor: guideCursor(guide.axis, toCss),
-              }}
-              onPointerDown={(event) =>
-                begin(event, {
-                  axis: guide.axis,
-                  id: guide.id,
-                  position: guide.position,
-                  overRuler: false,
-                })
-              }
-            />
-          </g>
-        ))}
-        {preview && (
-          <line
-            {...endpoints(preview.axis, preview.position)}
-            className="stroke-sky-500"
-            strokeWidth={1}
+        {snapshot.guidesVisible &&
+          snapshot.guides.map((guide) => {
+            const held = guide.id === drag?.id
+            const ends = held ? dragged : endsOf(guide)
+            return (
+              <g key={guide.id} data-guide>
+                {ends && (
+                  <GuideLine
+                    ends={ends}
+                    strokeWidth={hovered === guide.id && !drag ? 2 : 1}
+                    strokeDasharray={held ? DASHES : undefined}
+                    data-testid="guide"
+                    data-axis={guide.axis}
+                    data-position={held ? drag.position : guide.position}
+                  />
+                )}
+                {/* There while the guide is out of view too: it is what has
+                    hold of the pointer while the guide is dragged. */}
+                <GuideLine
+                  ends={ends ?? NOWHERE}
+                  strokeWidth={GUIDE_REACH * 2}
+                  className="stroke-transparent"
+                  style={{
+                    pointerEvents: "stroke",
+                    cursor: guideCursor(guide.axis, toCss),
+                    touchAction: "none",
+                  }}
+                  onPointerEnter={() => setHovered(guide.id)}
+                  onPointerLeave={() => setHovered(null)}
+                  onPointerDown={(event) =>
+                    begin(event, {
+                      axis: guide.axis,
+                      id: guide.id,
+                      position: guide.position,
+                      at: local(event),
+                      overRuler: false,
+                    })
+                  }
+                />
+              </g>
+            )
+          })}
+        {dragged && drag?.id === undefined && (
+          <GuideLine
+            ends={dragged}
+            strokeDasharray={DASHES}
             data-testid="guide-preview"
           />
         )}
       </svg>
+
+      {drag && dragged && (
+        <CanvasPill
+          data-testid="guide-position"
+          style={pillPlace(drag.at, size.width)}
+        >
+          {drag.axis} {drag.position}
+        </CanvasPill>
+      )}
 
       {rulerLayer &&
         snapshot.rulersVisible &&
@@ -218,30 +262,16 @@ export function RulersAndGuides({
               side="top"
               length={size.width}
               docAt={(s) => toDoc({ x: s, y: 0 })[topAxis]}
-              onPointerDown={(event) => {
-                const point = local(event)
-                begin(event, {
-                  axis: other(topAxis),
-                  position: Math.round(toDoc(point)[other(topAxis)]),
-                  overRuler: true,
-                })
-              }}
+              onPointerDown={(event) => fromRuler(event, other(topAxis))}
             />
             <Ruler
               side="left"
               length={size.height}
               docAt={(s) => toDoc({ x: 0, y: s })[leftAxis]}
-              onPointerDown={(event) => {
-                const point = local(event)
-                begin(event, {
-                  axis: other(leftAxis),
-                  position: Math.round(toDoc(point)[other(leftAxis)]),
-                  overRuler: true,
-                })
-              }}
+              onPointerDown={(event) => fromRuler(event, other(leftAxis))}
             />
             <div
-              className="absolute top-0 left-0 border-r border-b border-studio-edge bg-studio-surface"
+              className="absolute top-0 left-0 border border-hairline bg-paper-raised"
               style={{ width: RULER_SIZE, height: RULER_SIZE }}
             />
           </>,
@@ -262,66 +292,67 @@ function Ruler({
   docAt: (screen: number) => number
   onPointerDown: (event: React.PointerEvent) => void
 }) {
-  const ticks = rulerTicks(docAt, length, LABEL_SPACING)
+  const ticks = rulerTicks(docAt, length)
   const top = side === "top"
+  // On whole pixels, and in from the edge the painting is on.
+  const marks = ticks
+    .map(({ at, labelled }) => {
+      const along = Math.round(at) + 0.5
+      const from = RULER_SIZE - (labelled ? LONG_MARK : SHORT_MARK)
+      return top
+        ? `M${along},${from}V${RULER_SIZE}`
+        : `M${from},${along}H${RULER_SIZE}`
+    })
+    .join("")
+  const inner = RULER_SIZE - 0.5
   return (
     <svg
       data-testid={`ruler-${side}`}
       aria-label={top ? "Top ruler" : "Left ruler"}
       role="img"
-      className={
-        top
-          ? "absolute top-0 left-0 w-full border-b border-studio-edge bg-studio-surface"
-          : "absolute top-0 left-0 h-full border-r border-studio-edge bg-studio-surface"
-      }
-      style={{
-        [top ? "height" : "width"]: RULER_SIZE,
-        pointerEvents: "auto",
-        cursor: top ? "row-resize" : "col-resize",
-        touchAction: "none",
-      }}
+      className={cn(
+        "pointer-events-auto absolute top-0 left-0 touch-none bg-paper-raised/94",
+        top ? "w-full cursor-row-resize" : "h-full cursor-col-resize"
+      )}
+      style={{ [top ? "height" : "width"]: RULER_SIZE }}
       onPointerDown={onPointerDown}
     >
-      {ticks.map(({ value, at }) =>
-        top ? (
-          <g key={value}>
-            <line
-              x1={at}
-              x2={at}
-              y1={RULER_SIZE / 2}
-              y2={RULER_SIZE}
-              className="stroke-muted-foreground"
-            />
-            <text
-              x={at + 3}
-              y={10}
-              className="fill-muted-foreground text-[9px] tabular-nums select-none"
-            >
-              {value}
-            </text>
-          </g>
-        ) : (
-          <g key={value}>
-            <line
-              y1={at}
-              y2={at}
-              x1={RULER_SIZE / 2}
-              x2={RULER_SIZE}
-              className="stroke-muted-foreground"
-            />
-            <text
-              x={10}
-              y={at + 3}
-              transform={`rotate(-90 10 ${at + 3})`}
-              className="fill-muted-foreground text-[9px] tabular-nums select-none"
-            >
-              {value}
-            </text>
-          </g>
+      <path
+        d={top ? `M0,${inner}H${length}` : `M${inner},0V${length}`}
+        className="stroke-hairline"
+      />
+      <path d={marks} className="stroke-ink-3" />
+      {ticks.map(({ value, at, labelled }) => {
+        if (!labelled) return null
+        const along = Math.round(at) + LABEL_GAP
+        // Up the left ruler, and so back towards its mark from below it.
+        const place = top
+          ? { x: along, y: 11.75 }
+          : { transform: `translate(12.75 ${along}) rotate(-90)` }
+        return (
+          <text
+            key={value}
+            {...place}
+            textAnchor={top ? "start" : "end"}
+            className="fill-ink-2 text-meta select-none"
+          >
+            {value}
+          </text>
         )
-      )}
+      })}
     </svg>
   )
+}
+
+/** Beside the pointer, on whichever side of it there is room. */
+function pillPlace(at: Point, width: number): React.CSSProperties {
+  const above = at.y - PILL_GAP.above
+  return {
+    top: above > RULER_SIZE ? above : at.y + PILL_GAP.above - PILL_HEIGHT,
+    ...(at.x + PILL_GAP.right + PILL_ROOM < width
+      ? { left: at.x + PILL_GAP.right }
+      : { right: width - at.x + PILL_GAP.right }),
+  }
 }
 
 /** A resize cursor across the guide as it runs on screen. */

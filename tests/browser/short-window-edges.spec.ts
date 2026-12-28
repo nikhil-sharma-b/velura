@@ -7,9 +7,11 @@ import { expect, test } from "./studio-test"
  * than its edge, and it scrolls.
  */
 
-for (const [width, height] of [
-  [1280, 700],
-  [900, 560],
+for (const [width, height, rulers] of [
+  [1280, 700, false],
+  [900, 560, false],
+  // The rulers take the top and left, and lie over whatever is under them.
+  [900, 560, true],
 ] as const)
   for (const [tool, key] of [
     ["brush", "b"],
@@ -17,7 +19,7 @@ for (const [width, height] of [
     ["magic wand", "w"],
     ["pen", "p"],
   ] as const)
-    test(`at ${width} × ${height} with the ${tool} in hand, every control can be pressed`, async ({
+    test(`at ${width} × ${height}${rulers ? " past the rulers" : ""} with the ${tool} in hand, every control can be pressed`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height })
@@ -30,6 +32,11 @@ for (const [width, height] of [
         await page.getByRole("button", { name: "Add layer" }).click()
       await expect(page.getByTestId("edge-layer-Layer 10")).toBeAttached()
       await page.keyboard.press(key)
+      if (rulers) {
+        await page.keyboard.press("Shift+R")
+        // Once the edges have stepped in.
+        await expect(page.getByTestId("edge-top")).toHaveCSS("top", "24px")
+      }
 
       const controls = page.locator(
         "[data-testid=studio-chrome] :is(button, a, input)"
