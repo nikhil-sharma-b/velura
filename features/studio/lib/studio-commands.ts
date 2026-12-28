@@ -60,6 +60,8 @@ export interface StudioContext {
   toggleZen: () => void
   /** Shows the tools on every edge, or hides them all when all are showing. */
   toggleEdges: () => void
+  /** Opens the Share & export card, or closes it when it is open. */
+  toggleShareExport: () => void
   /**
    * Opens the feather card (04), which asks how far to feather the
    * selection and feathers it once the artist says; cancelling asks nothing
@@ -1166,6 +1168,14 @@ export const studioCommands = createRegistry<StudioContext>(
             ? undefined
             : `${layer.name} isn't a vector layer`
       ),
+    },
+    {
+      id: "document.shareExport",
+      label: "Share & export",
+      category: "Document",
+      keybinds: ["mod+shift+e"],
+      repeat: false,
+      run: ({ toggleShareExport }) => toggleShareExport(),
     },
     {
       id: "document.clear",

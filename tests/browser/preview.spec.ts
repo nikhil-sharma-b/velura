@@ -75,7 +75,7 @@ test("a full-size PNG matches the canvas capture and a JPEG can be reduced", asy
     const jpeg = await window.encodeExportImage(captured, {
       format: "jpeg",
       quality: 0.6,
-      maxEdge: 80,
+      scale: 0.4,
     })
     const jpegBitmap = await createImageBitmap(jpeg)
     return {

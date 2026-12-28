@@ -282,11 +282,13 @@ test.describe("another piece", () => {
   const layers = (page: Page) =>
     page.locator("[data-testid^='edge-layer-Layer']")
 
-  /** This painting as a file, from the export dialog. */
+  /** This painting as a file, from the Share & export card. */
   async function backUp(page: Page) {
-    await page.getByRole("button", { name: "Export", exact: true }).click()
-    const dialog = page.getByRole("dialog", { name: "Export", exact: true })
-    await dialog.getByRole("radio", { name: /Velura/ }).check()
+    await page
+      .getByRole("button", { name: "Share & export", exact: true })
+      .click()
+    const dialog = page.getByRole("dialog", { name: "Share & export" })
+    await dialog.getByRole("radio", { name: "Velura backup" }).click()
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       dialog.getByRole("button", { name: /^Export Velura/ }).click(),

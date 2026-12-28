@@ -119,14 +119,14 @@ test("a disabled icon button still says what it is, and does nothing", async ({
 
 test("an icon is drawn at 24 and hit at 40", async ({ page }) => {
   await openStudio(page)
-  const target = button(page, "Export")
+  const target = button(page, "Share & export")
   const icon = (await target.locator("svg").boundingBox())!
   expect([icon.width, icon.height]).toEqual([24, 24])
 
   // 18px above the middle is outside the 32px button, and still presses it.
   await page.mouse.click(icon.x + 12, icon.y + 12 - 18)
   await expect(
-    page.getByRole("dialog", { name: "Export", exact: true })
+    page.getByRole("dialog", { name: "Share & export", exact: true })
   ).toBeVisible()
 })
 
@@ -159,14 +159,13 @@ test("Escape closes a dialog though the tooltip of a button in it is showing", a
   page,
 }) => {
   await openStudio(page)
-  await button(page, "Export").click()
-  const dialog = page.getByRole("dialog", { name: "Export", exact: true })
-  await dialog.getByRole("button", { name: "Close" }).hover()
+  const dialog = await openBrushLibrary(page)
+  await dialog.getByRole("button", { name: "Close", exact: true }).hover()
   await expect(page.getByRole("tooltip")).toContainText("Close")
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
   // The one left is the button's that opened it, which has the focus back.
-  await expect(page.getByRole("tooltip")).toHaveText("Export")
+  await expect(page.getByRole("tooltip")).toContainText("Choose brush")
 })
 
 test("Escape takes an error toast down only when nothing else has a use for it", async ({

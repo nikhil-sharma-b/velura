@@ -608,11 +608,11 @@ test("make a pattern brush from a selection and draw with it", async ({
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
   await hideLayers(page)
-  await page.getByRole("button", { name: "Export", exact: true }).click()
-  await page.getByRole("radio", { name: "SVG" }).check()
   await page
-    .getByRole("checkbox", { name: "Keep brush settings (larger file)" })
-    .check()
+    .getByRole("button", { name: "Share & export", exact: true })
+    .click()
+  await page.getByRole("radio", { name: "SVG" }).check()
+  await page.getByRole("switch", { name: "Keep brush settings" }).check()
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export SVG" }).click(),
@@ -714,11 +714,11 @@ test("a pattern brush's caps are picked from the selection", async ({
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
   await hideLayers(page)
-  await page.getByRole("button", { name: "Export", exact: true }).click()
-  await page.getByRole("radio", { name: "SVG" }).check()
   await page
-    .getByRole("checkbox", { name: "Keep brush settings (larger file)" })
-    .check()
+    .getByRole("button", { name: "Share & export", exact: true })
+    .click()
+  await page.getByRole("radio", { name: "SVG" }).check()
+  await page.getByRole("switch", { name: "Keep brush settings" }).check()
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export SVG" }).click(),
@@ -778,11 +778,11 @@ test("make a scatter brush from a selection and draw with it", async ({
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
   await hideLayers(page)
-  await page.getByRole("button", { name: "Export", exact: true }).click()
-  await page.getByRole("radio", { name: "SVG" }).check()
   await page
-    .getByRole("checkbox", { name: "Keep brush settings (larger file)" })
-    .check()
+    .getByRole("button", { name: "Share & export", exact: true })
+    .click()
+  await page.getByRole("radio", { name: "SVG" }).check()
+  await page.getByRole("switch", { name: "Keep brush settings" }).check()
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export SVG" }).click(),

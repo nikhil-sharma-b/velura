@@ -17,7 +17,8 @@ test("the brush's key is the one it is bound to, if it has one", () => {
 test("what lives elsewhere is pointed to there", () => {
   expect(whereItLives("Colour")).toContain("colour picker")
   expect(whereItLives("my palettes")).toContain("colour picker")
-  expect(whereItLives("export as png")).toContain("top right")
+  for (const asked of ["save as png", "download", "a link"])
+    expect(whereItLives(asked)).toContain("Share & export, at the top right")
   for (const asked of ["paper", "rename", "import a backup"])
     expect(whereItLives(asked)).toContain("the document's card")
   // Two letters could be the start of anything.

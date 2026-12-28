@@ -9,6 +9,7 @@ import { hashTexels } from "../doc/tile-store"
 import { blendModes } from "../shaders/blend-modes"
 import type { DocumentManifest } from "./document-store"
 import { MANIFEST_VERSION } from "./document-store"
+import { countSteps, type ExportWatch } from "./export-watch"
 import { decodeTile, encodeTile } from "./tile-codec"
 
 const encoder = new TextEncoder()
@@ -219,7 +220,8 @@ export async function encodeVeluraFile(
   manifest: DocumentManifest,
   readTile: (hash: string) => Promise<Uint16Array>,
   /** An original's own file bytes, for the assets the manifest names. */
-  readAsset?: (id: string) => Promise<Uint8Array>
+  readAsset?: (id: string) => Promise<Uint8Array>,
+  watch?: ExportWatch
 ): Promise<Uint8Array> {
   const entries: Omit<Entry, "offset">[] = []
   const manifestBytes = encoder.encode(JSON.stringify(manifest))
@@ -235,20 +237,27 @@ export async function encodeVeluraFile(
       )
     ),
   ].sort()
+  const assets = readAsset ? (manifest.assets ?? []) : []
+  // The last step is the container round them.
+  const step = countSteps(hashes.length + assets.length + 1, watch)
   // Yield between tiles: encoding a large document must not monopolise the UI thread.
   for (const hash of hashes) {
     const bytes = await encodeTile(await readTile(hash))
     entries.push({ name: `tiles/${hash}.zst`, bytes, crc: crc32(bytes) })
+    step()
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
   // The originals, as the files they came in as: a backup that could show a
   // photograph but not move it would not be the document.
-  for (const asset of readAsset ? (manifest.assets ?? []) : []) {
+  for (const asset of assets) {
     const bytes = await readAsset!(asset.id)
     entries.push({ name: `assets/${asset.id}`, bytes, crc: crc32(bytes) })
+    step()
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
-  return await zip(entries)
+  const file = await zip(entries)
+  step()
+  return file
 }
 
 /** Validates every entry and tile before returning anything the engine can apply. */

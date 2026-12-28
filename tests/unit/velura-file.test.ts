@@ -65,6 +65,32 @@ describe(".velura files", () => {
     expect(imported.tiles.get(hash)).toEqual(tile)
   })
 
+  test("says how far a backup has got, and gives it up when asked to", async () => {
+    const { tile, manifest } = fixture()
+    const shares: number[] = []
+    await encodeVeluraFile(manifest, async () => tile, undefined, {
+      onProgress: (share) => shares.push(share),
+    })
+    expect(shares.length).toBeGreaterThan(1)
+    expect(shares).toEqual([...shares].sort((a, b) => a - b))
+    expect(shares.at(-1)).toBe(1)
+
+    const abort = new AbortController()
+    let read = 0
+    const given = encodeVeluraFile(
+      manifest,
+      async () => {
+        read++
+        abort.abort()
+        return tile
+      },
+      undefined,
+      { signal: abort.signal }
+    )
+    await expect(given).rejects.toThrow(/abort/i)
+    expect(read).toBe(1)
+  })
+
   test("refuses a truncated archive rather than partially loading it", async () => {
     const { tile, manifest } = fixture()
     const bytes = await encodeVeluraFile(manifest, async () => tile)

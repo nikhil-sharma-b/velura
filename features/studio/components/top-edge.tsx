@@ -10,12 +10,13 @@ import Link from "next/link"
 import type { Engine, EngineSnapshot } from "@/engine"
 import { cn } from "@/lib/utils"
 
+import type { ShareLink } from "../lib/share-link"
 import type { RunCommand } from "../lib/studio-commands"
 import type { SyncState } from "../lib/sync-state"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { DocumentName, type NewDocumentDialog } from "./document-name"
-import { ExportDialog } from "./export-dialog"
 import { IconButton } from "./icon-button"
+import { ShareExport } from "./share-export"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { SyncButton } from "./sync-button"
 import { VersionPanel, type VersionPreviewState } from "./version-panel"
@@ -32,6 +33,9 @@ export function TopEdge({
   newDocumentDialog,
   cardOpen,
   onCardOpen,
+  shareLink,
+  shareExportOpen,
+  onShareExportOpen,
   synced,
   libraryHref,
   sync,
@@ -55,9 +59,11 @@ export function TopEdge({
     | "canRedo"
     | "canUndo"
     | "dryingPaused"
+    | "height"
     | "loading"
     | "paper"
     | "wet"
+    | "width"
   >
   documentName: string
   onRename(name: string): Promise<unknown>
@@ -65,6 +71,11 @@ export function TopEdge({
   /** The card the name opens. */
   cardOpen: boolean
   onCardOpen(open: boolean): void
+  /** The painting's link, for a studio with an account to keep it on. */
+  shareLink?: ShareLink
+  /** The card the Share & export button opens. */
+  shareExportOpen: boolean
+  onShareExportOpen(open: boolean): void
   /** The work goes to an account; without one it is on this device alone. */
   synced: boolean
   /** Where "Back to documents" goes; a studio with no library has none. */
@@ -227,7 +238,15 @@ export function TopEdge({
         >
           <ArrowClockwiseIcon />
         </IconButton>
-        <ExportDialog engine={engine} />
+        <ShareExport
+          engine={engine}
+          size={snapshot}
+          painting={documentName}
+          share={shareLink}
+          online={sync !== "offline"}
+          open={shareExportOpen}
+          onOpenChange={onShareExportOpen}
+        />
       </div>
     </StudioEdge>
   )

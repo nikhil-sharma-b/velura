@@ -63,6 +63,7 @@ function context(engine: Engine, layerId?: string): StudioContext {
     openPreferences: () => {},
     toggleZen: () => {},
     toggleEdges: () => {},
+    toggleShareExport: () => {},
     openFeather: () => {},
     confirmClear: (layer) =>
       void engine.dispatch({ type: "clearLayer", id: layer.id }),
