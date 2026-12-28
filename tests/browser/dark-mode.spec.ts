@@ -138,7 +138,8 @@ test("over dark paper the edges take the dark rules, and a stronger fade", async
   await page
     .getByRole("main")
     .evaluate((main) => main.setAttribute("data-paper", "dark"))
-  expectRgb((await colourOf(title(page), "color")).rgb, INK.dark)
+  // A button since 39, it fades to its colour, once there are frames to.
+  await expect(title(page)).toHaveCSS("color", `rgb(${INK.dark.join(", ")})`)
 
   /** Each stop of the left veil: how opaque it is, and where. */
   const veil = () =>

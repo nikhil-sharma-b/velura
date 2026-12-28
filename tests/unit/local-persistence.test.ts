@@ -77,7 +77,13 @@ function createFakeSurfaces() {
  * whenever history commits. A crash is simply dropping all of this and keeping
  * the blob store, which is what `reopen` does.
  */
-function session(blobs: BlobStore, documentId = "doc-1") {
+function session(
+  blobs: BlobStore,
+  documentId = "doc-1",
+  onError: (error: unknown) => void = (error) => {
+    throw error
+  }
+) {
   const surfaces = createFakeSurfaces()
   /** The originals placed images were made from, as the engine holds them. */
   const assets = new Map<string, Uint8Array>()
@@ -107,9 +113,7 @@ function session(blobs: BlobStore, documentId = "doc-1") {
         assets: structureAssets(structure),
       }
     },
-    onError: (error) => {
-      throw error
-    },
+    onError,
   })
   commit = () => void persistence.save()
   return {
@@ -347,6 +351,27 @@ describe("a device that has lost part of what it held", () => {
     // One hole, and the rest of the document still opens around it.
     expect(read.filter((tile) => tile === null).length).toBe(1)
     expect(read.filter((tile) => tile !== null).length).toBe(1)
+  })
+
+  test("a save says whether it was written, and the next one can be", async () => {
+    const memory = createMemoryBlobStore()
+    let full = true
+    const failures: unknown[] = []
+    const live = session(
+      {
+        ...memory,
+        async put(key, bytes) {
+          if (full) throw new Error("No room.")
+          return memory.put(key, bytes)
+        },
+      },
+      "doc-1",
+      (error) => failures.push(error)
+    )
+    expect(await live.persistence.save()).toBe(false)
+    expect(failures).toHaveLength(1)
+    full = false
+    expect(await live.persistence.save()).toBe(true)
   })
 
   test("a half-written manifest reads as absent rather than throwing", async () => {

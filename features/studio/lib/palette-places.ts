@@ -6,12 +6,18 @@ const PLACES: readonly { words: readonly string[]; where: string }[] = [
       "Colours live in the colour picker: click the current colour at the bottom.",
   },
   {
-    words: ["export", "import", "download", "save", "jpeg", "png", "psd"],
-    where: "Export and import live behind one button, at the top right.",
+    words: ["export", "download", "save", "jpeg", "png", "psd"],
+    where: "Export lives behind the button at the top right.",
   },
   {
-    words: ["paper", "board"],
-    where: "Paper and board live at the top right, beside Undo.",
+    words: ["paper", "board", "name", "rename"],
+    where:
+      "Name, paper and board live on the document's card: click its name at the top left.",
+  },
+  {
+    words: ["import", "backup"],
+    where:
+      "Backups are imported from the document's card: click its name at the top left.",
   },
 ]
 

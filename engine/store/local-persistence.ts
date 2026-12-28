@@ -35,8 +35,11 @@ export type DocumentSnapshot = {
 }
 
 export interface DocumentPersistence {
-  /** Writes the document as it stands. Overlapping calls coalesce into one. */
-  save(): Promise<void>
+  /**
+   * Writes the document as it stands, and resolves to whether it was written.
+   * Overlapping calls coalesce into one.
+   */
+  save(): Promise<boolean>
   /** What a save would write, without writing it. */
   manifest(): DocumentManifest
   /** Waits for saves still in flight, including one a commit just queued. */
@@ -57,7 +60,7 @@ export function createDocumentPersistence(options: {
   /** Told when a save fails. Losing durability is not a silent condition. */
   onError?: (error: unknown) => void
 }): DocumentPersistence {
-  let running: Promise<void> | undefined
+  let running: Promise<boolean> | undefined
   /** A save asked for while one was in flight: run once more, not once each. */
   let queued = false
 
@@ -87,13 +90,19 @@ export function createDocumentPersistence(options: {
     } while (queued)
   }
 
-  function save(): Promise<void> {
+  function save(): Promise<boolean> {
     if (running) {
       queued = true
       return running
     }
     running = write()
-      .catch((error) => options.onError?.(error))
+      .then(
+        () => true,
+        (error) => {
+          options.onError?.(error)
+          return false
+        }
+      )
       .finally(() => {
         running = undefined
       })

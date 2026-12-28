@@ -1,10 +1,8 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { PlusIcon } from "@phosphor-icons/react"
 import { useMutation } from "convex/react"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
 import { useForm } from "react-hook-form"
 
 import { Button } from "@/components/ui/button"
@@ -17,7 +15,6 @@ import {
   ResponsiveDialogContent,
   ResponsiveDialogFooter,
   ResponsiveDialogHeader,
-  ResponsiveDialogTrigger,
 } from "@/components/ui/responsive-dialog"
 import { api } from "@/convex/_generated/api"
 import {
@@ -31,8 +28,17 @@ import {
 } from "@/features/library/lib/schemas"
 import { toast } from "@/lib/toast"
 
-export function NewDocumentDialog() {
-  const [open, setOpen] = useState(false)
+/** Asks for a new document's name and size, makes it, and goes to it. */
+export function NewDocumentDialog({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean
+  onOpenChange(open: boolean): void
+  /** Takes the focus back to what opened it. */
+  onCloseAutoFocus(event: Event): void
+}) {
   const createDocument = useMutation(api.documents.create)
   const router = useRouter()
 
@@ -48,7 +54,7 @@ export function NewDocumentDialog() {
   const onSubmit = async ({ name, width, height }: NewDocumentFormValues) => {
     try {
       const documentId = await createDocument({ name, width, height })
-      setOpen(false)
+      onOpenChange(false)
       form.reset()
       router.push(`/d/${documentId}`)
     } catch {
@@ -57,14 +63,8 @@ export function NewDocumentDialog() {
   }
 
   return (
-    <ResponsiveDialog open={open} onOpenChange={setOpen}>
-      <ResponsiveDialogTrigger asChild>
-        <Button>
-          <PlusIcon />
-          New document
-        </Button>
-      </ResponsiveDialogTrigger>
-      <ResponsiveDialogContent>
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <ResponsiveDialogHeader>
           <DialogTitle>New document</DialogTitle>
         </ResponsiveDialogHeader>

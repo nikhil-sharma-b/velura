@@ -21,6 +21,7 @@ import {
 } from "@/engine"
 import { DEFAULT_LIBRARY_BRUSH_ID } from "@/engine/brush/presets"
 import { isViewPanButton } from "@/engine/input/view-gestures"
+import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
 import { ColorPanel } from "@/features/color/components/color-panel"
 import { createLocalPaletteStore } from "@/features/color/lib/local-palette-store"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
@@ -101,6 +102,7 @@ import { SizeCursor } from "./size-cursor"
 import { StraightEdgeOverlay } from "./straight-edge"
 import { StudioChrome, StudioVeils, ZenHint } from "./studio-chrome"
 import { StudioNotices } from "./studio-notices"
+import type { NewDocumentDialog } from "./document-name"
 import { TopEdge } from "./top-edge"
 import { VectorBar } from "./vector-bar"
 import { PathNodes, PenPath } from "./vector-nodes"
@@ -162,6 +164,8 @@ function useNothingWetUnder(
 export function CanvasHost({
   documentId,
   documentName,
+  onRename,
+  newDocumentDialog,
   libraryHref,
   documentSize,
   remote,
@@ -173,8 +177,16 @@ export function CanvasHost({
   openElsewhere = false,
 }: {
   documentId?: string
-  /** The title shown above the canvas; a document with none is called `DEFAULT_DOCUMENT_NAME`. */
+  /** The title shown above the canvas, where the host is what keeps it. */
   documentName?: string
+  /**
+   * Saves a new title, and rejects when it could not be; the title changes
+   * once it is. A host that passes none has the name kept on this device,
+   * with the painting.
+   */
+  onRename?(name: string): Promise<unknown>
+  /** What starts another document; a host with no library passes none. */
+  newDocumentDialog?: NewDocumentDialog
   /** Where "Back to documents" goes; a host with no library passes none. */
   libraryHref?: string
   /** Fixed authored size supplied by the document created in the library. */
@@ -262,6 +274,11 @@ export function CanvasHost({
   function toggleHistory() {
     if (openPanels.history) void closeHistory()
     else setPanelOpen("history", true)
+  }
+  /** The history stands where the card goes, and is closed for it. */
+  function openDocumentCard(open: boolean) {
+    if (open && openPanels.history) void closeHistory()
+    setPanelOpen("documentCard", open)
   }
   /**
    * The brush editor and the open layers stand in the same place, so one
@@ -670,6 +687,10 @@ export function CanvasHost({
     for (const panel of BOTTOM_EDGE_PANELS)
       if (openPanels[panel]) setPanelOpen(panel, false)
 
+  // So does the document's card, with the top one.
+  if (!edges.shown.top && openPanels.documentCard)
+    setPanelOpen("documentCard", false)
+
   useUnclaimedEscape(() => {
     setZen(false)
     return true
@@ -928,6 +949,7 @@ export function CanvasHost({
           if (!paints(event)) return
           // Pinned, the edge stays for a stroke, but what it opened does not.
           for (const panel of BOTTOM_EDGE_PANELS) setPanelOpen(panel, false)
+          setPanelOpen("documentCard", false)
           const selected = findSummary(snapshot.layers, snapshot.activeLayerId)
           // The engine refuses these strokes without a word, so the refusal
           // is said here. Fixed ids keep repeated taps to one toast each.
@@ -1190,8 +1212,14 @@ export function CanvasHost({
           <TopEdge
             engine={engine}
             snapshot={snapshot}
-            documentName={documentName}
-            storedIn={remote ? "cloud" : documentId ? "device" : null}
+            documentName={
+              documentName || snapshot.documentName || DEFAULT_DOCUMENT_NAME
+            }
+            onRename={onRename ?? engine.renameDocument}
+            newDocumentDialog={newDocumentDialog}
+            cardOpen={openPanels.documentCard}
+            onCardOpen={openDocumentCard}
+            synced={!!remote}
             libraryHref={libraryHref}
             sync={sync}
             onRetrySync={() => {

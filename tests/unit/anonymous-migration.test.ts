@@ -22,11 +22,13 @@ const manifest = (id: string, hash: string) => ({
 
 function remoteThat(records: {
   claims: string[]
+  names?: (string | undefined)[]
   commits: { id: string; hash: string }[]
 }): AnonymousMigrationRemote {
   return {
     async claimDocument(source) {
       records.claims.push(source.id)
+      records.names?.push(source.name)
       return `cloud-${source.id}`
     },
     forDocument(documentId): RemoteIndex {
@@ -87,6 +89,7 @@ describe("anonymous account migration", () => {
     )
     const records = {
       claims: [] as string[],
+      names: [] as (string | undefined)[],
       commits: [] as { id: string; hash: string }[],
     }
 
@@ -98,6 +101,8 @@ describe("anonymous account migration", () => {
 
     expect(result).toEqual({ migrated: 2, remaining: 0 })
     expect(records.claims).toEqual(["local-one", "local-two"])
+    // The name each was given here goes with it.
+    expect(records.names).toEqual(["Drawing local-one", "Drawing local-two"])
     expect(records.commits).toEqual([
       { id: "cloud-local-one", hash: "hash-1" },
       { id: "cloud-local-two", hash: "hash-2" },

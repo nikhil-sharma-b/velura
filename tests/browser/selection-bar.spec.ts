@@ -233,8 +233,8 @@ test("the top edge keeps clear of the bar at 1280", async ({ page }) => {
   await page.mouse.move(100, 8)
   const top = page.getByTestId("edge-top")
   await expect(top).toHaveAttribute("data-shown", "true")
-  const link = top.getByRole("link", { name: "Sign in to keep it" })
-  await expect(link).toBeVisible()
-  const { x, width } = (await link.boundingBox())!
+  const name = top.getByRole("button", { name: "Untitled", exact: true })
+  await expect(name).toBeVisible()
+  const { x, width } = (await name.boundingBox())!
   expect(x + width).toBeLessThan((await bar(page).boundingBox())!.x)
 })

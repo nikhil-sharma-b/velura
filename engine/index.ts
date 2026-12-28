@@ -278,7 +278,11 @@ import {
   type FlushScheduler,
 } from "./store/flush-scheduler"
 import { encodePreview } from "./store/preview"
-import { decodeVeluraFile, encodeVeluraFile } from "./store/velura-file"
+import {
+  decodeVeluraFile,
+  encodeVeluraFile,
+  type ImportedVeluraFile,
+} from "./store/velura-file"
 import {
   affineFromPlacement,
   affineQuad,
@@ -610,6 +614,7 @@ export type { Guide, GuideAxis } from "./doc/guides"
 export { DEFAULT_PAPER, PAPERS, type Paper } from "./doc/paper"
 export { FLAT_BOARD, boardDown, type Board } from "./doc/board"
 export { paperSwatch } from "./gpu/paper"
+export { decodeVeluraFile, type ImportedVeluraFile } from "./store/velura-file"
 export { STRAIGHT_EDGE, type StraightEdge } from "./geom/stroke-assist"
 export type {
   FillRule,
@@ -1006,8 +1011,11 @@ export type EngineCommand =
    * mask and place in the tree — stays, and the emptying is one undo step.
    */
   | { type: "clearLayer"; id: string }
-  /** Starts a blank artwork at the current document size. */
-  | { type: "clearDocument" }
+  /**
+   * Starts a blank artwork at the current document size. `asNew` says that it
+   * is another piece from here on, so the name kept with this one goes too.
+   */
+  | { type: "clearDocument"; asNew?: boolean }
   /**
    * Filters (18): hue/saturation, brightness/contrast and Gaussian blur on a
    * paintable layer's own pixels, in linear light. `beginFilter` keeps the
@@ -1419,6 +1427,11 @@ export type EngineSnapshot = Readonly<{
    * a document opens, and never stored.
    */
   dryingPaused: boolean
+  /**
+   * The name kept with the document on this device (`renameDocument`); null for
+   * one that has none, and for one whose host keeps its name.
+   */
+  documentName: string | null
   error: string | null
   /** A non-fatal durability/sync problem with an explicit next action. */
   problem: ExplainedFailure | null
@@ -1604,6 +1617,7 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   canRedo: false,
   wet: false,
   dryingPaused: false,
+  documentName: null,
   error: null,
   problem: null,
   syncStatus: null,
@@ -1671,8 +1685,18 @@ export interface Engine {
   scatterBrushFromSelection(): ArtBrush<"scatter">
   /** A real ZIP backup containing the complete layer tree and every exact tile. */
   exportDocument(): Promise<Uint8Array>
-  /** Validates a backup in full before replacing the open document. */
-  importDocument(bytes: Uint8Array): Promise<void>
+  /**
+   * Validates a backup in full before replacing the open document. One already
+   * read, by `decodeVeluraFile`, is not read again. The document keeps the
+   * name it has.
+   */
+  importDocument(backup: Uint8Array | ImportedVeluraFile): Promise<void>
+  /**
+   * Names the document where this device keeps it, for a host with nowhere of
+   * its own to keep a name. It rejects, and the old name stands, when it could
+   * not be written; `documentName` changes only once it has been.
+   */
+  renameDocument(name: string): Promise<void>
   /**
    * The selection (07) as coverage, one byte per document pixel, read back
    * from the GPU; null while nothing is selected. Explicit and asynchronous,
@@ -2082,6 +2106,8 @@ export function createEngine(
    * that document came back but could not be taken on whole.
    */
   let restored = !options.persistence
+  /** The name kept with the document on this device; see `renameDocument`. */
+  let documentName: string | undefined
   /** Whether the reopened document found the cloud missing work or a preview. */
   let cloudBehind = false
   /** Whether this session has changed the document at all. */
@@ -5896,6 +5922,8 @@ export function createEngine(
       inStep = !cloudBehind && !!meta && meta.updatedAt === stored?.updatedAt
     }
     if (!stored || disposed) return true
+    documentName = stored.name
+    publish({ documentName: documentName ?? null })
     // Only tiles successfully read from this device are ours to name as
     // removed later. A manifest can outlive one of its blobs; treating that
     // missing blob as an erase would delete its still-valid cloud row.
@@ -7127,6 +7155,7 @@ export function createEngine(
           snapshot: () => {
             const structure = structureForSave()
             return {
+              name: documentName,
               width: snapshot.width,
               height: snapshot.height,
               structure,
@@ -8374,6 +8403,10 @@ export function createEngine(
             width: previous.width,
             height: previous.height,
           })
+          if (command.asNew) {
+            documentName = undefined
+            publish({ documentName: null })
+          }
           resetSelection()
           // The view is how the artist is looking, not what is on the
           // canvas: clearing the pixels leaves the zoom and pan alone.
@@ -9459,10 +9492,22 @@ export function createEngine(
         async (id) => assetFor(id).bytes
       )
     },
-    async importDocument(bytes) {
+    async renameDocument(name) {
+      // Written now, the manifest would be of a document not yet read back.
+      if (!restored) throw new Error("The document is still being opened.")
+      const before = documentName
+      documentName = name
+      if (persistence && !(await persistence.save())) {
+        documentName = before
+        throw new Error("The name could not be saved on this device.")
+      }
+      publish({ documentName: name })
+    },
+    async importDocument(backup) {
       if (snapshot.status !== "ready" || !renderer || !history)
         throw new Error("The graphics device is not ready.")
-      const imported = await decodeVeluraFile(bytes)
+      const imported =
+        backup instanceof Uint8Array ? await decodeVeluraFile(backup) : backup
       validateDocumentSize(imported.manifest)
       if (disposed) return
       const previous = doc
@@ -9526,10 +9571,9 @@ export function createEngine(
       render()
       restored = true
       await persistence?.save()
-      if (cloudSync) {
-        flushScheduler?.flushNow()
-        await cloudSync.settle()
-      }
+      // Not waited for: the host holds the document still until this is done,
+      // and an upload can take a while. The sync status says how it goes.
+      flushScheduler?.flushNow()
     },
     sampleColor,
     peekColor,

@@ -5,10 +5,12 @@ test("anonymous work offers preservation before account navigation", async ({
   page,
 }) => {
   await page.goto("/")
-  await expect(page.getByText("Saved on this device")).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: "Sign in to keep it" })
-  ).toHaveAttribute("href", "/signin")
+  const link = page.getByRole("link", { name: "Documents" })
+  await expect(link).toHaveAttribute("href", "/signin")
+  await link.hover()
+  await expect(page.getByRole("tooltip")).toContainText(
+    "Sign in to keep this painting"
+  )
 })
 
 test("leaving prompts when durable browser storage is unavailable", async ({
@@ -19,9 +21,7 @@ test("leaving prompts when durable browser storage is unavailable", async ({
   })
   await page.goto("/")
   const prompt = page.waitForEvent("dialog")
-  const navigation = page
-    .getByRole("link", { name: "Sign in to keep it" })
-    .click()
+  const navigation = page.getByRole("link", { name: "Documents" }).click()
   const dialog = await prompt
   expect(dialog.type()).toBe("beforeunload")
   await dialog.dismiss()

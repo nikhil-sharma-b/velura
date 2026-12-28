@@ -4,8 +4,7 @@ import { expect, test } from "./studio-test"
 
 /**
  * Pausing drying from the studio (fluid brushes 18): a command in the
- * palette, and a word in the title bar for as long as drying is paused, so
- * paint that stays wet is not taken for a brush gone wrong.
+ * palette, and the switch on the document's card, which say the same.
  */
 
 async function openStudio(page: Page) {
@@ -24,16 +23,22 @@ async function runCommand(page: Page, name: string) {
   await expect(search).toBeHidden()
 }
 
-test("the palette pauses drying and lets it go on, and the studio says while it is paused", async ({
+test("the palette pauses drying and lets it go on, as the switch on the card does", async ({
   page,
 }) => {
   await openStudio(page)
-  const paused = page.getByText("Drying paused")
-  await expect(paused).toHaveCount(0)
+  const name = page.getByRole("button", { name: "Untitled", exact: true })
+  const paused = page.getByRole("switch", { name: "Pause drying" })
+  await name.click()
+  await expect(paused).not.toBeChecked()
 
   await runCommand(page, "Pause or resume drying")
-  await expect(paused).toBeVisible()
+  await name.click()
+  await expect(paused).toBeChecked()
 
+  await paused.click()
+  await expect(paused).not.toBeChecked()
   await runCommand(page, "Pause or resume drying")
-  await expect(paused).toHaveCount(0)
+  await name.click()
+  await expect(paused).toBeChecked()
 })

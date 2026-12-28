@@ -1,13 +1,10 @@
 "use client"
 
-import { NoteBlankIcon } from "@phosphor-icons/react"
-import { useEffect, useRef, useState } from "react"
+import { RadioGroup } from "radix-ui"
+import { useEffect, useId, useRef } from "react"
 
-import { Popover } from "@/components/ui/popover"
 import { PAPERS, paperSwatch, type Engine, type Paper } from "@/engine"
 import { cn } from "@/lib/utils"
-
-import { IconButton } from "./icon-button"
 
 const PAPER_LABELS: Record<Paper, string> = {
   "hot-press": "Hot press",
@@ -15,18 +12,25 @@ const PAPER_LABELS: Record<Paper, string> = {
   rough: "Rough",
 }
 
-/** The swatch's side in CSS pixels; it shows twice that in paper. */
-const SWATCH = 32
+/** A swatch in CSS pixels; it shows twice that in paper. */
+const SWATCH = { width: 90, height: 48 }
+/** The paper in shade at the foot of a valley, and lit at the top of a peak. */
+const VALLEY = [162, 154, 145]
+const PEAK = [213, 205, 196]
 
-/** Lit paper with shade in its valleys, a document pixel a texel. */
+/** The paper's own grain, a document pixel a texel. */
 function swatchOf(paper: Paper): ImageData {
-  const side = SWATCH * 2
-  const heights = paperSwatch(paper, side)
-  const image = new ImageData(side, side)
-  heights.forEach((height, i) => {
-    const shade = 150 + Math.round((105 * height) / 255)
-    image.data.set([shade, shade - 4, shade - 12, 255], i * 4)
-  })
+  const width = SWATCH.width * 2
+  const height = SWATCH.height * 2
+  const heights = paperSwatch(paper, width)
+  const image = new ImageData(width, height)
+  for (let i = 0; i < width * height; i++) {
+    const lit = heights[i] / 255
+    for (let channel = 0; channel < 3; channel++)
+      image.data[i * 4 + channel] =
+        VALLEY[channel] + (PEAK[channel] - VALLEY[channel]) * lit
+    image.data[i * 4 + 3] = 255
+  }
   return image
 }
 
@@ -36,75 +40,66 @@ function Swatch({ paper }: { paper: Paper }) {
     canvas.current?.getContext("2d")?.putImageData(swatchOf(paper), 0, 0)
   }, [paper])
   return (
-    <canvas
-      ref={canvas}
-      width={SWATCH * 2}
-      height={SWATCH * 2}
-      aria-hidden
-      className="size-8 shrink-0 rounded border border-studio-edge"
-    />
+    <span
+      className={cn(
+        "relative block h-12 rounded-lg after:absolute after:inset-0 after:rounded-lg after:border after:border-hairline after:transition-colors after:duration-tooltip",
+        "group-hover/paper:after:border-ink-2 group-data-checked/paper:after:border-2 group-data-checked/paper:after:border-ink",
+        // The ring goes round the paper, and not its name as well.
+        "group-focus-visible/paper:outline-2 group-focus-visible/paper:outline-offset-2 group-focus-visible/paper:outline-focus-ring"
+      )}
+    >
+      <canvas
+        ref={canvas}
+        width={SWATCH.width * 2}
+        height={SWATCH.height * 2}
+        aria-hidden
+        className="block size-full rounded-lg"
+      />
+    </span>
   )
 }
 
 /**
  * The paper the document's fluid brushes paint on (fluid brushes 15). It is
- * the document's, not the brush's, so it sits among the document's own
- * controls; choosing one is a step that undoes, and dries wet paint first.
+ * the document's, not the brush's, so it is on the document's card; choosing
+ * one is a step that undoes, and dries wet paint first.
  */
 export function PaperPicker({
   engine,
   paper,
-  disabled,
 }: {
-  engine: Engine
+  engine: Pick<Engine, "dispatch">
   paper: Paper
-  disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const id = useId()
   return (
-    <Popover.Root modal open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <IconButton
-          variant="ghost"
-          size="icon-lg"
-          label="Paper"
-          side="bottom"
-          disabled={disabled}
-          aria-haspopup="menu"
-        >
-          <NoteBlankIcon />
-        </IconButton>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="bottom"
-          align="start"
-          role="menu"
-          aria-label="Paper"
-          className="flex flex-col gap-0.5 rounded-lg p-1"
-        >
-          {PAPERS.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              role="menuitemradio"
-              aria-checked={choice === paper}
-              onClick={() => {
-                setOpen(false)
-                if (choice !== paper)
-                  void engine.dispatch({ type: "setPaper", paper: choice })
-              }}
-              className={cn(
-                "flex min-h-8 items-center gap-2 rounded-sm px-2.5 py-1 text-left text-label hover:bg-ink/6 active:bg-ink/10",
-                choice === paper && "bg-ink/6"
-              )}
-            >
-              <Swatch paper={choice} />
-              <span className="flex-1 pr-2">{PAPER_LABELS[choice]}</span>
-            </button>
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <div className="space-y-2">
+      <div className="flex justify-between text-label leading-4">
+        <span id={id} className="text-ink-2">
+          Paper
+        </span>
+        <span>{PAPER_LABELS[paper]}</span>
+      </div>
+      <RadioGroup.Root
+        aria-labelledby={id}
+        orientation="horizontal"
+        value={paper}
+        onValueChange={(choice) =>
+          void engine.dispatch({ type: "setPaper", paper: choice as Paper })
+        }
+        className="grid grid-cols-3 gap-2"
+      >
+        {PAPERS.map((choice) => (
+          <RadioGroup.Item
+            key={choice}
+            value={choice}
+            className="group/paper space-y-1.5 text-left text-meta text-ink-2 focus-visible:outline-none data-checked:text-ink"
+          >
+            <Swatch paper={choice} />
+            <span className="block">{PAPER_LABELS[choice]}</span>
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+    </div>
   )
 }

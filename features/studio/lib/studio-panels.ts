@@ -13,6 +13,7 @@ const OPEN_AT_FIRST = {
   brushEditor: false,
   color: false,
   history: false,
+  documentCard: false,
   brushPicker: false,
   brushCard: false,
   penSettings: false,

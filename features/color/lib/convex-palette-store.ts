@@ -5,28 +5,16 @@ import { useMemo } from "react"
 
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
+import { sendNow } from "@/lib/send-now"
 
 import { useKeepShape } from "./palette-shape"
 import type { PaletteStore, PaletteWrites } from "./palette-store"
 
-/**
- * Changes to the palettes on the account. Convex holds one made without a
- * connection and sends it on reconnecting, with nothing said until then, so it
- * is refused here instead: the artist hears of it at once, and trying again
- * cannot do it twice.
- */
+/** Changes to the palettes on the account. */
 export function createConvexPaletteWrites(
   convex: Pick<ConvexReactClient, "mutation" | "connectionState">
 ): PaletteWrites {
-  const send: typeof convex.mutation = async (...change) => {
-    // The browser hears of a lost network well before the socket gives up.
-    if (
-      navigator.onLine === false ||
-      !convex.connectionState().isWebSocketConnected
-    )
-      throw new Error("The account could not be reached.")
-    return convex.mutation(...change)
-  }
+  const send = sendNow(convex)
   return {
     create: (name, colors) =>
       send(api.palettes.create, { name, colors: [...colors] }),
