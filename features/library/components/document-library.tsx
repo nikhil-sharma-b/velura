@@ -3,7 +3,6 @@
 import { useAuthActions } from "@convex-dev/auth/react"
 import {
   ArrowsClockwiseIcon,
-  GearIcon,
   PlusIcon,
   SignOutIcon,
 } from "@phosphor-icons/react"
@@ -11,7 +10,13 @@ import { useConvex, useConvexAuth, useQuery } from "convex/react"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import { Logo } from "@/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -24,6 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Tooltip,
   TooltipContent,
@@ -33,10 +39,15 @@ import { api } from "@/convex/_generated/api"
 import type { Doc } from "@/convex/_generated/dataModel"
 import { isStorageFull, STORAGE_FULL } from "@/convex/lib/storage"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
-import { keybindPreference } from "@/features/commands/hooks/use-keybind-overrides"
+import {
+  keybindPreference,
+  useKeybindOverrides,
+} from "@/features/commands/hooks/use-keybind-overrides"
+import { chordFromEvent, normaliseChord } from "@/features/commands/lib/chord"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
 import { DeleteDocumentDialog } from "@/features/library/components/delete-document-dialog"
 import {
+  CarriedCard,
   CopyingCard,
   DocumentCard,
   LoadingCard,
@@ -48,8 +59,16 @@ import {
 } from "@/features/library/components/library-illustrations"
 import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
 import { StorageMeter } from "@/features/library/components/storage-meter"
+import {
+  type CarriedDrawing,
+  carriedDrawings,
+  forgetCarried,
+  noCarriedDrawings,
+  subscribeCarried,
+} from "@/features/library/lib/carrying"
 import { copyShareLink } from "@/features/library/lib/copy-share-link"
 import { isCopying, showCopy } from "@/features/library/lib/duplicating"
+import { noteSignedOut } from "@/features/library/lib/signed-out"
 import { useDocuments } from "@/features/library/lib/use-documents"
 import { useStorage } from "@/features/library/lib/use-storage"
 import type { SettingsSection } from "@/features/settings/lib/sections"
@@ -72,7 +91,10 @@ const LibrarySettings = dynamic(
  */
 export function DocumentLibrary() {
   const { isLoading, isAuthenticated } = useConvexAuth()
-  if (!isLoading && !isAuthenticated) return <SignedOutNotice />
+  // Signing out: the page stays as it is until the sign-in page takes over
+  // (13v), though the account stops answering on the way.
+  const [leaving, setLeaving] = useState(false)
+  if (!isLoading && !isAuthenticated && !leaving) return <SignedOutNotice />
   return (
     <>
       {isAuthenticated && (
@@ -81,7 +103,11 @@ export function DocumentLibrary() {
           <PreferencesSync />
         </>
       )}
-      <Library signedIn={isAuthenticated} />
+      <Library
+        signedIn={isAuthenticated || leaving}
+        leaving={leaving}
+        onLeave={() => setLeaving(true)}
+      />
     </>
   )
 }
@@ -98,12 +124,27 @@ function SignedOutNotice() {
   )
 }
 
-function Library({ signedIn }: { signedIn: boolean }) {
+/** The value as it was when `hold` began. */
+function useHeld<T>(value: T, hold: boolean): T {
+  const [held, setHeld] = useState(value)
+  if (!hold && held !== value) setHeld(value)
+  return hold ? held : value
+}
+
+function Library({
+  signedIn,
+  leaving,
+  onLeave,
+}: {
+  signedIn: boolean
+  leaving: boolean
+  onLeave(): void
+}) {
   const [creating, setCreating] = useState(false)
   /** What the dialog was opened from, of the two that do. */
   const opener = useRef<HTMLElement>(null)
   const [tries, setTries] = useState(0)
-  const storage = useStorage(signedIn)
+  const storage = useHeld(useStorage(signedIn), leaving)
   const full = typeof storage === "number" && isStorageFull(storage)
 
   function create(event: React.MouseEvent<HTMLElement>) {
@@ -137,12 +178,13 @@ function Library({ signedIn }: { signedIn: boolean }) {
               </TooltipContent>
             )}
           </Tooltip>
-          <ProfileMenu />
+          <ProfileMenu leaving={leaving} onLeave={onLeave} />
         </div>
       </header>
       <Documents
         key={tries}
         signedIn={signedIn}
+        leaving={leaving}
         storage={storage}
         full={full}
         again={tries > 0}
@@ -166,29 +208,86 @@ function initial(viewer: { name: string | null; email: string | null }) {
 }
 
 /**
- * Who is signed in, and what belongs to the account rather than a document:
- * its settings, which follow it to every device, and signing out.
+ * The key that opens Settings, which the menu has no line for (13t): they stay
+ * in reach of the library by it.
  */
-function ProfileMenu() {
-  const viewer = useQuery(api.users.viewer)
+function useSettingsKey(open: () => void) {
+  const chosen = useKeybindOverrides()["preferences.open"]
+  const act = useRef(open)
+  useEffect(() => {
+    act.current = open
+  })
+  useEffect(() => {
+    const keys = (chosen ?? ["mod+,"]).map(normaliseChord)
+    function down(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.repeat) return
+      if (!keys.includes(chordFromEvent(event))) return
+      event.preventDefault()
+      act.current()
+    }
+    window.addEventListener("keydown", down)
+    return () => window.removeEventListener("keydown", down)
+  }, [chosen])
+}
+
+/** Who is signed in, and signing out (13t–13v). */
+function ProfileMenu({
+  leaving,
+  onLeave,
+}: {
+  leaving: boolean
+  onLeave(): void
+}) {
+  const viewer = useHeld(useQuery(api.users.viewer), leaving)
   const { signOut } = useAuthActions()
   const router = useRouter()
   const [open, setOpen] = useState(false)
+  /** The keyboard is on an item, which has the ring in the avatar's place. */
+  const [onItem, setOnItem] = useState(false)
   const [settings, setSettings] = useState<SettingsSection | null>(null)
   // Loaded on first opening: it brings the studio's command list with it.
   const [settingsWanted, setSettingsWanted] = useState(false)
+  useSettingsKey(() => {
+    setSettingsWanted(true)
+    setSettings((section) => section ?? "general")
+  })
+
+  async function leave(email: string | null) {
+    onLeave()
+    router.prefetch("/signin")
+    // Everything the browser holds for this account — the JWT and the refresh
+    // token — goes with the server session, so a shared machine is left with
+    // nothing to reopen.
+    await signOut()
+    keybindPreference.forget()
+    rulerPreference.forget()
+    edgePreference.forget()
+    forgetCarried()
+    if (email) noteSignedOut(email)
+    router.replace("/signin")
+  }
 
   // The same disc, with nobody to name on it yet.
   if (!viewer) return <span className="size-8 shrink-0 rounded-full bg-sage" />
   const shown = viewer.name ?? viewer.email ?? "Your account"
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu
+        open={open}
+        onOpenChange={(next) => {
+          // It says how the sign-out goes until the page does.
+          if (leaving) return
+          setOpen(next)
+          if (next) setOnItem(!lastInputWasPointer())
+        }}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger
               aria-label={`Account: ${shown}`}
-              className="shrink-0 rounded-full"
+              // The ring stays on it while its menu is open (13t, 13v).
+              data-ringed={(open && (!onItem || leaving)) || undefined}
+              className="group/account shrink-0 rounded-full data-ringed:outline-2 data-ringed:outline-offset-2 data-ringed:outline-solid"
             >
               <Avatar className="after:hidden">
                 {viewer.image && <AvatarImage src={viewer.image} alt="" />}
@@ -199,6 +298,10 @@ function ProfileMenu() {
                 >
                   {initial(viewer)}
                 </AvatarFallback>
+                <span
+                  data-paper="light"
+                  className="absolute inset-0 rounded-full group-hover/account:bg-ink/6"
+                />
               </Avatar>
             </DropdownMenuTrigger>
           </TooltipTrigger>
@@ -214,37 +317,34 @@ function ProfileMenu() {
             </TooltipContent>
           )}
         </Tooltip>
-        <DropdownMenuContent align="end" className="min-w-56">
-          <DropdownMenuLabel className="flex flex-col gap-0.5 font-normal">
-            {viewer.name && <span className="font-medium">{viewer.name}</span>}
-            <span className="truncate text-muted-foreground">
-              {viewer.email ?? "Signed in"}
+        <DropdownMenuContent
+          align="end"
+          sideOffset={8}
+          className="w-60 rounded-xl"
+          onKeyDown={() => setOnItem(true)}
+          onPointerMove={() => setOnItem(false)}
+        >
+          <DropdownMenuLabel className="flex flex-col gap-0.75 pt-1.75 pb-1.5 font-normal">
+            <span className="leading-[15px]">Signed in as</span>
+            <span className="truncate text-label leading-4 text-ink">
+              {viewer.email ?? shown}
             </span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
-            onSelect={() => {
-              setSettingsWanted(true)
-              setSettings("general")
+            className={
+              leaving
+                ? "bg-ink/6 outline-none! focus:bg-ink/6 aria-disabled:text-ink-2"
+                : "not-hover:focus-visible:bg-transparent"
+            }
+            aria-disabled={leaving || undefined}
+            onSelect={(event) => {
+              event.preventDefault()
+              if (!leaving) void leave(viewer.email)
             }}
           >
-            <GearIcon />
-            Settings…
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={async () => {
-              // Everything the browser holds for this account — the JWT and the
-              // refresh token — goes with the server session, so a shared
-              // machine is left with nothing to reopen.
-              await signOut()
-              keybindPreference.forget()
-              rulerPreference.forget()
-              edgePreference.forget()
-              router.replace("/signin")
-            }}
-          >
-            <SignOutIcon />
-            Sign out
+            {leaving ? <Spinner aria-hidden /> : <SignOutIcon />}
+            {leaving ? "Signing out…" : "Sign out"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -258,6 +358,7 @@ function ProfileMenu() {
 /** How many there are, and then them, or why there are none. */
 function Documents({
   signedIn,
+  leaving,
   storage,
   full,
   again,
@@ -265,6 +366,7 @@ function Documents({
   onTryAgain,
 }: {
   signedIn: boolean
+  leaving: boolean
   /** The bytes the account keeps, as `useStorage` answers. */
   storage: ReturnType<typeof useStorage>
   /** There is no room for another document. */
@@ -275,7 +377,12 @@ function Documents({
   onTryAgain(): void
 }) {
   const convex = useConvex()
-  const documents = useDocuments(signedIn)
+  const documents = useHeld(useDocuments(signedIn), leaving)
+  const carried = useSyncExternalStore(
+    subscribeCarried,
+    carriedDrawings,
+    noCarriedDrawings
+  )
   const [asking, setAsking] = useState(false)
   /** The document asked about, which its dialog names on its way out too. */
   const [doomed, setDoomed] = useState<Doc<"documents"> | null>(null)
@@ -302,11 +409,19 @@ function Documents({
       </Notice>
     )
 
+  // What is still on its way has its own card, at the front (13q).
+  const moving = new Set(carried.map(({ id }) => id))
+  const there = documents?.filter(
+    ({ anonymousSourceId }) =>
+      !anonymousSourceId || !moving.has(anonymousSourceId)
+  )
+  const count = there && there.length + carried.length
+
   return (
     <>
       <div role="status" className="mt-2.25 flex h-4 text-label text-ink-2">
-        {documents ? (
-          `${documents.length} ${documents.length === 1 ? "document" : "documents"}`
+        {count !== undefined ? (
+          `${count} ${count === 1 ? "document" : "documents"}`
         ) : (
           <>
             <span className="sr-only">Loading your documents</span>
@@ -314,7 +429,7 @@ function Documents({
           </>
         )}
       </div>
-      {documents?.length === 0 ? (
+      {count === 0 ? (
         <Notice
           illustration={<EmptyIllustration />}
           title="No documents yet"
@@ -326,7 +441,8 @@ function Documents({
         </Notice>
       ) : (
         <DocumentGrid
-          documents={documents}
+          carried={carried}
+          documents={there}
           full={full}
           onDelete={(document) => {
             setDoomed(document)
@@ -336,12 +452,12 @@ function Documents({
       )}
       {storage !== "failed" && (
         <StorageMeter
-          bytes={documents ? storage : undefined}
+          bytes={there ? storage : undefined}
           className={cn(
             "left-7 max-w-[calc(100%-3.5rem)] md:left-16 min-[90rem]:left-20",
             // On the grid it stands on the fade at the foot of the page. With
             // none, a short window scrolls to it, below what the page says.
-            documents?.length === 0
+            count === 0
               ? "absolute top-[max(100svh-4rem,40rem)]"
               : "fixed bottom-12"
           )}
@@ -353,12 +469,12 @@ function Documents({
           open={asking}
           onClose={() => setAsking(false)}
           onDelete={async () => {
-            const at = documents?.findIndex(({ _id }) => _id === doomed._id)
+            const at = there?.findIndex(({ _id }) => _id === doomed._id)
             await sendNow(convex)(api.documents.remove, {
               documentId: doomed._id,
             })
-            const next = at === undefined ? undefined : documents?.[at + 1]
-            neighbour.current = (next ?? documents?.[at! - 1])?._id ?? null
+            const next = at === undefined ? undefined : there?.[at + 1]
+            neighbour.current = (next ?? there?.[at! - 1])?._id ?? null
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -401,10 +517,13 @@ function Notice({
 }
 
 function DocumentGrid({
+  carried,
   documents,
   full,
   onDelete,
 }: {
+  /** Drawings on their way from this device, ahead of the rest. */
+  carried: readonly CarriedDrawing[]
   /** Undefined until they are known. */
   documents: Doc<"documents">[] | undefined
   /** There is no room for another. */
@@ -446,6 +565,9 @@ function DocumentGrid({
   return (
     <>
       <ul className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {carried.map((drawing) => (
+          <CarriedCard key={drawing.id} drawing={drawing} />
+        ))}
         {documents
           ? documents.map((document) =>
               isCopying(document) ? (

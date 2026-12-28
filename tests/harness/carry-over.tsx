@@ -95,6 +95,8 @@ const account = {
   },
   /** Asked only which tiles it lacks, and there are none to lack. */
   query: async () => [],
+  /** Asked only where a drawing's picture goes; a test answers there. */
+  action: async () => ({ url: "https://account.test/preview", key: "preview" }),
 } as unknown as ConvexReactClient
 
 createRoot(document.getElementById("library")!).render(

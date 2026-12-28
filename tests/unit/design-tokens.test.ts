@@ -180,13 +180,22 @@ describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
         // A label on a fill is not on paper.
         if (!light.has(name) && !names.has(name)) continue
         if (LABELS_ON_FILLS.has(name)) continue
-        // The design's own exceptions: what is disabled may be faint, and so
-        // may a hidden layer's row. In a tooltip, or the pill that says how to
-        // leave zen, the same colour lies on ink.
+        // The design's own exceptions: what is disabled or busy may be faint,
+        // and so may a hidden layer's row. In a tooltip, or the pill that says
+        // how to leave zen, the same colour lies on ink.
         if (
           name === "ink-3" &&
-          (/disabled|data-hidden|tooltip-content/.test(variants) ||
+          (/disabled|data-busy|data-hidden|tooltip-content/.test(variants) ||
             path.endsWith("/studio-chrome.tsx"))
+        )
+          continue
+        // Sign-in draws an empty field's hint in ink-3 on light paper (13a),
+        // and in ink-2 on dark.
+        if (
+          name === "ink-3" &&
+          variants === "placeholder:" &&
+          path.endsWith("/sign-in-form.tsx") &&
+          (theme === "light" || text.includes("dark:placeholder:text-ink-2"))
         )
           continue
         const ink = colour(name)

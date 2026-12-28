@@ -234,4 +234,88 @@ describe("anonymous account migration", () => {
     expect(result).toEqual({ migrated: 2, remaining: 1 })
     expect(left).toBe(1)
   })
+
+  /** Three drawings painted one after another, the second the latest. */
+  async function threeInTurn() {
+    const blobs = createMemoryBlobStore()
+    const local = createDocumentStore(blobs)
+    for (const [id, updatedAt] of [
+      ["local-one", 1],
+      ["local-two", 3],
+      ["local-three", 2],
+    ] as const)
+      await local.save(
+        { ...manifest(id, `hash-${id}`), updatedAt },
+        async () => new Uint16Array([1])
+      )
+    return blobs
+  }
+
+  test("tells of all of them newest first, and moves the oldest first", async () => {
+    const claims: string[] = []
+    let found: string[] = []
+    await migrateAnonymousDocuments({
+      blobs: await threeInTurn(),
+      remote: remoteThat({ claims, commits: [] }),
+      put: async () => {},
+      onFound: (manifests) => {
+        // Before any of it goes.
+        expect(claims).toEqual([])
+        found = manifests.map(({ id }) => id)
+      },
+    })
+    expect(found).toEqual(["local-two", "local-three", "local-one"])
+    // So the library, newest edit first, ends up as they were painted.
+    expect(claims).toEqual(["local-one", "local-three", "local-two"])
+  })
+
+  test("names the one that stays on this device", async () => {
+    const remote = remoteThat({ claims: [], commits: [] })
+    const claim = remote.claimDocument
+    remote.claimDocument = async (source) => {
+      if (source.id === "local-three") throw new Error("out of reach")
+      return claim(source)
+    }
+    const failed: string[] = []
+    await migrateAnonymousDocuments({
+      blobs: await threeInTurn(),
+      remote,
+      put: async () => {},
+      onFailed: ({ id }) => failed.push(id),
+    })
+    expect(failed).toEqual(["local-three"])
+  })
+
+  test("sends a picture where this device can draw one, and moves the rest without", async () => {
+    const remote = remoteThat({ claims: [], commits: [] })
+    const committed: string[] = []
+    const forDocument = remote.forDocument
+    remote.forDocument = (documentId) => ({
+      ...forDocument(documentId),
+      presignPreviewUpload: async () => ({
+        url: `put:preview-${documentId}`,
+        key: documentId,
+      }),
+      commitPreview: async (key) => {
+        committed.push(key)
+      },
+    })
+    const uploads: string[] = []
+    const told: string[] = []
+    const result = await migrateAnonymousDocuments({
+      blobs: await threeInTurn(),
+      remote,
+      put: async (url) => void uploads.push(url),
+      picture: async ({ id }) => {
+        if (id === "local-one") return new Uint8Array([137])
+        if (id === "local-two") throw new Error("no GPU")
+        return undefined
+      },
+      onPreview: (documentId) => told.push(documentId),
+    })
+    expect(result).toEqual({ migrated: 3, remaining: 0 })
+    expect(committed).toEqual(["cloud-local-one"])
+    expect(told).toEqual(["cloud-local-one"])
+    expect(uploads).toContain("put:preview-cloud-local-one")
+  })
 })

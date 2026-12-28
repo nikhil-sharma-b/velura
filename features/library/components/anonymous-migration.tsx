@@ -5,14 +5,31 @@ import { useEffect, useRef } from "react"
 
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
+import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
 import { createLocalBlobStore } from "@/engine/store/blob-store"
 import { carryBrushes } from "@/features/library/lib/carry-brushes"
+import {
+  arrived,
+  carryingFailed,
+  showCarriedPicture,
+  startCarrying,
+} from "@/features/library/lib/carrying"
 import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
+import { recordLocalPreview } from "@/features/library/lib/preview-cache"
+import { renderDrawing } from "@/features/library/lib/render-drawing"
 import { createLocalPalettes } from "@/features/color/lib/local-palette-store"
 import { migrateLocalPalettes } from "@/features/color/lib/palette-migration"
 import { migrateAnonymousDocuments } from "@/features/studio/lib/anonymous-migration"
 import { resetAnonymousDocumentId } from "@/features/studio/lib/anonymous-document"
-import { toast } from "@/lib/toast"
+import { SIGNED_IN_TOAST, toast } from "@/lib/toast"
+
+/**
+ * The drawings being moved, if any are: once for the tab, however often the
+ * library is come back to meanwhile. A second go would find each one gone as
+ * the first removes it, and call it left behind.
+ */
+let moving: Promise<Readonly<{ migrated: number; remaining: number }>> | null =
+  null
 
 /** Says how the move of one kind of work went, once it is over. */
 async function report(
@@ -23,6 +40,8 @@ async function report(
 ) {
   try {
     const { migrated, remaining } = await move
+    // What has happened since takes the welcome's place (13r, 13s).
+    if (migrated > 0 || remaining > 0) toast.dismiss(SIGNED_IN_TOAST)
     if (migrated > 0) toast.success(say.moved(migrated))
     if (remaining > 0) toast.error(say.left, { id })
     else toast.dismiss(id)
@@ -96,7 +115,9 @@ export function AnonymousMigration({
     )
 
     let firstMoved = false
-    const drawings = report(
+    /** Each one's picture, drawn one at a time and ahead of its turn. */
+    const pictures = new Map<string, Promise<Uint8Array | undefined>>()
+    const move = () =>
       migrateAnonymousDocuments({
         blobs: createLocalBlobStore(),
         remote: {
@@ -110,25 +131,52 @@ export function AnonymousMigration({
           forDocument: (documentId) =>
             createConvexRemoteIndex(convex, documentId as Id<"documents">),
         },
+        onFound: (manifests) => {
+          startCarrying(
+            manifests.map(({ id, name, width, height }) => ({
+              id,
+              name: name ?? DEFAULT_DOCUMENT_NAME,
+              width,
+              height,
+            }))
+          )
+          let last: Promise<unknown> = Promise.resolve()
+          for (const { id } of manifests) {
+            // The one waited for goes up without delay: the studio it goes
+            // back to draws its picture with the next change.
+            if (id === first) continue
+            const picture = last.then(() => renderDrawing(id))
+            last = picture.then(
+              (bytes) => bytes && showCarriedPicture(id, bytes)
+            )
+            pictures.set(id, picture)
+          }
+        },
+        picture: ({ id }) => pictures.get(id) ?? Promise.resolve(undefined),
+        onPreview: recordLocalPreview,
         onConfirmed: () => resetAnonymousDocumentId(),
         first,
+        onFailed: ({ id }) => carryingFailed(id),
         onMoved: ({ id }, documentId) => {
+          arrived(id)
           if (id !== first) return
           firstMoved = true
           onFirst?.(documentId)
         },
-      }),
-      "carry-drawings",
-      {
-        moved: (count) =>
-          count === 1
-            ? "Your local drawing is now in your library."
-            : `${count} local drawings are now in your library.`,
-        left: "Some local drawings could not be uploaded. They are safe on this device and will retry next time.",
-        unread:
-          "Local drawings could not be checked. They remain safe on this device.",
-      }
-    )
+      })
+    const drawings = moving
+      ? moving.then(() => undefined)
+      : report((moving = move()), "carry-drawings", {
+          moved: (count) =>
+            count === 1
+              ? "Your local drawing is now in your library."
+              : `${count} local drawings are now in your library.`,
+          left: "Some local drawings could not be uploaded. They are safe on this device and will retry next time.",
+          unread:
+            "Local drawings could not be checked. They remain safe on this device.",
+        }).finally(() => {
+          moving = null
+        })
 
     // Whoever waits for the first is told that it stays here only once all is
     // over: what they do next is likely to start this again.

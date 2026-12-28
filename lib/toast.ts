@@ -1,6 +1,9 @@
 import type { ReactNode } from "react"
 import { toast as sonner, type ExternalToast } from "sonner"
 
+/** The id of "Signed in as …", for what follows it to take its place. */
+export const SIGNED_IN_TOAST = "signed-in"
+
 /** How long a toast stays: `--toast-stay` in app/globals.css. */
 export const TOAST_STAY_MS = 4_000
 /** Longer when it offers something to do about what it says. */
