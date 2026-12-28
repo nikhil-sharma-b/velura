@@ -1,6 +1,11 @@
 "use client"
 
-import { CaretDownIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react"
+import {
+  ArrowRightIcon,
+  CaretDownIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@phosphor-icons/react"
 import { useEffect, useRef } from "react"
 
 import { Button } from "@/components/ui/button"
@@ -22,6 +27,7 @@ import {
   type Modulator,
   targetLimit,
 } from "@/engine/brush/dynamics"
+import { cn } from "@/lib/utils"
 
 import {
   changedMappings,
@@ -32,7 +38,7 @@ import { CurveThumb, DynamicsCurve } from "./dynamics-curve"
 import { IconButton } from "./icon-button"
 
 /** The inputs, and what the two ends of each are called. */
-const SOURCES: Record<
+export const SOURCES: Record<
   DynamicsSource,
   { label: string; low: string; high: string }
 > = {
@@ -41,7 +47,7 @@ const SOURCES: Record<
   tiltDirection: { label: "Tilt direction", low: "0°", high: "360°" },
   velocity: { label: "Speed", low: "Slow", high: "Fast" },
   direction: { label: "Direction", low: "0°", high: "360°" },
-  random: { label: "Randomness", low: "Low", high: "High" },
+  random: { label: "Random", low: "Low", high: "High" },
   strokeProgress: { label: "Stroke progress", low: "Start", high: "End" },
 }
 
@@ -109,7 +115,25 @@ function inUnits(target: DynamicsTarget, value: number): string {
 const mappingLabel = ({ source, target }: Modulator) =>
   `${SOURCES[source].label} → ${TARGET_LABELS[target]}`
 
-const FIELD = "w-full min-w-0 bg-transparent"
+/**
+ * The arrow between an input and what it drives. The Latin subset of Inter has
+ * none, and the one a borrowed face draws is longer and thinner: it is drawn as
+ * an icon the size of Inter's, and the character stays as the text.
+ */
+export function DrivesArrow() {
+  return (
+    <>
+      <span className="sr-only">→</span>
+      <ArrowRightIcon
+        aria-hidden
+        weight="regular"
+        className="inline-block size-[1.05em] align-[-0.15em]"
+      />
+    </>
+  )
+}
+
+const FIELD = "w-full min-w-0 bg-transparent [&>svg]:size-5"
 
 /** The mapping being worked on, with everything about it to hand. */
 function OpenMapping({
@@ -155,8 +179,8 @@ function OpenMapping({
             ))}
           </SelectContent>
         </Select>
-        <span aria-hidden className="text-label text-ink-2">
-          →
+        <span aria-hidden className="shrink-0 text-label text-ink-2">
+          <DrivesArrow />
         </span>
         <Select
           value={target}
@@ -210,7 +234,8 @@ function OpenMapping({
         value={modulator.curve ?? LINEAR_CURVE}
         onChange={(curve) => onChange({ ...modulator, curve })}
       />
-      <div className="space-y-1">
+      {/* As a slider's row is, 2 higher than the words in it. */}
+      <div className="-mt-0.5 space-y-1">
         <div className="flex h-5 items-center gap-1.5 text-label text-ink-2">
           Range
           {change.range && <ChangedDot label={`${name} range changed`} />}
@@ -235,7 +260,10 @@ function OpenMapping({
           onChange({ ...modulator, mix: mix as DynamicsMix })
         }
       >
-        <SelectTrigger className={FIELD} aria-label={`${name} mix`}>
+        <SelectTrigger
+          className={cn(FIELD, "gap-1.5")}
+          aria-label={`${name} mix`}
+        >
           <span className="flex items-center gap-1.5 text-ink-2">
             Mix
             {change.mix && <ChangedDot label={`${name} mix changed`} />}
@@ -337,7 +365,10 @@ export function BrushMappings({
               onClick={() => unfold(index)}
               className="flex h-11 w-full items-center gap-1.5 rounded-lg border border-hairline px-3 text-label transition-colors duration-tooltip hover:bg-ink/6 active:bg-ink/10"
             >
-              <span className="truncate">{mappingLabel(modulator)}</span>
+              <span className="truncate">
+                {SOURCES[modulator.source].label} <DrivesArrow />{" "}
+                {TARGET_LABELS[modulator.target]}
+              </span>
               {Object.values(changes[index]).includes(true) && (
                 <ChangedDot label={`Mapping ${index + 1} changed`} />
               )}

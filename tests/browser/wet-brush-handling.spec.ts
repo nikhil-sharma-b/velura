@@ -1,6 +1,12 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, showLayers, openBrushEditor } from "./studio-test"
+import {
+  expect,
+  test,
+  showLayers,
+  openBrushEditor,
+  paintChoice,
+} from "./studio-test"
 import type { Modulator } from "../../engine/brush/dynamics"
 import type { TipSelectionMode } from "../../engine/brush/tip-sets"
 
@@ -673,11 +679,8 @@ test("on a vector layer a wet brush says the layer holds shapes", async ({
   await showLayers(page)
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
-  await editor.getByRole("switch", { name: "Wet" }).click()
-  await expect(editor.getByRole("switch", { name: "Wet" })).toHaveAttribute(
-    "aria-checked",
-    "true"
-  )
+  await paintChoice(editor, "Wet").click()
+  await expect(paintChoice(editor, "Wet")).toBeChecked()
   // The sheet lies over the layers, so they are reached once it is closed.
   await editor.getByRole("button", { name: "Close brush editor" }).click()
   await expect(editor).toHaveCount(0)

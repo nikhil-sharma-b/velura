@@ -23,9 +23,9 @@ import type { Engine, EngineCommand, EngineSnapshot, Tool } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
 import { type EraserKind, eraserBrush } from "@/engine/brush/eraser"
 import type { VectorBrush } from "@/engine/brush/vector-brush"
+import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
-import { brushCommand } from "../lib/brush-draft"
 import { BUILTIN_SET, brushShelf, searchShelf } from "../lib/brush-shelf"
 import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
@@ -70,8 +70,8 @@ export type CurrentBrushProps = {
   setOpen: SetPanelOpen<"brushPicker">
   library: BrushLibraryState
   brushStore: BrushStore
-  /** Told what the brush in the hand was saved as, for edits to be told from it. */
-  onSavedBrush(brush: Brush): void
+  /** Puts another brush in the hand. Rejects if it cannot be painted with. */
+  onPickBrush(brush: Brush): Promise<unknown>
   vectorBrushLibrary: VectorBrushLibraryState
   vectorBrushStore: VectorBrushStore
 }
@@ -90,7 +90,7 @@ export function CurrentBrush({
   setOpen,
   library,
   brushStore,
-  onSavedBrush,
+  onPickBrush,
   vectorBrushLibrary,
   vectorBrushStore,
 }: CurrentBrushProps) {
@@ -141,10 +141,10 @@ export function CurrentBrush({
   const takeUp = (wanted: Tool) => {
     if (tool !== wanted) send({ type: "setTool", tool: wanted })
   }
-  const hold = (next: Brush) => {
-    send(brushCommand(next))
-    onSavedBrush(next)
-  }
+  const hold = (next: Brush) =>
+    void onPickBrush(next).catch(() =>
+      toast.error("That brush could not be loaded.")
+    )
   const pickPaint = (next: Brush) => {
     hold(next)
     takeUp("brush")

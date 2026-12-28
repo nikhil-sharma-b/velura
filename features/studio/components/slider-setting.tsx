@@ -32,6 +32,7 @@ export function NumberField({
   className,
   disabled,
   signed = false,
+  padded = false,
   inTabOrder = true,
   fitted = false,
   mixed = false,
@@ -51,6 +52,8 @@ export function NumberField({
   disabled?: boolean
   /** Reads as so much either way of nothing: "+12", "−12". */
   signed?: boolean
+  /** Keeps its last noughts: "2.40". */
+  padded?: boolean
   /** Whether Tab stops here, or only at the slider that sets the same. */
   inTabOrder?: boolean
   /** As wide as its number, which starts where a label beside it leaves off. */
@@ -118,7 +121,10 @@ export function NumberField({
   }, [typing])
 
   const unset = mixed && draft === null
-  const text = draft ?? (mixed ? "Mixed" : writeNumber(value, decimals, signed))
+  const shown = padded
+    ? value.toFixed(decimals)
+    : writeNumber(value, decimals, signed)
+  const text = draft ?? (mixed ? "Mixed" : shown)
   return (
     // A label, so that a press on the unit is one on the number.
     <label
@@ -192,6 +198,7 @@ export function SliderSetting({
   disabled,
   changed = false,
   signed,
+  padded,
   mixed,
   fieldInTabOrder,
   onChange,
@@ -214,6 +221,8 @@ export function SliderSetting({
   /** Not what was saved, which a dot beside the label says. */
   changed?: boolean
   signed?: boolean
+  /** Keeps its last noughts: "2.40". */
+  padded?: boolean
   /** Several selected things differ in it, and `value` is one of theirs. */
   mixed?: boolean
   /** Off, Tab goes from slider to slider, past the fields. */
@@ -224,7 +233,11 @@ export function SliderSetting({
   // brush card's size slider and the editor's are two controls over one value.
   const id = useId()
   return (
-    <div data-disabled={disabled || undefined} className="group space-y-1">
+    <div
+      data-slot="slider-setting"
+      data-disabled={disabled || undefined}
+      className="group space-y-1"
+    >
       <div className="flex h-5 items-center justify-between gap-2">
         <span className="flex items-center gap-1.5">
           <Label id={id} className="text-ink-2">
@@ -242,6 +255,7 @@ export function SliderSetting({
           label={label}
           disabled={disabled}
           signed={signed}
+          padded={padded}
           mixed={mixed}
           inTabOrder={fieldInTabOrder}
           onCommit={(next) => onChange(next / scale)}

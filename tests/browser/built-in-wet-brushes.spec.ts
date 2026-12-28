@@ -8,6 +8,7 @@ import {
   openBrushEditor,
   openBrushLibrary,
   openBrushMenu,
+  paintChoice,
 } from "./studio-test"
 import { PNG } from "pngjs"
 
@@ -115,9 +116,7 @@ for (const name of NAMES)
     await openBrushEditor(page)
     await expect(editor(page)).toContainText(name)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
-    await expect(
-      editor(page).getByRole("switch", { name: "Wet" })
-    ).toHaveAttribute("aria-checked", "true")
+    await expect(paintChoice(editor(page), "Wet")).toBeChecked()
     await expect(
       editor(page).getByRole("slider", { name: "Pickup", exact: true })
     ).toBeVisible()
@@ -138,9 +137,7 @@ for (const name of NAMES)
     await openBrushEditor(page)
     await expect(editor(page)).toContainText(`${name} copy`)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
-    await expect(
-      editor(page).getByRole("switch", { name: "Wet" })
-    ).toHaveAttribute("aria-checked", "true")
+    await expect(paintChoice(editor(page), "Wet")).toBeChecked()
   })
 
 for (const name of NAMES.filter((name) => name !== "Blender"))

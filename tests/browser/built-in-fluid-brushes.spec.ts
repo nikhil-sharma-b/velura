@@ -8,6 +8,7 @@ import {
   openBrushEditor,
   openBrushLibrary,
   openBrushMenu,
+  paintChoice,
 } from "./studio-test"
 
 import type { Brush } from "../../engine/brush/brush"
@@ -108,9 +109,7 @@ for (const name of NAMES)
     await openBrushEditor(page)
     await expect(editor(page)).toContainText(name)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
-    await expect(
-      editor(page).getByRole("switch", { name: "Fluid" })
-    ).toHaveAttribute("aria-checked", "true")
+    await expect(paintChoice(editor(page), "Fluid")).toBeChecked()
     // Ordinary brush data: its water is there to be moved.
     await expect(
       editor(page).getByRole("slider", { name: "Water", exact: true })
@@ -132,9 +131,7 @@ for (const name of NAMES)
     await openBrushEditor(page)
     await expect(editor(page)).toContainText(`${name} copy`)
     await editor(page).getByRole("tab", { name: "Rendering" }).click()
-    await expect(
-      editor(page).getByRole("switch", { name: "Fluid" })
-    ).toHaveAttribute("aria-checked", "true")
+    await expect(paintChoice(editor(page), "Fluid")).toBeChecked()
   })
 
 test("a fluid brush picked from the library lays wet paint", async ({

@@ -222,6 +222,32 @@ function spelledOut(brush: Brush): Brush {
   }
 }
 
+/** What a brush lays its colour as. It is one of these and never two (D42). */
+export type Paint = "dry" | "wet" | "fluid" | "blot"
+
+export function paintOf({ rendering }: Brush): Paint {
+  if (rendering.fluid) return "fluid"
+  if (rendering.blot) return "blot"
+  return rendering.wet ? "wet" : "dry"
+}
+
+/** The edit that makes a brush one of them, wet as `wet` where that is it. */
+export function paintEdit(
+  paint: Paint,
+  wet: BrushWet = { pickup: DEFAULT_WET_PICKUP }
+): BrushEdit {
+  switch (paint) {
+    case "dry":
+      return { rendering: { wet: null, fluid: null, blot: null } }
+    case "wet":
+      return { rendering: { wet } }
+    case "fluid":
+      return { rendering: { fluid: { ...DEFAULT_FLUID } } }
+    case "blot":
+      return { rendering: { blot: { ...DEFAULT_BLOT } } }
+  }
+}
+
 /** One control of the editor, by what it sets. */
 export type BrushSetting =
   | "tip"
@@ -238,17 +264,15 @@ export type BrushSetting =
   | "accumulation"
   | "opacity"
   | "flow"
-  | "wet"
+  | "paint"
   | "pickup"
-  | "fluid"
   | `fluid.${keyof BrushFluid}`
-  | "blot"
   | `blot.${keyof BrushBlot}`
 
 /**
  * What each control stands at. A section the brush does not have stands where
- * the editor would show it, and one that a switch brings with it is left out
- * while that is off: turning fluid on is one change, not six.
+ * the editor would show it, and one that a kind of paint brings with it is left
+ * out of the others: making a brush fluid is one change, not six.
  */
 function settingsOf(brush: Brush): Partial<Record<BrushSetting, unknown>> {
   const { shape, rendering, grain } = brush
@@ -278,9 +302,8 @@ function settingsOf(brush: Brush): Partial<Record<BrushSetting, unknown>> {
     accumulation: rendering.accumulation,
     opacity: rendering.opacity,
     flow: rendering.flow,
-    wet: !!wet,
+    paint: paintOf(brush),
     ...(wet && { pickup: wet.pickup }),
-    fluid: !!fluid,
     ...(fluid && {
       "fluid.water": fluid.water,
       "fluid.drying": fluid.drying,
@@ -288,7 +311,6 @@ function settingsOf(brush: Brush): Partial<Record<BrushSetting, unknown>> {
       "fluid.edge": fluid.edge,
       "fluid.granulation": fluid.granulation,
     }),
-    blot: !!blot,
     ...(blot && { "blot.water": blot.water, "blot.pigment": blot.pigment }),
   }
 }

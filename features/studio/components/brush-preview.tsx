@@ -34,6 +34,11 @@ const thumbnails: Record<
 
 /** The stroke that stands in for one not drawn yet, in the box of each place. */
 const PLACEHOLDERS = {
+  sheet: {
+    viewBox: "0 0 288 72",
+    path: "M24 46C70 14 118 14 144 36S220 58 264 26",
+    width: 6,
+  },
   card: {
     viewBox: "0 0 144 36",
     path: "M10 22C34 8 58 8 72 18S112 28 134 14",
@@ -44,7 +49,10 @@ const PLACEHOLDERS = {
     path: "M7 15C23 5 39 5 48 12S75 19 89 9",
     width: 4,
   },
-} as const satisfies Record<Place, unknown>
+} as const satisfies Record<Place | "sheet", unknown>
+
+/** How the drawn stroke takes the still one's place. */
+const FADE = "transition-opacity duration-tooltip ease-appear"
 
 /** Draws a paint brush's stroke across `box`, onto a clear canvas. */
 function drawPaintStroke(
@@ -137,6 +145,7 @@ export function BrushPreview({
   brush,
   className,
   place,
+  waiting,
 }: {
   brush: Brush | VectorBrush
   className?: string
@@ -147,6 +156,12 @@ export function BrushPreview({
    * still one is on the current brush or under the hand, by `--placeholder`.
    */
   place?: Place
+  /**
+   * For the brush editor, whose brush may have a texture still to come: a
+   * still stroke holds the place until this is false. Left out where nothing
+   * is ever waited for.
+   */
+  waiting?: boolean
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   // One drawn before is only copied, which leaves nothing to wait for.
@@ -216,6 +231,11 @@ export function BrushPreview({
     }
   }, [brush, place, theme])
 
+  const alone = !place && waiting === undefined
+  const shown = drawn && !waiting
+  // Going back to the still one, as the editor does for the next brush, is at
+  // once: the last brush's stroke would be seen going under the next one's name.
+  const fade = (place || shown) && FADE
   const canvas = (
     <canvas
       ref={canvasRef}
@@ -223,17 +243,14 @@ export function BrushPreview({
       aria-label="Brush preview stroke"
       data-testid="brush-preview"
       className={
-        place
-          ? cn(
-              "relative size-full transition-opacity duration-tooltip ease-appear",
-              !drawn && "opacity-0"
-            )
-          : className
+        alone
+          ? className
+          : cn("relative size-full", fade, !shown && "opacity-0")
       }
     />
   )
-  if (!place) return canvas
-  const { viewBox, path, width } = PLACEHOLDERS[place]
+  if (alone) return canvas
+  const { viewBox, path, width } = PLACEHOLDERS[place ?? "sheet"]
   return (
     <span className={cn("relative block", className)}>
       {/* As wide as the box is, however wide that is, and no thicker for it. */}
@@ -243,8 +260,9 @@ export function BrushPreview({
         viewBox={viewBox}
         preserveAspectRatio="none"
         className={cn(
-          "absolute inset-0 size-full fill-none stroke-(--placeholder,var(--brush-preview)) transition-opacity duration-tooltip ease-appear",
-          drawn && "opacity-0"
+          "absolute inset-0 size-full fill-none stroke-(--placeholder,var(--brush-preview))",
+          fade,
+          shown && "opacity-0"
         )}
       >
         <path

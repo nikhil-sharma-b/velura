@@ -496,6 +496,15 @@ body:has(
   .scroll-rounded::-webkit-scrollbar-thumb:hover {
     background-color: color-mix(in srgb, var(--foreground) 45%, transparent);
   }
+  /* The brush editor's, in a sheet too narrow for more (20q): 3px of ink at
+     20%, 4 in from the sheet's edge. */
+  .scroll-slim {
+    --scroll-inset: 0px;
+  }
+  .scroll-slim::-webkit-scrollbar-thumb {
+    border-width: 2px 4px 2px 3px;
+    background-color: color-mix(in srgb, var(--ink) 20%, transparent);
+  }
   /* Set where the pseudo-elements are not understood only: a browser that
      knows both lets scrollbar-color override them. */
   @supports not selector(::-webkit-scrollbar) {

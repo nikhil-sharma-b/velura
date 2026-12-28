@@ -7,6 +7,7 @@ import {
   openBrushCard,
   openBrushEditor,
   hideLayers,
+  paintChoice,
   showLayers,
   test,
 } from "./studio-test"
@@ -218,7 +219,7 @@ test("a wet brush adds its load and what it samples", async ({ page }) => {
 
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
-  await editor.getByRole("switch", { name: "Wet" }).click()
+  await paintChoice(editor, "Wet").click()
   await editor.getByRole("button", { name: "Close brush editor" }).click()
 
   await openBrushCard(page)

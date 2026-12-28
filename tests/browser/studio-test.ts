@@ -1,4 +1,4 @@
-import { expect, type Page, test as base } from "@playwright/test"
+import { expect, type Locator, type Page, test as base } from "@playwright/test"
 
 /**
  * For the specs that use the studio's tools without being about how its edges
@@ -93,6 +93,13 @@ export async function openBrushEditor(page: Page) {
   await expect(card).toHaveCount(0)
   return editor
 }
+
+/** One of the four mediums on the editor's Rendering tab. */
+export const paintChoice = (
+  editor: Locator,
+  name: "Dry" | "Wet" | "Fluid" | "Blot"
+) =>
+  editor.getByRole("radiogroup", { name: "Paint" }).getByRole("radio", { name })
 
 /** Opens the layer sheet, in place of the layers' thumbnails. */
 export async function showLayers(page: Page) {
