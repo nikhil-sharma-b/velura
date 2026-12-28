@@ -10,6 +10,7 @@ const modules = {
   "./_generated/server.js": () => import("@/convex/_generated/server"),
   "./auth.ts": () => import("@/convex/auth"),
   "./documents.ts": () => import("@/convex/documents"),
+  "./storage.ts": () => import("@/convex/storage"),
   "./shareLinks.ts": () => import("@/convex/shareLinks"),
   "./http.ts": () => import("@/convex/http"),
 }

@@ -498,3 +498,169 @@ test("a device that is offline says so without waiting", async ({
   await context.setOffline(true)
   await expect(page.getByText("Couldn't load your documents.")).toBeVisible()
 })
+
+const meter = (page: Page) => page.locator("[data-slot=storage-meter]")
+/** A library whose account keeps what `used` says at the time. */
+const storing = (
+  page: Page,
+  used: () => number,
+  { documents = DOCUMENTS, answers = {} as Answers } = {}
+) =>
+  library(page, {
+    documents,
+    answers: {
+      "storage:usage": () => ({ bytes: used(), counted: true }),
+      ...answers,
+    },
+  })
+
+test("the meter says what is used, at the foot of the page, as it changes", async ({
+  page,
+}) => {
+  let bytes = 1.2e9
+  const account = await storing(page, () => bytes)
+  await expect(meter(page)).toHaveText("1.2 GB of 5 GB used")
+  await expect(meter(page)).toHaveAttribute("data-level", "normal")
+
+  // Where 12a has them: the icon at 80, the bar at 104, the words at 236.
+  expect(await meter(page).locator("svg").boundingBox()).toEqual({
+    x: 80,
+    y: 836,
+    width: 16,
+    height: 16,
+  })
+  const track = meter(page).locator("span").first()
+  expect(await track.boundingBox()).toEqual({
+    x: 104,
+    y: 842,
+    width: 120,
+    height: 4,
+  })
+  expect((await track.locator("span").boundingBox())!.width).toBe(29)
+  expect((await meter(page).locator("p").boundingBox())!.x).toBe(236)
+
+  bytes = 4.7e9
+  await account.update()
+  await expect(meter(page)).toHaveText(
+    "4.7 GB of 5 GB used. Delete or export what you no longer need."
+  )
+  await expect(meter(page)).toHaveAttribute("data-level", "nearly-full")
+  expect((await track.locator("span").boundingBox())!.width).toBe(113)
+  await expect(
+    page.getByRole("button", { name: "New document" })
+  ).not.toHaveAttribute("aria-disabled")
+
+  // At the margin of a narrower window (12p).
+  await page.setViewportSize({ width: 1280, height: 900 })
+  expect((await meter(page).locator("svg").boundingBox())!.x).toBe(64)
+})
+
+test("a full account makes nothing new, and says why", async ({ page }) => {
+  const account = await storing(page, () => 5e9)
+  await expect(meter(page)).toHaveText(
+    "Storage full: 5 GB of 5 GB. Delete a document to make room."
+  )
+  await expect(meter(page)).toHaveAttribute("data-level", "full")
+
+  const create = page.getByRole("button", { name: "New document" })
+  await expect(create).toHaveAttribute("aria-disabled", "true")
+  await create.hover({ force: true })
+  await expect(page.getByRole("tooltip")).toHaveText(
+    "Storage is full. Delete a document to make room."
+  )
+  // Under the button and past it, as drawn (12n).
+  expect(
+    await page.locator("[data-slot=tooltip-content]").boundingBox()
+  ).toMatchObject({ y: 108, height: 28 })
+  await create.click({ force: true })
+  await create.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+
+  await card(page, "Koi").hover()
+  await page.getByRole("button", { name: "More actions for Koi" }).click()
+  const copy = page.getByRole("menuitem", { name: /^Duplicate/ })
+  await expect(copy).toHaveText("Duplicate · storage full")
+  await expect(copy).toHaveAttribute("aria-disabled", "true")
+  await copy.click({ force: true })
+  await expect(page.getByRole("menu")).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  await card(page, "Koi").focus()
+  await page.keyboard.press("ControlOrMeta+d")
+  await expect(
+    page.getByText("Storage is full. Delete a document to make room.")
+  ).toBeVisible()
+  expect(account.named("documents:duplicate")).toHaveLength(0)
+
+  // What is already made can still be renamed, deleted and opened.
+  await page.keyboard.press("F2")
+  await page.keyboard.type("Carp")
+  await page.keyboard.press("Enter")
+  await expect(card(page, "Carp")).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page).toHaveURL(/\/d\/d3$/)
+})
+
+test("deleting a document lowers the figure at once", async ({ page }) => {
+  let bytes = 5e9
+  await storing(page, () => bytes, {
+    answers: { "documents:remove": () => void (bytes = 4e9) },
+  })
+  await expect(meter(page)).toHaveAttribute("data-level", "full")
+  await card(page, "Koi").focus()
+  await page.keyboard.press("Backspace")
+  await page.keyboard.press("Tab")
+  await page.keyboard.press("Enter")
+  await expect(meter(page)).toHaveText("4 GB of 5 GB used")
+  await expect(
+    page.getByRole("button", { name: "New document" })
+  ).not.toHaveAttribute("aria-disabled")
+})
+
+test("an account from before the count is counted, its place held meanwhile", async ({
+  page,
+}) => {
+  let counted = false
+  const account = await library(page, {
+    answers: {
+      "storage:usage": () => ({ bytes: counted ? 2.5e9 : 0, counted }),
+    },
+  })
+  await expect(page.getByText("5 documents")).toBeVisible()
+  await expect
+    .poll(() => account.named("storage:count").length)
+    .toBeGreaterThan(0)
+  await expect(meter(page)).toHaveCount(0)
+
+  counted = true
+  await account.update()
+  await expect(meter(page)).toHaveText("2.5 GB of 5 GB used")
+})
+
+test("an empty library has all its room, under what it says", async ({
+  page,
+}) => {
+  await library(page, { documents: [] })
+  await expect(meter(page)).toHaveText("Nothing stored yet · 5 GB free")
+  expect((await meter(page).locator("svg").boundingBox())!.y).toBe(836)
+
+  // A short window scrolls to it rather than laying it over the button.
+  await page.setViewportSize({ width: 390, height: 560 })
+  const button = page.getByRole("button", { name: "New document" }).last()
+  const under = (await button.boundingBox())!
+  expect((await meter(page).boundingBox())!.y).toBeGreaterThan(
+    under.y + under.height
+  )
+})
+
+test("an account that will not say what it keeps has no meter", async ({
+  page,
+}) => {
+  await library(page, { answers: { "storage:usage": refuse } })
+  await expect(page.getByText("5 documents")).toBeVisible()
+  await expect(meter(page)).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "New document" })
+  ).not.toHaveAttribute("aria-disabled")
+})

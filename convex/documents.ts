@@ -18,7 +18,9 @@ import {
 import { DEFAULT_PAPER, normalisePaper } from "../engine/doc/paper"
 import { isAnonymousDocumentId } from "../lib/anonymous-document-id"
 import { sceneChunkHashes } from "./lib/scenes"
+import { tally } from "./lib/storage"
 import { readScenes, sceneRowsOf } from "./sceneRows"
+import { holdTiles, requireRoom } from "./storage"
 
 async function requireUserId(
   ctx: QueryCtx | MutationCtx
@@ -86,6 +88,7 @@ export const create = mutation({
     const userId = await requireUserId(ctx)
     const problem = canvasSizeProblem(width, height)
     if (problem !== null) throw new ConvexError(problem)
+    await requireRoom(ctx, userId)
 
     const now = Date.now()
     const chosen = normalisePaper(paper)
@@ -97,6 +100,7 @@ export const create = mutation({
       ...(chosen !== DEFAULT_PAPER ? { paper: chosen } : {}),
       createdAt: now,
       updatedAt: now,
+      counted: true,
     })
     return documentId
   },
@@ -106,6 +110,9 @@ export const create = mutation({
  * Gives a browser-local document an owned cloud identity. `sourceId` is a
  * durable idempotency key: if the client loses the response after insertion,
  * the same request returns the row already made instead of duplicating it.
+ *
+ * A full account takes it too: the painting is already made, and syncing one
+ * is never refused.
  */
 export const claimAnonymous = mutation({
   args: {
@@ -139,6 +146,7 @@ export const claimAnonymous = mutation({
       height,
       createdAt: now,
       updatedAt: now,
+      counted: true,
     })
   },
 })
@@ -172,6 +180,7 @@ export const duplicate = mutation({
   args: { documentId: v.id("documents") },
   handler: async (ctx, { documentId }) => {
     const source = await requireOwnDocument(ctx, documentId)
+    await requireRoom(ctx, source.ownerId)
     // One artist's own library, which the create path keeps small; naming a
     // copy needs the names, and there is no index on name to narrow this by.
     const siblings = await ctx.db
@@ -191,6 +200,7 @@ export const duplicate = mutation({
       ...(source.paper !== undefined ? { paper: source.paper } : {}),
       createdAt: now,
       updatedAt: now,
+      counted: true,
       ...(source.structure !== undefined
         ? { structure: source.structure }
         : {}),
@@ -224,6 +234,9 @@ export const duplicate = mutation({
         hash,
         updatedAt: now,
       })
+    // The same tiles, so it adds nothing to what the account keeps, but they
+    // now stay counted while either of the two names them.
+    await holdTiles(ctx, source.ownerId, tally(tiles))
     // Scene rows belong to one document, so the copy gets its own — only
     // those its tree names, since its history starts empty and nothing would
     // ever let go of the rest.
@@ -248,10 +261,15 @@ export const duplicate = mutation({
 export const remove = mutation({
   args: { documentId: v.id("documents") },
   handler: async (ctx, { documentId }) => {
-    await requireOwnDocument(ctx, documentId)
+    const document = await requireOwnDocument(ctx, documentId)
     for (const row of await sceneRowsOf(ctx, documentId))
       await ctx.db.delete(row._id)
     await ctx.db.delete(documentId)
+    // In batches of their own: there may be more than one change can hold.
+    await ctx.scheduler.runAfter(0, internal.storage.releaseDocument, {
+      documentId,
+      ...(document.counted && { ownerId: document.ownerId }),
+    })
   },
 })
 

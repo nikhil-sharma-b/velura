@@ -146,8 +146,9 @@ along with the locally held tokens, so a shared machine keeps nothing.
 
 Documents carry an owner, a name and a pixel size up to the engine's 8192-pixel
 texture limit (`convex/lib/documents.ts`, shared by the create form and the
-mutation that enforces it). The `users` row carries `plan`, `storageBytes` and
-`docCount` from this first migration; nothing reads or writes them yet (D40). Opening a
+mutation that enforces it). `users.storageBytes` is what an account keeps:
+each distinct tile its documents name, once (`convex/storage.ts`). At 5 GB,
+`documents.create` and `documents.duplicate` refuse; syncing never does. Opening a
 document mounts an empty canvas — pixels are not persisted until the tile store
 lands.
 

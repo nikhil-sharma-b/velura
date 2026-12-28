@@ -6,8 +6,8 @@ import { edgeValidator } from "./lib/preferences"
 
 // `authTables` owns identity: accounts, sessions, verification codes. Only the
 // `users` row is ours to extend, and D40 says the plan and quota fields land in
-// the first migration even though nothing reads them yet — retrofitting quota
-// accounting across a tile store later is the expensive path.
+// the first migration — retrofitting quota accounting across a tile store
+// later is the expensive path.
 export default defineSchema({
   ...authTables,
 
@@ -20,7 +20,9 @@ export default defineSchema({
 
     // Unused in v1. The gate reads `plan` and finds "free".
     plan: v.optional(v.literal("free")),
+    // What the account's documents keep, as convex/storage.ts counts it.
     storageBytes: v.optional(v.number()),
+    // Unused.
     docCount: v.optional(v.number()),
   }).index("email", ["email"]),
 
@@ -54,11 +56,15 @@ export default defineSchema({
     // The document timestamp from the flush this preview depicts. During a
     // newer flush, the old preview must not be copied with newer tiles.
     previewForUpdatedAt: v.optional(v.number()),
+    // Its tiles are in its owner's `storageBytes`, and each change to them is
+    // counted from then on. Absent on a row that predates the count.
+    counted: v.optional(v.boolean()),
   })
     // The library lists one owner's documents newest-first; the index carries
     // `updatedAt` so that ordering is the index order, not a post-sort.
     .index("by_owner_updated", ["ownerId", "updatedAt"])
-    .index("by_owner_anonymous_source", ["ownerId", "anonymousSourceId"]),
+    .index("by_owner_anonymous_source", ["ownerId", "anonymousSourceId"])
+    .index("by_owner_counted", ["ownerId", "counted"]),
 
   // One opaque capability per shared document. Public readers resolve this
   // row to the flattened preview only; the document id, owner and structure
@@ -98,6 +104,17 @@ export default defineSchema({
     size: v.number(),
     createdAt: v.number(),
   }).index("by_hash", ["hash"]),
+
+  // How many of an account's tile rows name each hash, so that a tile counts
+  // once against the account however often it is used, and stops counting
+  // with the last row that names it (convex/storage.ts).
+  holdings: defineTable({
+    ownerId: v.id("users"),
+    hash: v.string(),
+    refs: v.number(),
+    // What the hash added to `storageBytes`, to take off again exactly.
+    bytes: v.number(),
+  }).index("by_owner_hash", ["ownerId", "hash"]),
 
   // A restore point: what the document looked like at one flush, as the set
   // of tile hashes it named then (§9.4). Pixels are not copied — a version
