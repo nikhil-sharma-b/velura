@@ -6,6 +6,7 @@ import type { Id } from "@/convex/_generated/dataModel"
 import { parseVectorBrush, type VectorBrush } from "@/engine/brush/vector-brush"
 
 import type { StoredBrush } from "./brush-store"
+import { useKeepSetShape } from "./set-shape"
 import type { VectorBrushStore } from "./vector-brush-store"
 
 export function useConvexVectorBrushStore(): VectorBrushStore {
@@ -16,7 +17,7 @@ export function useConvexVectorBrushStore(): VectorBrushStore {
         useVectorBrushLibrary() {
           const rows = useQuery(api.vectorBrushes.list)
           const favourites = useQuery(api.brushes.favourites)
-          return useMemo(
+          const state = useMemo(
             () => ({
               loaded: rows !== undefined && favourites !== undefined,
               favourites: favourites ?? [],
@@ -38,6 +39,8 @@ export function useConvexVectorBrushStore(): VectorBrushStore {
             }),
             [rows, favourites]
           )
+          useKeepSetShape("vector", state)
+          return state
         },
         save: (name, set, brush) =>
           convex.mutation(api.vectorBrushes.save, {

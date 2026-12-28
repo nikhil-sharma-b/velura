@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 
 import {
   brushDot,
@@ -69,6 +69,12 @@ const isDrawn = (canvas: HTMLCanvasElement) =>
     .getImageData(0, 0, canvas.width, canvas.height)
     .data.some((value, i) => i % 4 === 3 && value > 60)
 
+/** A row draws its stroke once it is in sight. */
+async function expectDrawn(row: Locator) {
+  await row.scrollIntoViewIfNeeded()
+  await expect.poll(() => row.locator("canvas").evaluate(isDrawn)).toBe(true)
+}
+
 test("the current brush opens the picker above it, and nothing on the edge moves", async ({
   page,
 }) => {
@@ -97,7 +103,7 @@ test("each row has the brush's name and stroke, and the current one is marked", 
   await openBrushPicker(page)
   for (const name of ["Pencil", "Charcoal", "Inking pen", "Marker"]) {
     await expect(row(page, name)).toHaveText(name)
-    expect(await row(page, name).locator("canvas").evaluate(isDrawn)).toBe(true)
+    await expectDrawn(row(page, name))
   }
   await expect(row(page, "Pencil")).toHaveAttribute("aria-pressed", "true")
   await expect(row(page, "Pencil")).toHaveCSS(
@@ -264,7 +270,7 @@ test("on a vector layer the picker lists vector brushes, and takes up the tool t
   await expect(row(page, "Pressure")).toHaveAttribute("aria-pressed", "true")
   await expect(row(page, "Charcoal")).toHaveCount(0)
   for (const name of ["Dip pen", "Marker", "Wiggly"])
-    expect(await row(page, name).locator("canvas").evaluate(isDrawn)).toBe(true)
+    await expectDrawn(row(page, name))
   await row(page, "Dip pen").click()
   await expect(brushPicker(page)).toHaveCount(0)
   await expect(currentBrush(page)).toHaveAccessibleName(

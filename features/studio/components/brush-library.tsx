@@ -77,6 +77,7 @@ import {
   ownSetName,
   setHolding,
 } from "../lib/library-sets"
+import { FIRST_SET_SHAPE, readSetShape } from "../lib/set-shape"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
 import { vectorBrushShelf } from "../lib/vector-brush-shelf"
 import type {
@@ -324,6 +325,16 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
   const [renaming, setRenaming] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<LibraryBrush<Kind> | null>(null)
   const [dragging, setDragging] = useState<LibraryBrush<Kind> | null>(null)
+  /** The places held for sets still being read, as they were on opening. */
+  const [shapes] = useState(() =>
+    // Closed is also how the server has it, with no storage to read.
+    open
+      ? {
+          paint: readSetShape(localStorage, "paint"),
+          vector: readSetShape(localStorage, "vector"),
+        }
+      : FIRST_SET_SHAPE
+  )
   const picker = useRef<HTMLInputElement>(null)
   const makers = useRef<HTMLDetailsElement>(null)
 
@@ -332,14 +343,18 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
   const busy = importing !== null && importing.report === null
   const compact = !!importing?.report?.sections.some(({ heading }) => heading)
 
+  const awaited = library.loaded ? null : shapes[kind]
+  const importedAwaited = !!awaited?.imported
+
   const sets = useMemo(() => {
     // The set being looked at stays, though its last brush has just left it.
     const looking = ownSetName(chosen[kind] ?? "")
     return librarySets(shelf, library.favourites, [
       ...(made[kind] ?? []),
       ...(looking === null ? [] : [looking]),
+      ...(importedAwaited ? [IMPORT_SET] : []),
     ])
-  }, [shelf, library.favourites, made, chosen, kind])
+  }, [shelf, library.favourites, made, chosen, kind, importedAwaited])
   const shown =
     sets.find(({ key }) => key === chosen[kind]) ?? setHolding(sets, current.id)
   const found = searching
@@ -505,6 +520,7 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
               open={shown.key}
               searching={searching}
               compact={compact}
+              awaited={awaited?.own ?? null}
               onOpen={(key) => {
                 settle()
                 show(key)
@@ -549,10 +565,7 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
               </p>
             )}
             {!library.loaded && (
-              <p
-                role="status"
-                className="mt-3.5 px-3 text-meta leading-4.5 text-ink-2"
-              >
+              <p role="status" className="sr-only">
                 Fetching your brushes…
               </p>
             )}
@@ -657,10 +670,13 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
               found.length > 0 ? (
                 <Cards>{found.map((entry) => card(entry))}</Cards>
               ) : (
-                <Nothing
-                  title={`No brushes match “${wanted}”`}
-                  hint="Search looks in every set. Try a shorter name."
-                />
+                // Until every brush is here, none can be said to be missing.
+                library.loaded && (
+                  <Nothing
+                    title={`No brushes match “${wanted}”`}
+                    hint="Search looks in every set. Try a shorter name."
+                  />
+                )
               )
             ) : (
               <>
@@ -689,7 +705,7 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
                     <Cards>{brushes.map(card)}</Cards>
                   </section>
                 ))}
-                {shown.count === 0 && !busy && (
+                {shown.count === 0 && !busy && library.loaded && (
                   <Nothing
                     {...(shown.key === FAVOURITES_KEY
                       ? {
