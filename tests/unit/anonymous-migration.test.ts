@@ -185,4 +185,53 @@ describe("anonymous account migration", () => {
       "hash-2"
     )
   })
+
+  /** Three drawings on this device, and what happens as they move. */
+  async function moveThree(refused?: string) {
+    const blobs = createMemoryBlobStore()
+    const local = createDocumentStore(blobs)
+    for (const id of ["local-one", "local-two", "local-three"])
+      await local.save(
+        manifest(id, `hash-${id}`),
+        async () => new Uint16Array([1])
+      )
+    const claims: string[] = []
+    const moved: string[] = []
+    const remote = remoteThat({ claims, commits: [] })
+    const claim = remote.claimDocument
+    remote.claimDocument = async (source) => {
+      const documentId = await claim(source)
+      if (source.id === refused) throw new Error("out of reach")
+      return documentId
+    }
+    const result = await migrateAnonymousDocuments({
+      blobs,
+      remote,
+      put: async () => {},
+      first: "local-two",
+      onMoved: ({ id }, documentId) => {
+        // Told in turn, before the next one is begun.
+        moved.push(`${id} as ${documentId} of ${claims.length}`)
+      },
+    })
+    return { result, claims, moved, left: (await local.list()).length }
+  }
+
+  test("moves the one that is waited for before the others, and says when each has", async () => {
+    const { result, claims, moved, left } = await moveThree()
+    expect(claims[0]).toBe("local-two")
+    expect(claims.toSorted()).toEqual(["local-one", "local-three", "local-two"])
+    expect(moved[0]).toBe("local-two as cloud-local-two of 1")
+    expect(moved).toHaveLength(3)
+    expect(result).toEqual({ migrated: 3, remaining: 0 })
+    expect(left).toBe(0)
+  })
+
+  test("says nothing of one that did not move, and goes on to the others", async () => {
+    const { result, claims, moved, left } = await moveThree("local-two")
+    expect(claims[0]).toBe("local-two")
+    expect(moved.some((line) => line.startsWith("local-two"))).toBe(false)
+    expect(result).toEqual({ migrated: 2, remaining: 1 })
+    expect(left).toBe(1)
+  })
 })

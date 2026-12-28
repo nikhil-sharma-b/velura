@@ -1244,6 +1244,7 @@ export function CanvasHost({
           />
           <TopEdge
             engine={engine}
+            documentId={documentId}
             snapshot={snapshot}
             documentName={
               documentName || snapshot.documentName || DEFAULT_DOCUMENT_NAME

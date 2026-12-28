@@ -276,7 +276,7 @@ function SvgOptions({
       <p id={`${id}-does`} className="text-meta leading-[15px] text-ink-2">
         {PAINT_LAYERS[raster]}
       </p>
-      <div className="flex h-9 items-center justify-between gap-3">
+      <div className="flex h-9 items-center justify-between gap-3 pt-1">
         <div className="space-y-px">
           <label htmlFor={`${id}-brush`} className="block text-label leading-4">
             Keep brush settings
@@ -293,6 +293,8 @@ function SvgOptions({
           aria-describedby={`${id}-larger`}
           checked={brushData}
           onCheckedChange={(on) => onChoose({ brushData: on })}
+          // Off in dark, 27a and 27b draw its knob lighter than others are.
+          className="dark:*:data-unchecked:bg-ink-2"
         />
       </div>
     </div>

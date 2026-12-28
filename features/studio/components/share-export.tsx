@@ -26,6 +26,7 @@ import { type Revoking, ShareLinkTab } from "./share-link-tab"
  */
 export function ShareExport({
   engine,
+  documentId,
   size,
   painting,
   share,
@@ -35,6 +36,7 @@ export function ShareExport({
   whyNot,
 }: {
   engine: Engine
+  documentId?: string
   size: Pick<EngineSnapshot, "width" | "height">
   /** What the painting is called. */
   painting: string
@@ -128,6 +130,7 @@ export function ShareExport({
             </TabsContent>
             <TabsContent value="share">
               <ShareLinkTab
+                documentId={documentId}
                 painting={painting}
                 share={share}
                 online={online}
