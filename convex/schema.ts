@@ -35,6 +35,9 @@ export default defineSchema({
     // Keeping it makes a lost mutation response safe to retry without making
     // a duplicate document in the account.
     anonymousSourceId: v.optional(v.string()),
+    // The paper chosen as the document was made, where it is not the default.
+    // It holds until the first flush: the structure's says so from then on.
+    paper: v.optional(v.string()),
     // The layer tree without pixels — engine/doc/structure.ts's
     // `DocumentStructure`, opaque here. Absent until the first flush; a
     // session reopening on a cleared cache reads this plus the `tiles` rows

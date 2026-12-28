@@ -82,6 +82,33 @@ describe("creating documents", () => {
     })
   })
 
+  test("keeps a paper that is not the default, on the document and its copy", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const make = async (paper?: string) =>
+      await artist.query(api.documents.get, {
+        documentId: await artist.mutation(api.documents.create, {
+          width: 512,
+          height: 512,
+          ...(paper ? { paper } : {}),
+        }),
+      })
+
+    const rough = await make("rough")
+    expect(rough.paper).toBe("rough")
+    const copyId = await artist.mutation(api.documents.duplicate, {
+      documentId: rough._id,
+    })
+    expect(
+      (await artist.query(api.documents.get, { documentId: copyId })).paper
+    ).toBe("rough")
+
+    // Cold press is what a document without a paper is on, and so is one
+    // named by a client this backend does not know.
+    for (const paper of [undefined, "cold-press", "vellum"])
+      expect((await make(paper)).paper).toBeUndefined()
+  })
+
   test("refuses a canvas larger than the engine can open", async () => {
     const t = setup()
     const artist = asUser(t, await createUser(t, "artist@example.com"))

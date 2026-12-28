@@ -15,6 +15,7 @@ import {
   duplicateName,
   normaliseDocumentName,
 } from "./lib/documents"
+import { DEFAULT_PAPER, normalisePaper } from "../engine/doc/paper"
 import { isAnonymousDocumentId } from "../lib/anonymous-document-id"
 import { sceneChunkHashes } from "./lib/scenes"
 import { readScenes, sceneRowsOf } from "./sceneRows"
@@ -79,18 +80,21 @@ export const create = mutation({
     name: v.optional(v.string()),
     width: v.number(),
     height: v.number(),
+    paper: v.optional(v.string()),
   },
-  handler: async (ctx, { name, width, height }) => {
+  handler: async (ctx, { name, width, height, paper }) => {
     const userId = await requireUserId(ctx)
     const problem = canvasSizeProblem(width, height)
     if (problem !== null) throw new ConvexError(problem)
 
     const now = Date.now()
+    const chosen = normalisePaper(paper)
     const documentId = await ctx.db.insert("documents", {
       ownerId: userId,
       name: normaliseDocumentName(name ?? DEFAULT_DOCUMENT_NAME),
       width,
       height,
+      ...(chosen !== DEFAULT_PAPER ? { paper: chosen } : {}),
       createdAt: now,
       updatedAt: now,
     })
@@ -184,6 +188,7 @@ export const duplicate = mutation({
       ),
       width: source.width,
       height: source.height,
+      ...(source.paper !== undefined ? { paper: source.paper } : {}),
       createdAt: now,
       updatedAt: now,
       ...(source.structure !== undefined

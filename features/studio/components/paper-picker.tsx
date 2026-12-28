@@ -1,44 +1,16 @@
 "use client"
 
 import { RadioGroup } from "radix-ui"
-import { useEffect, useId, useRef } from "react"
+import { useId } from "react"
 
-import { PAPERS, paperSwatch, type Engine, type Paper } from "@/engine"
+import { PAPERS, type Engine, type Paper } from "@/engine"
+import { PAPER_LABELS, PaperSwatch } from "./paper-swatch"
 import { cn } from "@/lib/utils"
-
-const PAPER_LABELS: Record<Paper, string> = {
-  "hot-press": "Hot press",
-  "cold-press": "Cold press",
-  rough: "Rough",
-}
 
 /** A swatch in CSS pixels; it shows twice that in paper. */
 const SWATCH = { width: 90, height: 48 }
-/** The paper in shade at the foot of a valley, and lit at the top of a peak. */
-const VALLEY = [162, 154, 145]
-const PEAK = [213, 205, 196]
-
-/** The paper's own grain, a document pixel a texel. */
-function swatchOf(paper: Paper): ImageData {
-  const width = SWATCH.width * 2
-  const height = SWATCH.height * 2
-  const heights = paperSwatch(paper, width)
-  const image = new ImageData(width, height)
-  for (let i = 0; i < width * height; i++) {
-    const lit = heights[i] / 255
-    for (let channel = 0; channel < 3; channel++)
-      image.data[i * 4 + channel] =
-        VALLEY[channel] + (PEAK[channel] - VALLEY[channel]) * lit
-    image.data[i * 4 + 3] = 255
-  }
-  return image
-}
 
 function Swatch({ paper }: { paper: Paper }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    canvas.current?.getContext("2d")?.putImageData(swatchOf(paper), 0, 0)
-  }, [paper])
   return (
     <span
       className={cn(
@@ -48,11 +20,9 @@ function Swatch({ paper }: { paper: Paper }) {
         "group-focus-visible/paper:outline-2 group-focus-visible/paper:outline-offset-2 group-focus-visible/paper:outline-focus-ring"
       )}
     >
-      <canvas
-        ref={canvas}
-        width={SWATCH.width * 2}
-        height={SWATCH.height * 2}
-        aria-hidden
+      <PaperSwatch
+        paper={paper}
+        {...SWATCH}
         className="block size-full rounded-lg"
       />
     </span>

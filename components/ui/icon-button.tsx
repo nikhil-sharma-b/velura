@@ -29,6 +29,7 @@ export function IconButton({
   label,
   side = "top",
   align,
+  alignOffset,
   sideOffset,
   hushed = false,
   shortcut,
@@ -41,6 +42,7 @@ export function IconButton({
   label: string
   side?: ComponentProps<typeof TooltipContent>["side"]
   align?: ComponentProps<typeof TooltipContent>["align"]
+  alignOffset?: number
   sideOffset?: number
   hushed?: boolean
   shortcut?: ReactNode
@@ -62,7 +64,12 @@ export function IconButton({
         </Button>
       </TooltipTrigger>
       {!hushed && (
-        <TooltipContent side={side} align={align} sideOffset={sideOffset}>
+        <TooltipContent
+          side={side}
+          align={align}
+          alignOffset={alignOffset}
+          sideOffset={sideOffset}
+        >
           {more ? (
             // The name keeps to one line with its shortcut at the far end, and
             // the rest sits under both, so neither breaks the other's line.
