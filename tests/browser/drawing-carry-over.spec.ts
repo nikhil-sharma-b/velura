@@ -10,8 +10,15 @@ import { expect, type Page, test } from "@playwright/test"
 const PAGE = "http://127.0.0.1:3101/tests/harness/carry-over.html"
 const DRAWINGS = ["local-one", "local-two", "local-three"]
 
+/** Each drawing is drawn before it goes, which a slow GPU takes its time on. */
+const DRAWN = { timeout: 20_000 }
+
 /** Leaves the drawings here, and opens the page again to have them move. */
 async function open(page: Page, first: string, refused: string[] = []) {
+  // Where each drawing's picture is uploaded to.
+  await page.route("https://account.test/**", (route) =>
+    route.fulfill({ json: {} })
+  )
   await page.goto(PAGE)
   await page.evaluate(async (ids) => {
     for (const id of ids) await window.keepDrawing(id)
@@ -36,7 +43,7 @@ test("the painting that is waited for moves first, and is told of once", async (
   await open(page, "local-two")
   await expect(
     page.getByText("3 local drawings are now in your library.")
-  ).toBeVisible()
+  ).toBeVisible(DRAWN)
   expect((await claimed(page))[0]).toBe("local-two")
   expect((await claimed(page)).toSorted()).toEqual(DRAWINGS.toSorted())
   expect(await told(page)).toEqual(["row-1"])
@@ -48,7 +55,7 @@ test("one that cannot move is told of only once the rest is over", async ({
   await open(page, "local-two", ["local-two"])
   await expect(
     page.getByText("2 local drawings are now in your library.")
-  ).toBeVisible()
+  ).toBeVisible(DRAWN)
   await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveText(
     "Some local drawings could not be uploaded. They are safe on this device and will retry next time."
   )
@@ -59,6 +66,6 @@ test("neither is one that is not on this device", async ({ page }) => {
   await open(page, "local-gone")
   await expect(
     page.getByText("3 local drawings are now in your library.")
-  ).toBeVisible()
+  ).toBeVisible(DRAWN)
   await expect.poll(() => told(page)).toEqual([null])
 })

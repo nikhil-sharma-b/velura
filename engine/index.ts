@@ -233,6 +233,7 @@ import {
 import {
   createOpfsSpill,
   createTileStore,
+  type SpillDevice,
   type TileWork,
 } from "./doc/tile-store"
 import { createTileWorker } from "./doc/tile-worker"
@@ -661,6 +662,7 @@ export type { AlignAnchor, Extent, Snap, SnapTargets } from "./doc/snap"
 export { placementExtent, resolveSnap } from "./doc/snap"
 export type { Guide, GuideAxis } from "./doc/guides"
 export { DEFAULT_PAPER, PAPERS, type Paper } from "./doc/paper"
+export { createMemorySpill } from "./doc/tile-store"
 export { FLAT_BOARD, boardDown, type Board } from "./doc/board"
 export { paperSwatch } from "./gpu/paper"
 export { decodeVeluraFile, type ImportedVeluraFile } from "./store/velura-file"
@@ -1888,6 +1890,8 @@ export interface Engine {
    * and with a version on trial still of the document that it stands over.
    */
   documentPicture(): Promise<Uint8Array>
+  /** The canvas as the library's card shows it, a PNG. */
+  documentPreview(): Promise<Uint8Array>
   /** Cumulative R2/Convex operation counts for this session, or null with no cloud sync. */
   cloudMetrics(): SyncMetrics | null
   /**
@@ -1932,6 +1936,13 @@ export type HistoryBudget = {
   wetBudgetBytes?: number
   hotBytes?: number
   warmBytes?: number
+  /**
+   * Where the oldest tiles go when they leave memory. The browser's own
+   * filesystem by default, which is emptied as it is taken: an engine that
+   * only looks at a document brings one of its own, so as to leave the
+   * history of an open studio alone.
+   */
+  spill?: SpillDevice
 }
 
 /**
@@ -7177,7 +7188,7 @@ export function createEngine(
         store: createTileStore({
           hotBytes: options.history?.hotBytes ?? DEFAULT_HOT_BYTES,
           warmBytes: options.history?.warmBytes ?? DEFAULT_WARM_BYTES,
-          spill: createOpfsSpill(),
+          spill: options.history?.spill ?? createOpfsSpill(),
           // Hashing and compressing a stroke's tiles is seconds of work that
           // the stroke after it must not wait behind (live brushes 28).
           work,
@@ -9525,6 +9536,11 @@ export function createEngine(
       covered = undefined
       publishHistory()
       return true
+    },
+    async documentPreview() {
+      if (snapshot.status !== "ready")
+        throw new Error("The graphics device is not ready.")
+      return await drawPreview()
     },
     async documentPicture() {
       if (snapshot.status !== "ready")

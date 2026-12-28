@@ -372,8 +372,9 @@ test.describe("with an account", () => {
       { device: null }
     )
     await page.goto(`${APP}/library`)
-    await page.getByRole("button", { name: /^Account:/ }).click()
-    await page.getByRole("menuitem", { name: "Settings…" }).click()
+    // The account menu is the address and Sign out (13t): the chord opens them.
+    await expect(page.getByRole("button", { name: /^Account:/ })).toBeVisible()
+    await page.keyboard.press("ControlOrMeta+Comma")
     const dialog = page.getByRole("dialog", { name: "Settings" })
     await tab(dialog, "Tools").click()
     await expect(edge(dialog, "Left")).toBeChecked()

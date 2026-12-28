@@ -37,21 +37,40 @@ export async function migrateAnonymousDocuments(options: {
   onConfirmed?: (manifest: DocumentManifest) => void | Promise<void>
   /** The one to move before the others, by its id on this device. */
   first?: string
+  /** All there is to move, the newest first, before any of it goes. */
+  onFound?: (manifests: readonly DocumentManifest[]) => void
+  /** A picture of one, a PNG, where this device can draw it. */
+  picture?: (manifest: DocumentManifest) => Promise<Uint8Array | undefined>
+  /** Its picture is on its way to the account under this id. */
+  onPreview?: (
+    documentId: string,
+    preview: { bytes: Uint8Array; committed: Promise<number | undefined> }
+  ) => void
+  /** It has not moved, and stays on this device. */
+  onFailed?: (manifest: DocumentManifest) => void
   /** It has moved, all of it, and this is its id on the account. */
   onMoved?: (manifest: DocumentManifest, documentId: string) => void
 }): Promise<AnonymousMigrationResult> {
   const local = createDocumentStore(options.blobs)
-  const manifests = (await local.list())
-    .filter((document) => isAnonymousDocumentId(document.id))
-    .sort(
-      (a, b) => Number(b.id === options.first) - Number(a.id === options.first)
-    )
+  const found = (await local.list()).filter((document) =>
+    isAnonymousDocumentId(document.id)
+  )
+  options.onFound?.(found.toSorted((a, b) => b.updatedAt - a.updatedAt))
+  // The oldest goes first, so the library, which is newest edit first, has
+  // them in the order they were painted in once they are all there.
+  const manifests = found.toSorted(
+    (a, b) =>
+      Number(b.id === options.first) - Number(a.id === options.first) ||
+      a.updatedAt - b.updatedAt
+  )
   let migrated = 0
 
   for (const manifest of manifests) {
     try {
       const documentId = await options.remote.claimDocument(manifest)
       let failure: unknown
+      // A drawing moves with or without its picture.
+      const picture = await options.picture?.(manifest).catch(() => undefined)
       const sync = createCloudSync({
         remote: options.remote.forDocument(documentId),
         snapshot: () => ({
@@ -64,6 +83,8 @@ export async function migrateAnonymousDocuments(options: {
           return tile
         },
         ...(options.put ? { put: options.put } : {}),
+        ...(picture ? { preview: async () => picture } : {}),
+        onPreview: (preview) => options.onPreview?.(documentId, preview),
         retry: options.retry,
         onError: (error) => {
           failure = error
@@ -77,10 +98,11 @@ export async function migrateAnonymousDocuments(options: {
       if (await local.removeIfUnchanged(manifest)) {
         migrated++
         options.onMoved?.(manifest, documentId)
-      }
+      } else options.onFailed?.(manifest)
     } catch {
       // One damaged or temporarily offline document must not prevent the rest
       // from reaching the account. Its manifest is the durable retry marker.
+      options.onFailed?.(manifest)
     }
   }
 

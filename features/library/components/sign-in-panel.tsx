@@ -4,7 +4,6 @@ import { Authenticated, AuthLoading, Unauthenticated } from "convex/react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect, useState } from "react"
 
-import { Logo } from "@/components/logo"
 import { Spinner } from "@/components/ui/spinner"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
 import { SignInForm } from "@/features/library/components/sign-in-form"
@@ -12,25 +11,19 @@ import { paintingToReturnTo } from "@/features/library/lib/sign-in-return"
 
 export function SignInPanel() {
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center gap-6 p-6">
+    <main className="flex min-h-svh flex-col items-center px-6 pb-6">
       <AuthLoading>
-        <Spinner className="mx-auto" />
+        <Spinner className="my-auto" />
       </AuthLoading>
       <Unauthenticated>
-        <div className="flex flex-col gap-2">
-          <h1 className="text-page-title text-ink">
-            Sign in to <Logo />
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            A code arrives by email. Nothing to remember, nothing to leak.
-          </p>
-        </div>
         <SignInForm />
       </Unauthenticated>
       <Authenticated>
-        <Suspense fallback={<Spinner className="mx-auto" />}>
-          <SignedIn />
-        </Suspense>
+        <div className="my-auto">
+          <Suspense fallback={<Spinner className="mx-auto" />}>
+            <SignedIn />
+          </Suspense>
+        </div>
       </Authenticated>
     </main>
   )

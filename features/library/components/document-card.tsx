@@ -15,6 +15,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { Input } from "@/components/ui/input"
 import { Kbd, KeyHint, KeyHints } from "@/components/ui/kbd"
 import type { Doc } from "@/convex/_generated/dataModel"
+import type { CarriedDrawing } from "@/features/library/lib/carrying"
 import { usePlatform } from "@/features/commands/hooks/use-keybinds"
 import { chordFromEvent, formatChord } from "@/features/commands/lib/chord"
 import { editedLabel } from "@/features/library/lib/edited-label"
@@ -40,7 +41,8 @@ const META =
 /** What a card takes the focus by: its thumbnail, which opens the document. */
 export const cardId = (documentId: string) => `document-${documentId}`
 
-const sizeOf = ({ width, height }: Doc<"documents">) => `${width} × ${height}`
+const sizeOf = ({ width, height }: { width: number; height: number }) =>
+  `${width} × ${height}`
 
 /**
  * A document in the library: its picture, name, last edit and size (12a). The
@@ -154,6 +156,46 @@ export function CopyingCard({ document }: { document: Doc<"documents"> }) {
       </div>
       <p className={NAME}>{document.name}</p>
       <p className={META}>Copying · {sizeOf(document)}</p>
+    </li>
+  )
+}
+
+/**
+ * A drawing on its way from this device, dimmed: there is nothing to open or do
+ * to it until it is there (13q), or if it could not go this time (13s).
+ */
+export function CarriedCard({ drawing }: { drawing: CarriedDrawing }) {
+  return (
+    <li className="min-w-0">
+      <div
+        aria-hidden
+        className="relative aspect-[4/3] overflow-hidden rounded-lg bg-paper-raised opacity-50"
+      >
+        {drawing.picture && (
+          // A picture drawn on this device a moment ago.
+          // oxlint-disable-next-line next/no-img-element
+          <img
+            src={drawing.picture}
+            alt=""
+            draggable={false}
+            className="absolute inset-0 size-full object-cover"
+          />
+        )}
+        <span className="absolute inset-0 rounded-[inherit] border border-hairline" />
+      </div>
+      <p className={NAME}>{drawing.name}</p>
+      {/* A move under way is busy, so its line may be faint. */}
+      <p
+        data-busy={drawing.failed ? undefined : ""}
+        className={cn(
+          META,
+          drawing.failed ? "text-vermilion-ink" : "data-busy:text-ink-3"
+        )}
+      >
+        {drawing.failed
+          ? "Not uploaded yet · safe on this device"
+          : "Moving from this device…"}
+      </p>
     </li>
   )
 }

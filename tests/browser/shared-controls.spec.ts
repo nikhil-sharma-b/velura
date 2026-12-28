@@ -311,13 +311,17 @@ test("sign-in: one slot for help and error, a busy button of the same width, an 
   await expect(busy).toBeDisabled()
   expect((await busy.boundingBox())!.width).toBe(at.width)
 
-  const toast = page.locator("[data-sonner-toast]")
+  // The failure takes the help's slot, not a toast, and the button asks to
+  // try again in the same place (13e).
   await page.clock.install()
   refuse()
-  await expect(toast).toContainText("Could not send that code")
+  const error = page.getByRole("alert").first()
+  await expect(error).toHaveText(
+    "Could not send that code. Check the address and try again."
+  )
+  const again = page.getByRole("button", { name: "Try again" })
+  expect(await again.boundingBox()).toEqual(at)
   await page.clock.runFor(60_000)
-  await expect(toast).toHaveCount(1)
-  await page.keyboard.press("Escape")
-  await page.clock.runFor(1_000)
-  await expect(toast).toHaveCount(0)
+  await expect(error).toBeVisible()
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0)
 })
