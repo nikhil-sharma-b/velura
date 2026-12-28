@@ -65,7 +65,8 @@ test("a steepness dragged to is one step, and one typed is another", async ({
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Untitled", exact: true }).click()
+  const name = page.getByRole("button", { name: "Untitled", exact: true })
+  await name.click()
   const card = page.getByRole("dialog", { name: "Document" })
   const typed = card.getByRole("textbox", { name: "Board steepness" })
   const undo = page.getByRole("button", { name: "Undo" })
@@ -83,9 +84,14 @@ test("a steepness dragged to is one step, and one typed is another", async ({
   await typed.fill("25")
   await typed.press("Enter")
   await expect(typed).toHaveValue("25")
+  // Any press outside the card closes it, so it is opened again to look.
   await undo.click()
+  await expect(card).toHaveCount(0)
+  await name.click()
   await expect(typed).toHaveValue(dragged)
   await undo.click()
+  await expect(card).toHaveCount(0)
+  await name.click()
   await expect(typed).toHaveValue("Flat")
   await expect(undo).toBeDisabled()
 })

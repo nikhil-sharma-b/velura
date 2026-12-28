@@ -14,7 +14,8 @@ test("the paper is chosen on the document's card, and undo puts it back", async 
     "data-engine-status",
     "ready"
   )
-  await page.getByRole("button", { name: "Untitled", exact: true }).click()
+  const name = page.getByRole("button", { name: "Untitled", exact: true })
+  await name.click()
   const papers = page.getByRole("radiogroup", { name: "Paper" })
   const option = (name: string) => papers.getByRole("radio", { name })
   await expect(papers.getByRole("radio")).toHaveCount(3)
@@ -26,7 +27,9 @@ test("the paper is chosen on the document's card, and undo puts it back", async 
   await expect(option("Rough")).toBeChecked()
   await expect(option("Cold press")).not.toBeChecked()
 
-  // Past the card, which is still open beside it.
+  // The press closes the card, as any outside it does.
   await page.getByRole("button", { name: "Undo" }).click()
+  await expect(papers).toHaveCount(0)
+  await name.click()
   await expect(option("Cold press")).toBeChecked()
 })
