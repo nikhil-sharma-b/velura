@@ -6,8 +6,19 @@ const PLACES: readonly { words: readonly string[]; where: string }[] = [
       "Colours live in the colour picker: click the current colour at the bottom.",
   },
   {
-    words: ["export", "download", "save", "jpeg", "png", "psd"],
-    where: "Export lives behind the button at the top right.",
+    words: [
+      "export",
+      "download",
+      "save",
+      "jpeg",
+      "png",
+      "psd",
+      "svg",
+      "share",
+      "link",
+    ],
+    where:
+      "Files and share links are made with Share & export, at the top right.",
   },
   {
     words: ["paper", "board", "name", "rename"],

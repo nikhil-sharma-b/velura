@@ -17,13 +17,18 @@ test("an anonymous studio starts a new artwork from the document's card, not exp
     page.getByRole("link", { name: "Back to documents" })
   ).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Export", exact: true }).click()
-  const exportDialog = page.getByRole("dialog", { name: "Export", exact: true })
-  await expect(exportDialog).toBeVisible()
+  await page
+    .getByRole("button", { name: "Share & export", exact: true })
+    .click()
+  const exportCard = page.getByRole("dialog", {
+    name: "Share & export",
+    exact: true,
+  })
+  await expect(exportCard).toBeVisible()
   await expect(
-    exportDialog.getByRole("button", { name: /Clear canvas|Import/ })
+    exportCard.getByRole("button", { name: /Clear canvas|Import/ })
   ).toHaveCount(0)
-  await expect(exportDialog.locator("input[type=file]")).toHaveCount(0)
+  await expect(exportCard.locator("input[type=file]")).toHaveCount(0)
   await page.keyboard.press("Escape")
 
   const name = page.getByRole("button", { name: "Untitled", exact: true })

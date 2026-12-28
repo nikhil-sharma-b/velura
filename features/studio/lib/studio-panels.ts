@@ -14,6 +14,7 @@ const OPEN_AT_FIRST = {
   color: false,
   history: false,
   documentCard: false,
+  shareExport: false,
   brushPicker: false,
   brushCard: false,
   penSettings: false,
@@ -29,6 +30,12 @@ export const BOTTOM_EDGE_PANELS = [
   "brushCard",
   "brushPicker",
   "color",
+] as const satisfies readonly StudioPanel[]
+
+/** The top edge's cards, which go with it and with a stroke as those do. */
+export const TOP_EDGE_CARDS = [
+  "documentCard",
+  "shareExport",
 ] as const satisfies readonly StudioPanel[]
 
 const givingWay = (panel: StudioPanel) =>

@@ -5,6 +5,7 @@ import {
   AuthLoading,
   Unauthenticated,
   useConvex,
+  useQueries,
   useQuery,
 } from "convex/react"
 import Link from "next/link"
@@ -27,6 +28,7 @@ import { useConvexPaletteStore } from "@/features/color/lib/convex-palette-store
 import { useConvexVectorBrushStore } from "@/features/studio/lib/convex-vector-brush-store"
 import { useConvexBrushStore } from "@/features/studio/lib/convex-brush-store"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
+import type { ShareLink } from "@/features/studio/lib/share-link"
 import { sendNow } from "@/lib/send-now"
 
 /**
@@ -91,6 +93,24 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
       sendNow(convex)(api.documents.rename, { documentId, name }),
     [convex, documentId]
   )
+  // Live, so a link made or ended in the library is so here too. Unlike
+  // `useQuery` this hands a fault back: the painting can do without its link.
+  const { link } = useQueries(
+    useMemo(
+      () => ({
+        link: { query: api.shareLinks.forDocument, args: { documentId } },
+      }),
+      [documentId]
+    )
+  ) as { link: ShareLink["current"] | Error }
+  const shareLink = useMemo<ShareLink>(
+    () => ({
+      current: link instanceof Error ? undefined : link,
+      create: () => sendNow(convex)(api.shareLinks.create, { documentId }),
+      revoke: () => sendNow(convex)(api.shareLinks.revoke, { documentId }),
+    }),
+    [convex, documentId, link]
+  )
   // Palettes belong to the artist rather than to this document, which is what
   // lets a scheme built on one machine be there on the next (23).
   const palettes = useConvexPaletteStore()
@@ -113,6 +133,7 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
       documentName={document.name}
       onRename={rename}
       newDocumentDialog={NewDocumentDialog}
+      shareLink={shareLink}
       libraryHref="/library"
       documentSize={documentSize}
       remote={remote}

@@ -11,6 +11,7 @@ import { createFakeBrushes, type FakeBrushes } from "./fake-brushes"
 import { createFakeCloud, type FakeCloud } from "./fake-cloud"
 import { createFakeDocument, type FakeDocument } from "./fake-document"
 import { createFakePalettes, type FakePalettes } from "./fake-palettes"
+import { createFakeShareLink, type FakeShareLink } from "./fake-share-link"
 
 /**
  * The studio as a signed-in artist has it, on a document that syncs to the
@@ -28,14 +29,23 @@ declare global {
     fakeBrushes: FakeBrushes
     /** The document's row on it, which has its name. */
     fakeDocument: FakeDocument
+    /** The unlisted link to it, which the library shows too. */
+    fakeShareLink: FakeShareLink
   }
 }
 
-const documentSize = { width: 1280, height: 720 }
+/** `?size=2400x1500` opens a painting of that size instead. */
+const [width, height] = (
+  new URLSearchParams(location.search).get("size") ?? "1280x720"
+)
+  .split("x")
+  .map(Number)
+const documentSize = { width, height }
 window.fakeCloud = createFakeCloud(documentSize)
 window.fakePalettes = createFakePalettes()
 window.fakeBrushes = createFakeBrushes()
 window.fakeDocument = createFakeDocument("Harness")
+window.fakeShareLink = createFakeShareLink()
 
 /** The library's dialog needs an account; this only shows that it was asked. */
 function NewDocument({
@@ -66,6 +76,7 @@ function Studio() {
       documentName={window.fakeDocument.useName()}
       onRename={window.fakeDocument.rename}
       newDocumentDialog={NewDocument}
+      shareLink={window.fakeShareLink.use()}
       documentSize={documentSize}
       libraryHref="/library"
       remote={window.fakeCloud.remote}

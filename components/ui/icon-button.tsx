@@ -22,11 +22,15 @@ import {
  * under it, for what the button does that its icon cannot show; while the
  * button is disabled its `reason` takes that line. Disabled, the button still
  * takes focus and the pointer, so its name can be read.
+ *
+ * `hushed`, it has no tooltip: what it opened stands in that place.
  */
 export function IconButton({
   label,
   side = "top",
+  align,
   sideOffset,
+  hushed = false,
   shortcut,
   detail,
   reason,
@@ -36,7 +40,9 @@ export function IconButton({
 }: ComponentProps<typeof Button> & {
   label: string
   side?: ComponentProps<typeof TooltipContent>["side"]
+  align?: ComponentProps<typeof TooltipContent>["align"]
   sideOffset?: number
+  hushed?: boolean
   shortcut?: ReactNode
   detail?: ReactNode
   children: ReactNode
@@ -55,26 +61,28 @@ export function IconButton({
           {children}
         </Button>
       </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={sideOffset}>
-        {more ? (
-          // The name keeps to one line with its shortcut at the far end, and
-          // the rest sits under both, so neither breaks the other's line.
-          <span className="flex flex-col gap-0.5 py-1">
-            <span className="flex items-center justify-between gap-3 whitespace-nowrap">
+      {!hushed && (
+        <TooltipContent side={side} align={align} sideOffset={sideOffset}>
+          {more ? (
+            // The name keeps to one line with its shortcut at the far end, and
+            // the rest sits under both, so neither breaks the other's line.
+            <span className="flex flex-col gap-0.5 py-1">
+              <span className="flex items-center justify-between gap-3 whitespace-nowrap">
+                {label}
+                {shortcut}
+              </span>
+              <span className="max-w-52 in-data-[slot=tooltip-content]:text-ink-3">
+                {more}
+              </span>
+            </span>
+          ) : (
+            <>
               {label}
               {shortcut}
-            </span>
-            <span className="max-w-52 in-data-[slot=tooltip-content]:text-ink-3">
-              {more}
-            </span>
-          </span>
-        ) : (
-          <>
-            {label}
-            {shortcut}
-          </>
-        )}
-      </TooltipContent>
+            </>
+          )}
+        </TooltipContent>
+      )}
     </Tooltip>
   )
 }

@@ -51,6 +51,7 @@ import { createLocalPenSettingsStore } from "../lib/local-pen-settings"
 import { createLocalVectorBrushStore } from "../lib/local-vector-brush-store"
 import { useRasterMagnification } from "../lib/magnification-preference"
 import { useRulersVisible } from "../lib/ruler-preference"
+import type { ShareLink } from "../lib/share-link"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
 import { whereItLives } from "../lib/palette-places"
 import {
@@ -62,7 +63,11 @@ import {
   transformCommand,
   whyNotStudioCommand,
 } from "../lib/studio-commands"
-import { BOTTOM_EDGE_PANELS, useStudioPanels } from "../lib/studio-panels"
+import {
+  BOTTOM_EDGE_PANELS,
+  TOP_EDGE_CARDS,
+  useStudioPanels,
+} from "../lib/studio-panels"
 import { syncState } from "../lib/sync-state"
 import {
   hasTip,
@@ -166,6 +171,7 @@ export function CanvasHost({
   documentName,
   onRename,
   newDocumentDialog,
+  shareLink,
   libraryHref,
   documentSize,
   remote,
@@ -187,6 +193,8 @@ export function CanvasHost({
   onRename?(name: string): Promise<unknown>
   /** What starts another document; a host with no library passes none. */
   newDocumentDialog?: NewDocumentDialog
+  /** The painting's unlisted link; a host with no account passes none. */
+  shareLink?: ShareLink
   /** Where "Back to documents" goes; a host with no library passes none. */
   libraryHref?: string
   /** Fixed authored size supplied by the document created in the library. */
@@ -279,6 +287,16 @@ export function CanvasHost({
   function openDocumentCard(open: boolean) {
     if (open && openPanels.history) void closeHistory()
     setPanelOpen("documentCard", open)
+  }
+  /** The brush editor and the open layers lie over its button, and go. */
+  function openShareExport(open: boolean) {
+    if (open) {
+      setZen(false)
+      setPanelOpen("brushEditor", false)
+      setPanelOpen("layers", false)
+      setPanelOpen("documentCard", false)
+    }
+    setPanelOpen("shareExport", open)
   }
   /**
    * The brush editor and the open layers stand in the same place, so one
@@ -664,10 +682,14 @@ export function CanvasHost({
     inset: snapshot.rulersVisible ? RULER_SIZE : 0,
     zen,
     // A version on trial is taken back by its panel, so the panel stays, and
-    // so does a failed sync until it has been seen. The filter card stands on
-    // the bottom edge.
+    // so does a failed sync until it has been seen. The Share & export card
+    // can be opened by its key, with nobody at the edge. The filter card
+    // stands on the bottom edge.
     held: {
-      top: openPanels.history || (failure === "unseen" && sync !== "offline"),
+      top:
+        openPanels.history ||
+        openPanels.shareExport ||
+        (failure === "unseen" && sync !== "offline"),
       bottom: cardUp,
     },
     paints,
@@ -687,9 +709,10 @@ export function CanvasHost({
     for (const panel of BOTTOM_EDGE_PANELS)
       if (openPanels[panel]) setPanelOpen(panel, false)
 
-  // So does the document's card, with the top one.
-  if (!edges.shown.top && openPanels.documentCard)
-    setPanelOpen("documentCard", false)
+  // So do the cards of the top one.
+  if (!edges.shown.top)
+    for (const panel of TOP_EDGE_CARDS)
+      if (openPanels[panel]) setPanelOpen(panel, false)
 
   useUnclaimedEscape(() => {
     setZen(false)
@@ -717,6 +740,7 @@ export function CanvasHost({
     openPreferences: () => setPreferencesOpen(true),
     toggleZen: () => setZen((on) => !on),
     toggleEdges: () => edges.toggleAll(),
+    toggleShareExport: () => openShareExport(!openPanels.shareExport),
     openFeather: () => setFeatherOpen(true),
     confirmClear: (layer) => setConfirming({ layer, action: "clear" }),
     confirmDelete: (layer) => setConfirming({ layer, action: "delete" }),
@@ -949,7 +973,7 @@ export function CanvasHost({
           if (!paints(event)) return
           // Pinned, the edge stays for a stroke, but what it opened does not.
           for (const panel of BOTTOM_EDGE_PANELS) setPanelOpen(panel, false)
-          setPanelOpen("documentCard", false)
+          for (const panel of TOP_EDGE_CARDS) setPanelOpen(panel, false)
           const selected = findSummary(snapshot.layers, snapshot.activeLayerId)
           // The engine refuses these strokes without a word, so the refusal
           // is said here. Fixed ids keep repeated taps to one toast each.
@@ -1219,6 +1243,9 @@ export function CanvasHost({
             newDocumentDialog={newDocumentDialog}
             cardOpen={openPanels.documentCard}
             onCardOpen={openDocumentCard}
+            shareLink={shareLink}
+            shareExportOpen={openPanels.shareExport}
+            onShareExportOpen={openShareExport}
             synced={!!remote}
             libraryHref={libraryHref}
             sync={sync}

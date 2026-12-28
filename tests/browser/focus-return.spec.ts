@@ -1,6 +1,13 @@
 import type { Locator, Page } from "@playwright/test"
 
-import { expect, test, brushDot, openBrushEditor } from "./studio-test"
+import {
+  expect,
+  test,
+  brushDot,
+  currentBrush,
+  openBrushEditor,
+  openBrushLibrary,
+} from "./studio-test"
 
 /**
  * What closing a dialog or panel does with focus. Closed by a key, focus goes
@@ -26,19 +33,39 @@ test("a dialog closed by a click leaves no tooltip; closed by Escape, focus retu
   page,
 }) => {
   await openStudio(page)
-  const trigger = page.getByRole("button", { name: "Export", exact: true })
-  const dialog = page.getByRole("dialog")
+  const trigger = currentBrush(page)
 
-  await trigger.click()
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole("button", { name: "Close" }).click()
+  const dialog = await openBrushLibrary(page)
+  await dialog.getByRole("button", { name: "Close", exact: true }).click()
   await expect(dialog).toBeHidden()
   await expectNoTooltipOn(page, trigger)
 
-  await trigger.click()
-  await expect(dialog).toBeVisible()
+  await openBrushLibrary(page)
   await page.keyboard.press("Escape")
   await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
+test("a card closed by a click elsewhere leaves no tooltip; closed by Escape, focus returns", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const trigger = page.getByRole("button", {
+    name: "Share & export",
+    exact: true,
+  })
+  const card = page.getByRole("dialog", { name: "Share & export" })
+
+  await trigger.click()
+  await expect(card).toBeVisible()
+  await page.mouse.click(400, 300)
+  await expect(card).toBeHidden()
+  await expectNoTooltipOn(page, trigger)
+
+  await trigger.click()
+  await expect(card).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(card).toBeHidden()
   await expect(trigger).toBeFocused()
 })
 

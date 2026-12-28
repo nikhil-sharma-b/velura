@@ -62,6 +62,7 @@ import {
   type SvgExportOptions,
   type SvgExportResult,
 } from "./store/export-svg"
+import { countSteps, type ExportWatch } from "./store/export-watch"
 import { svgPngImage } from "./store/svg-images"
 import {
   objectEraser,
@@ -509,8 +510,11 @@ const WET_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
 ])
 export {
   encodeExportImage,
+  estimateJpegBytes,
+  exportSize,
   type ImageExportOptions,
 } from "./store/export-image"
+export { countSteps, type ExportWatch } from "./store/export-watch"
 export type {
   Brush,
   BrushColor,
@@ -1675,7 +1679,10 @@ export interface Engine {
   /** Explicit asynchronous readback for tests and future export; never per frame. */
   readPixels(): Promise<RenderedPixels>
   /** Authored vectors and named layers, with optional raster PNGs and fidelity warnings. */
-  exportSvg(options: SvgExportOptions): Promise<SvgExportResult>
+  exportSvg(
+    options: SvgExportOptions,
+    watch?: ExportWatch
+  ): Promise<SvgExportResult>
   /**
    * A pattern brush made of the selected vector objects, not yet saved;
    * `source` picks out its caps and spine axis.
@@ -1684,7 +1691,7 @@ export interface Engine {
   /** A scatter brush made of the selected vector objects, not yet saved. */
   scatterBrushFromSelection(): ArtBrush<"scatter">
   /** A real ZIP backup containing the complete layer tree and every exact tile. */
-  exportDocument(): Promise<Uint8Array>
+  exportDocument(watch?: ExportWatch): Promise<Uint8Array>
   /**
    * Validates a backup in full before replacing the open document. One already
    * read, by `decodeVeluraFile`, is not read again. The document keeps the
@@ -9415,7 +9422,7 @@ export function createEngine(
         )
       )
     },
-    async exportSvg(options) {
+    async exportSvg(options, watch) {
       if (snapshot.status !== "ready" || !history)
         throw new Error("The graphics device is not ready.")
       const past = history
@@ -9436,35 +9443,34 @@ export function createEngine(
         past.tileIndex().map((surface) => [surface.surfaceId, surface])
       )
       const images = new Map<string, string>()
-      const prepare = async (nodes: readonly LayerNode[]): Promise<void> => {
+      // The pictures that go in: what is painted, and the masks in use.
+      const pictures: { id: string; mask: boolean }[] = []
+      const collect = (nodes: readonly LayerNode[]) => {
         for (const node of nodes) {
-          if (node.kind === "group") await prepare(node.children)
+          if (node.kind === "group") collect(node.children)
           if (node.kind === "raster" && options.raster === "embed")
-            images.set(
-              node.id,
-              await svgPngImage(
-                captured,
-                surfaces.get(node.id),
-                (hash) => past.store.get(hash),
-                false
-              )
-            )
+            pictures.push({ id: node.id, mask: false })
           if (node.mask?.enabled)
-            images.set(
-              node.mask.id,
-              await svgPngImage(
-                captured,
-                surfaces.get(node.mask.id),
-                (hash) => past.store.get(hash),
-                true
-              )
-            )
+            pictures.push({ id: node.mask.id, mask: true })
         }
       }
-      await prepare(captured.layers)
+      collect(captured.layers)
+      const step = countSteps(pictures.length, watch)
+      for (const { id, mask } of pictures) {
+        images.set(
+          id,
+          await svgPngImage(
+            captured,
+            surfaces.get(id),
+            (hash) => past.store.get(hash),
+            mask
+          )
+        )
+        step()
+      }
       return serializeSvg(captured, options, images)
     },
-    async exportDocument() {
+    async exportDocument(watch) {
       if (snapshot.status !== "ready" || !history)
         throw new Error("The graphics device is not ready.")
       // An export is of the dried picture (D42).
@@ -9489,7 +9495,8 @@ export function createEngine(
       return encodeVeluraFile(
         manifest,
         (hash) => history!.store.get(hash),
-        async (id) => assetFor(id).bytes
+        async (id) => assetFor(id).bytes,
+        watch
       )
     },
     async renameDocument(name) {

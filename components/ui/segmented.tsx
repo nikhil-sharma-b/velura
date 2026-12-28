@@ -4,12 +4,20 @@ import { RadioGroup } from "radix-ui"
 import * as React from "react"
 
 import { CHOICE, CHOICE_TRACK } from "@/components/ui/styles"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 /**
  * One of two or three choices, all in sight: a radio group, so the arrow keys
  * go from one to the next. A `value` of null is a mixed one, with nothing
  * picked. Needs an `aria-label` or `aria-labelledby`.
+ *
+ * An option with a `reason` can't be had for now: it can be found but not
+ * picked, and its tooltip says why.
  */
 function Segmented<T extends string>({
   value,
@@ -22,7 +30,11 @@ function Segmented<T extends string>({
   "value" | "defaultValue" | "onValueChange" | "onChange"
 > & {
   value: T | null
-  options: readonly (readonly [value: T, label: React.ReactNode])[]
+  options: readonly (readonly [
+    value: T,
+    label: React.ReactNode,
+    reason?: React.ReactNode,
+  ])[]
   onChange: (value: T) => void
 }) {
   return (
@@ -38,11 +50,28 @@ function Segmented<T extends string>({
       onValueChange={(next) => onChange(next as T)}
       {...props}
     >
-      {options.map(([option, label]) => (
-        <RadioGroup.Item key={option} value={option} className={CHOICE}>
-          {label}
-        </RadioGroup.Item>
-      ))}
+      {options.map(([option, label, reason]) =>
+        reason ? (
+          <Tooltip key={option}>
+            <TooltipTrigger asChild>
+              <RadioGroup.Item
+                value={option}
+                aria-disabled
+                // Radix picks on a click, and the arrow keys make one.
+                onClick={(event) => event.preventDefault()}
+                className={CHOICE}
+              >
+                {label}
+              </RadioGroup.Item>
+            </TooltipTrigger>
+            <TooltipContent>{reason}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <RadioGroup.Item key={option} value={option} className={CHOICE}>
+            {label}
+          </RadioGroup.Item>
+        )
+      )}
     </RadioGroup.Root>
   )
 }

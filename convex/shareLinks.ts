@@ -38,6 +38,19 @@ export const revoke = mutation({
   },
 })
 
+/** The link the artist's own document is shared by, or null with none. */
+export const forDocument = query({
+  args: { documentId: v.id("documents") },
+  handler: async (ctx, { documentId }) => {
+    await requireOwnDocument(ctx, documentId)
+    const link = await ctx.db
+      .query("shareLinks")
+      .withIndex("by_document", (q) => q.eq("documentId", documentId))
+      .unique()
+    return link && { token: link.token, createdAt: link.createdAt }
+  },
+})
+
 export const publicView = query({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {

@@ -118,4 +118,26 @@ describe("share links", () => {
 
     expect(await t.query(api.shareLinks.publicView, { token })).toBeNull()
   })
+
+  test("the artist is told of their document's link, and nobody else is", async () => {
+    const t = setup()
+    const owner = asUser(t, await createUser(t, "owner@example.com"))
+    const stranger = asUser(t, await createUser(t, "stranger@example.com"))
+    const documentId = await createDocument(t, owner)
+    const ask = { documentId }
+
+    expect(await owner.query(api.shareLinks.forDocument, ask)).toBeNull()
+    const { token } = await owner.mutation(api.shareLinks.create, ask)
+    expect(await owner.query(api.shareLinks.forDocument, ask)).toEqual({
+      token,
+      createdAt: expect.any(Number),
+    })
+    await expect(
+      stranger.query(api.shareLinks.forDocument, ask)
+    ).rejects.toThrow(/does not exist/)
+    await expect(t.query(api.shareLinks.forDocument, ask)).rejects.toThrow()
+
+    await owner.mutation(api.shareLinks.revoke, ask)
+    expect(await owner.query(api.shareLinks.forDocument, ask)).toBeNull()
+  })
 })
