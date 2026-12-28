@@ -75,24 +75,6 @@ export function restorePointTimes(
   )
 }
 
-const AGO = new Intl.RelativeTimeFormat(undefined, { style: "short" })
-
-/**
- * How long ago a point from today was — "12 min ago" places this afternoon's
- * points against each other faster than their clock times do. Older points
- * already have a day to their name, and an age in days would only repeat it.
- */
-export function restorePointAge(
-  createdAt: number,
-  now: number
-): string | undefined {
-  if (calendarDaysBetween(createdAt, now) > 0) return undefined
-  const minutes = Math.max(0, Math.floor((now - createdAt) / 60_000))
-  if (minutes < 1) return "Just now"
-  if (minutes < 60) return AGO.format(-minutes, "minute")
-  return AGO.format(-Math.floor(minutes / 60), "hour")
-}
-
 /**
  * Consecutive points under the day they share, in the order given — the
  * engine lists them newest first, and so does the timeline.

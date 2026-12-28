@@ -12,12 +12,15 @@ const NOTICE = "raised pointer-events-auto rounded-xl px-4 py-2 text-label"
  */
 export function StudioNotices({
   bar,
+  inLine = false,
   snapshot,
   openElsewhere,
   imageProblem,
 }: {
-  /** What the tool in the hand offers. */
+  /** What the tool in the hand offers, or a version being looked at. */
   bar: ReactNode
+  /** The bar stands in line with the top edge's controls at every width. */
+  inLine?: boolean
   snapshot: Pick<EngineSnapshot, "loading" | "problem">
   /** Whether another tab or device currently has this same document open. */
   openElsewhere: boolean
@@ -28,7 +31,14 @@ export function StudioNotices({
     // Below the top edge's controls where the window is too narrow to sit
     // between them. A tool's bar and the box's fit from 1280 up, as the top
     // edge makes room for them.
-    <div className="pointer-events-none absolute top-[calc(--spacing(19)+var(--rulers))] left-1/2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2 min-[1280px]:has-data-studio-bar:top-[calc(--spacing(7)+var(--rulers))] min-[1440px]:top-[calc(--spacing(7)+var(--rulers))]">
+    <div
+      className={cn(
+        "pointer-events-none absolute left-1/2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2",
+        inLine
+          ? "top-[calc(--spacing(4.5)+var(--rulers))]"
+          : "top-[calc(--spacing(19)+var(--rulers))] min-[1280px]:has-data-studio-bar:top-[calc(--spacing(7)+var(--rulers))] min-[1440px]:top-[calc(--spacing(7)+var(--rulers))]"
+      )}
+    >
       {bar}
       {snapshot.loading && (
         <span

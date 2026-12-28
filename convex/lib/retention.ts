@@ -22,7 +22,11 @@ export const HOURLY_WINDOW_MS = DAY_MS
 export const DAILY_WINDOW_MS = 7 * DAY_MS
 
 /** Anything with a creation time can be decided about; ids are the caller's. */
-export type RetainableVersion = { createdAt: number }
+export type RetainableVersion = {
+  createdAt: number
+  /** The document as a restore found it (see `prunableVersions`). */
+  beforeRestore?: boolean
+}
 
 /**
  * Which of these restore points may be deleted, given the wall clock.
@@ -31,6 +35,10 @@ export type RetainableVersion = { createdAt: number }
  * touched a year ago must still offer the state it was left in, and an empty
  * history would make "go back to how it looked" unanswerable for exactly the
  * documents whose owner has forgotten what is in them.
+ *
+ * A point saved before a restore is kept until it is a week old, and takes no
+ * other's place. The artist was told they could come back to it, and the
+ * restored document, flushed a moment later, is the newer point of that hour.
  */
 export function prunableVersions<T extends RetainableVersion>(
   versions: readonly T[],
@@ -47,6 +55,7 @@ export function prunableVersions<T extends RetainableVersion>(
     if (version === newest) return false
     const bucket = bucketOf(version.createdAt, now)
     if (bucket === null) return true
+    if (version.beforeRestore) return false
     if (occupied.has(bucket)) return true
     occupied.add(bucket)
     return false

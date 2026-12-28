@@ -13,6 +13,50 @@ export function previewSize(
   }
 }
 
+/** What a picture has to cover: 56 × 35 on a screen of twice the density. */
+const PICTURE_COVERS = { width: 112, height: 70 }
+
+/** How large a preview is as a picture: enough to fill its frame, and no more. */
+export function pictureSize(
+  width: number,
+  height: number
+): { width: number; height: number } {
+  const scale = Math.min(
+    1,
+    Math.max(PICTURE_COVERS.width / width, PICTURE_COVERS.height / height)
+  )
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
+/**
+ * A preview as its version's row in the history has it. A JPEG, as a painting
+ * has nothing clear in it and every browser can write one.
+ */
+export async function encodeVersionPicture(
+  preview: Uint8Array
+): Promise<Uint8Array> {
+  const whole = await createImageBitmap(
+    new Blob([preview as BlobPart], { type: "image/png" })
+  )
+  const size = pictureSize(whole.width, whole.height)
+  const small = await createImageBitmap(whole, {
+    resizeWidth: size.width,
+    resizeHeight: size.height,
+    resizeQuality: "high",
+  })
+  whole.close()
+  const picture = new OffscreenCanvas(size.width, size.height)
+  const context = picture.getContext("2d")
+  if (!context) throw new Error("A 2D canvas is required for pictures.")
+  context.drawImage(small, 0, 0)
+  small.close()
+  const blob = await picture.convertToBlob({ type: "image/jpeg", quality: 0.8 })
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 /** Encodes display pixels without applying a second colour transform. */
 export async function encodePreview(
   pixels: RenderedPixels

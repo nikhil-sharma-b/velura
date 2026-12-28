@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode, Ref } from "react"
 
 import type { EngineSnapshot } from "@/engine"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
+import { cn } from "@/lib/utils"
 
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import type { StudioEdges } from "../lib/use-studio-edges"
@@ -37,6 +38,7 @@ export function BottomEdge({
   brushDotRef,
   penStore,
   covered,
+  off,
   ...brushes
 }: Omit<CurrentBrushProps, "open" | "setOpen" | "snapshot"> &
   Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> &
@@ -53,13 +55,21 @@ export function BottomEdge({
     edges: StudioEdges
     /** The layer sheet lies over the zoom. */
     covered: boolean
+    /** All but the zoom is there to be seen, and does nothing. */
+    off: boolean
     /** The brush dot, which takes focus back when the brush editor closes. */
     brushDotRef: BrushDotProps["ref"]
   }) {
   return (
     <StudioEdge edge="bottom" edges={edges}>
       {/* Clear of the corner, where Next puts its badge in development. */}
-      <div className="absolute bottom-9 left-18 flex h-8 items-center">
+      <div
+        inert={off}
+        className={cn(
+          "absolute bottom-9 left-18 flex h-8 items-center motion-safe:transition-opacity",
+          off && "opacity-30"
+        )}
+      >
         <QuickSettings
           engine={engine}
           snapshot={snapshot}
@@ -68,7 +78,14 @@ export function BottomEdge({
           penStore={penStore}
         />
       </div>
-      <div className="absolute bottom-9 left-1/2 flex h-8 -translate-x-1/2 items-center">
+      <div
+        inert={off}
+        className={cn(
+          "absolute bottom-9 left-1/2 flex h-8 -translate-x-1/2 items-center motion-safe:transition-opacity",
+          // A pin that is not in use is no fainter than the rest.
+          off && "opacity-30 [&_[data-pinned=false]]:opacity-100"
+        )}
+      >
         <EdgePin edge="bottom" edges={edges} className="mr-2" />
         <CurrentBrush
           engine={engine}

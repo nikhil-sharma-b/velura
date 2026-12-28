@@ -6,6 +6,7 @@ import {
   SquaresFourIcon,
 } from "@phosphor-icons/react"
 import Link from "next/link"
+import type { RefObject } from "react"
 
 import type { Engine, EngineSnapshot } from "@/engine"
 import { cn } from "@/lib/utils"
@@ -14,12 +15,13 @@ import type { ShareLink } from "../lib/share-link"
 import type { RunCommand } from "../lib/studio-commands"
 import type { SyncState } from "../lib/sync-state"
 import type { StudioEdges } from "../lib/use-studio-edges"
+import type { VersionHistory } from "../lib/use-version-history"
 import { DocumentName, type NewDocumentDialog } from "./document-name"
 import { IconButton } from "./icon-button"
 import { ShareExport } from "./share-export"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { SyncButton } from "./sync-button"
-import { VersionPanel, type VersionPreviewState } from "./version-panel"
+import { VersionPanel } from "./version-panel"
 
 /**
  * The top edge: the way back to the library, what the document is called and
@@ -43,11 +45,11 @@ export function TopEdge({
   onSyncFailureSeen,
   covered,
   barUp,
+  history,
   historyOpen,
-  historyBusy,
   onToggleHistory,
   onCloseHistory,
-  onVersionPreviewChange,
+  syncRef,
   edges,
   whyNot,
   runCommand,
@@ -88,12 +90,12 @@ export function TopEdge({
   covered: boolean
   /** A tool's bar, or a box's, is at the middle of the top. */
   barUp: boolean
+  history: VersionHistory
   historyOpen: boolean
-  /** A version is being opened or taken back, so the document must hold still. */
-  historyBusy: boolean
   onToggleHistory(): void
   onCloseHistory(): void
-  onVersionPreviewChange(state: VersionPreviewState): void
+  /** The sync icon, which takes focus back when the history closes. */
+  syncRef: RefObject<HTMLButtonElement | null>
   edges: StudioEdges
   /** Why a command would do nothing right now, if it would. */
   whyNot(id: string): string | undefined
@@ -107,7 +109,9 @@ export function TopEdge({
         className={cn(
           // In line with the tools below it, which the left ruler moves too.
           "absolute top-5.5 left-[calc(--spacing(5.5)+var(--rulers))] flex h-9 items-center",
-          barUp && "min-[1280px]:max-w-[calc(50vw-356px-var(--rulers))]"
+          history.shown
+            ? "max-w-[calc(50vw-256px-var(--rulers))]"
+            : barUp && "min-[1280px]:max-w-[calc(50vw-356px-var(--rulers))]"
         )}
       >
         {libraryHref ? (
@@ -119,17 +123,7 @@ export function TopEdge({
             size="icon-lg"
             asChild
           >
-            {/* Not while a version is being opened or taken back: leaving
-                mid-way would sync that half-finished state as the document. A
-                link cannot be disabled, so it refuses the click instead. */}
-            <Link
-              href={libraryHref}
-              aria-disabled={historyBusy || undefined}
-              tabIndex={historyBusy ? -1 : undefined}
-              onClick={(event) => {
-                if (historyBusy) event.preventDefault()
-              }}
-            >
+            <Link href={libraryHref}>
               <SquaresFourIcon />
             </Link>
           </IconButton>
@@ -152,9 +146,8 @@ export function TopEdge({
             </a>
           </IconButton>
         )}
-        {/* Not while a version is being opened or taken back, which would
-            carry what is chosen here into it. The two chips overlap a little,
-            as the first is drawn round an icon and this one round words. */}
+        {/* The two chips overlap a little, as the first is drawn round an icon
+            and this one round words. */}
         <div className="z-1 -ml-0.5 flex min-w-0">
           <DocumentName
             engine={engine}
@@ -164,7 +157,6 @@ export function TopEdge({
             newDocumentDialog={newDocumentDialog}
             open={cardOpen}
             onOpenChange={onCardOpen}
-            disabled={historyBusy}
             runCommand={runCommand}
           />
         </div>
@@ -172,8 +164,9 @@ export function TopEdge({
             for a document with a cloud copy behind it (§9.4), so one without
             has neither. */}
         {synced && (
-          <div className="relative ml-1.75 flex">
+          <div className="ml-1.75 flex">
             <SyncButton
+              ref={syncRef}
               state={sync}
               historyOpen={historyOpen}
               onToggleHistory={onToggleHistory}
@@ -182,23 +175,16 @@ export function TopEdge({
                 onSyncFailureSeen()
                 if (byPointer) edges.linger("top")
               }}
-              // Closing while a version is still being opened would let it land
-              // after the panel had gone, with nothing left to take it back —
-              // the same reason the panel's own close waits. Nor while tiles
-              // are still loading: they would land on top of a version
-              // previewed now, and restoring it would keep that mix.
-              disabled={historyBusy || (snapshot.loading && !historyOpen)}
+              // The tiles still on their way would land on top of a version
+              // looked at now, and restoring it would keep that mix.
+              disabled={snapshot.loading && !historyOpen}
             />
             {historyOpen && (
-              <div
-                data-takes-pointer
-                className="absolute top-full left-0 mt-3.5"
-              >
+              <div data-takes-pointer className="absolute top-11 left-0.5">
                 <VersionPanel
-                  engine={engine}
+                  history={history}
                   onClose={onCloseHistory}
-                  onPreviewStateChange={onVersionPreviewChange}
-                  locked={historyBusy}
+                  backTo={syncRef}
                 />
               </div>
             )}
@@ -220,7 +206,7 @@ export function TopEdge({
           command="edit.undo"
           side="bottom"
           size="icon-lg"
-          disabled={!snapshot.canUndo || historyBusy}
+          disabled={!snapshot.canUndo}
           reason={whyNot("edit.undo")}
           onClick={() => runCommand("edit.undo")}
         >
@@ -231,7 +217,7 @@ export function TopEdge({
           command="edit.redo"
           side="bottom"
           size="icon-lg"
-          disabled={!snapshot.canRedo || historyBusy}
+          disabled={!snapshot.canRedo}
           reason={whyNot("edit.redo")}
           onClick={() => runCommand("edit.redo")}
           className="mr-6"
@@ -246,6 +232,7 @@ export function TopEdge({
           online={sync !== "offline"}
           open={shareExportOpen}
           onOpenChange={onShareExportOpen}
+          whyNot={whyNot("document.shareExport")}
         />
       </div>
     </StudioEdge>

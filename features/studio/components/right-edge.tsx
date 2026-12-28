@@ -59,6 +59,7 @@ export function RightEdge({
   layersOpen,
   onLayersOpen,
   covered,
+  off,
   edges,
   onPlaceImage,
   canRun,
@@ -71,6 +72,8 @@ export function RightEdge({
   onLayersOpen(open: boolean): void
   /** The brush editor lies over it. */
   covered: boolean
+  /** The layers are there to be seen, and do nothing. */
+  off: boolean
   edges: StudioEdges
 }) {
   /** Whichever of show and collapse is there; focus follows the swap. */
@@ -102,7 +105,7 @@ export function RightEdge({
     })
 
   return (
-    <StudioEdge edge="right" edges={edges} covered={covered}>
+    <StudioEdge edge="right" edges={edges} covered={covered} off={off}>
       {layersOpen ? (
         <aside
           data-takes-pointer

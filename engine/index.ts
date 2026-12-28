@@ -269,6 +269,7 @@ import {
   hydrateFromRemote,
   loadVersionTiles,
   type CloudSync,
+  type DocumentSnapshot,
   type RemoteIndex,
   type RestorePoint,
   type SyncMetrics,
@@ -278,7 +279,7 @@ import {
   createFlushScheduler,
   type FlushScheduler,
 } from "./store/flush-scheduler"
-import { encodePreview } from "./store/preview"
+import { encodePreview, encodeVersionPicture } from "./store/preview"
 import {
   decodeVeluraFile,
   encodeVeluraFile,
@@ -445,6 +446,50 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "fitView",
   "resetView",
 ])
+
+/**
+ * What may be sent while a version is on the canvas on trial, or on its way
+ * there: the view, and settings that are no part of the document. Anything
+ * else would change a painting that is only being looked at, and is refused.
+ */
+const TRIAL_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
+  "initialize",
+  "resize",
+  "setSurround",
+  "setRasterMagnification",
+  "setRulersVisible",
+  "setGuidesVisible",
+  "setStraightEdge",
+  "setSnapping",
+  "highlightLayer",
+  "panView",
+  "zoomView",
+  "rotateView",
+  "flipView",
+  "fitView",
+  "resetView",
+  "setStabilization",
+  "setTool",
+  "setPressureCurve",
+  "setTiltEnabled",
+  "setEraser",
+  "setSmudge",
+  "setColor",
+  "cleanBrush",
+  "setCleanBrushAfterStroke",
+  "setSampleAllLayers",
+  "setBrush",
+  "registerTexture",
+  "setVectorBrush",
+  "setVectorBrushPressure",
+  "setVectorEraser",
+  "setVectorBrushTaper",
+  "setWandOptions",
+  "setSelectionMode",
+])
+
+/** The undo that takes a version on trial back, told from any other by identity. */
+const TAKE_BACK: EngineCommand = { type: "undo" }
 
 /** How long a filter's redraw takes before the wait is worth a word. */
 const SLOW_PREVIEW_MS = 200
@@ -1424,6 +1469,12 @@ export type EngineSnapshot = Readonly<{
   /** Whether there is a step to take back, and one to put back (D21). */
   canUndo: boolean
   canRedo: boolean
+  /**
+   * An earlier version is on the canvas on trial, or on its way there or back.
+   * Until it is kept or taken back nothing changes the document: no stroke
+   * begins, and a command that would is refused.
+   */
+  previewingVersion: boolean
   /** Whether any paint is wet (D42). */
   wet: boolean
   /**
@@ -1619,6 +1670,7 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   selectionGesture: null,
   canUndo: false,
   canRedo: false,
+  previewingVersion: false,
   wet: false,
   dryingPaused: false,
   documentName: null,
@@ -1807,22 +1859,22 @@ export interface Engine {
   /**
    * Puts the document back to how it looked at a restore point, as a single
    * undoable step (D9): the artist can look at an earlier state and take the
-   * look back, which is what makes previewing one safe. Answers false where
+   * look back, which is what makes previewing one safe. One on trial already
+   * goes back first, once this one is known to have come. Answers false where
    * there is nothing to restore from, or where this session is not allowed to
-   * write over what it read.
+   * write over what it read, and rejects where the version can't be fetched;
+   * either way the canvas is left as it was.
    */
   restoreVersion(versionId: string): Promise<boolean>
-  /**
-   * Whether the last restore is still the step a single undo would take back.
-   * False once the artist has painted over it — from then on the restored
-   * state is part of their work, unpicked with undo like anything else.
-   */
+  /** Whether a restore is on trial, and so can be kept or taken back. */
   canRevertRestore(): boolean
   /**
    * Keeps the restore in hand: until this is called it is only on trial,
    * saved neither to this device nor to the cloud, so a tab that closes
-   * mid-preview reopens on the document as it was. Saves at once, and says
-   * whether that save reached the cloud as well as this device.
+   * mid-preview reopens on the document as it was. The document it replaces
+   * is written down as a restore point first, and where that can't be done
+   * this rejects, with the restore still on trial. Then saves at once, and
+   * says whether that save reached the cloud as well as this device.
    */
   keepRestore(): Promise<{ synced: boolean }>
   /**
@@ -1831,6 +1883,11 @@ export interface Engine {
    * many entries a restore costs, or whether history has moved since.
    */
   revertRestore(): Promise<boolean>
+  /**
+   * The document as a restore point's own picture would show it: a small JPEG,
+   * and with a version on trial still of the document that it stands over.
+   */
+  documentPicture(): Promise<Uint8Array>
   /** Cumulative R2/Convex operation counts for this session, or null with no cloud sync. */
   cloudMetrics(): SyncMetrics | null
   /**
@@ -2004,26 +2061,35 @@ export function createEngine(
   let revertingRestore = false
   /** True from the moment a restore starts writing until it is on trial. */
   let applyingRestore = false
+  /** A version is being fetched, and then put on the canvas. */
+  let openingVersion = false
+  /**
+   * The document that a version on trial stands over, and its picture: what
+   * the cloud is sent for as long as the canvas shows something else.
+   */
+  let covered: { document: DocumentSnapshot; preview: Uint8Array } | undefined
+  /** Nothing may change the document (see `previewingVersion`). */
+  const previewing = () =>
+    openingVersion || revertingRestore || restoreOnTrial()
+  /**
+   * Undo and redo are closed with it: "Back to now" is the way out, and an
+   * undo that slipped past would leave the next step landing where the version
+   * stood, mistaken for it.
+   */
+  function publishHistory() {
+    const previewingVersion = previewing()
+    publish({
+      previewingVersion,
+      canUndo: !previewingVersion && (history?.canUndo() ?? false),
+      canRedo: !previewingVersion && (history?.canRedo() ?? false),
+    })
+  }
   /**
    * A restore applied but not kept, and still the step one undo takes back.
    * Nothing saves while one is — not the commit hook, not an idle flush, not
    * a tab going hidden, not leaving the canvas — because what is on screen is
-   * a look at the past, not the document. Painting over it ends the trial for
-   * good (see the commit hook): from then on it is the artist's work and
-   * saves like any other, however far undo later walks back.
+   * a look at the past, not the document.
    */
-  /**
-   * Undo and redo are closed while a preview is on trial: "Back to now" is
-   * the way out of one, and an undo that slipped past it would leave the
-   * next stroke landing where the preview stood, mistaken for it.
-   */
-  function publishHistory() {
-    const trial = restoreRevertible()
-    publish({
-      canUndo: !trial && (history?.canUndo() ?? false),
-      canRedo: !trial && (history?.canRedo() ?? false),
-    })
-  }
   function restoreOnTrial(): boolean {
     return applyingRestore || restoreRevertible()
   }
@@ -2528,6 +2594,9 @@ export function createEngine(
     cloudSync = undefined
     documents = undefined
     doc = undefined
+    restoreStep = undefined
+    covered = undefined
+    if (snapshot.previewingVersion) publish({ previewingVersion: false })
     contentBounds.clear()
     if (!keepFrame) context?.unconfigure()
     context = null
@@ -6463,7 +6532,7 @@ export function createEngine(
     origin: number,
     sensesPressure: boolean
   ) {
-    if (snapshot.status !== "ready" || !doc) return
+    if (snapshot.status !== "ready" || !doc || previewing()) return
     // The last stroke lands before the pen starts anything else: a marquee
     // or shape skips the frame that would land it, and a new stroke would
     // take its tail for its own. So does a lifted selection drag, whose place
@@ -7121,9 +7190,10 @@ export function createEngine(
           invalidateChangedHoldings()
           publishEmptiness()
           if (!restored) return
-          // A step landing on top of a restore on trial is the artist painting
-          // over it: the trial is over, and undoing that step later lands on
-          // a restore they have made theirs, not on a preview.
+          // Nothing the artist does lands on a version on trial. What was on
+          // its way before it might, a picture still being decoded: the trial
+          // is over then, as undo would take back that step and not the
+          // version, and what is on the canvas is the document.
           if (
             restoreStep !== undefined &&
             !applyingRestore &&
@@ -7131,6 +7201,7 @@ export function createEngine(
             history?.topStep() !== restoreStep
           ) {
             restoreStep = undefined
+            covered = undefined
             publishHistory()
           }
           if (restoreOnTrial()) {
@@ -7186,21 +7257,16 @@ export function createEngine(
             // upload set is exactly what disk already holds (D14).
             tiles: (hash) => past.store.get(hash),
             assets: async (id) => assetFor(id).bytes,
-            snapshot: () => {
-              // Scenes travel inside the tree; the backend files them as
-              // records of their own (20). Their pixels — a cache of the
-              // scenes — are never in the tile index, so never go up.
-              const structure = structureForSave()
-              return {
-                structure,
-                surfaces: past.tileIndex(),
-                assets: writableAssets(structure),
-              }
-            },
-            // capturePixels presents through the renderer's one display-transform
-            // pass. PNG encoding and scaling happen after the GPU readback,
-            // off the stroke frame and only when the flush scheduler fires.
-            preview: async () => encodePreview(await capturePixels()),
+            // A version on trial is not the document, which is under it: it is
+            // that one the sync status is of, and that is sent if a flush
+            // under way as the trial began goes round again.
+            snapshot: () =>
+              restoreOnTrial() && covered
+                ? covered.document
+                : documentForSync(past),
+            preview: async () =>
+              restoreOnTrial() && covered ? covered.preview : drawPreview(),
+            picture: encodeVersionPicture,
             onPreview: cloud.onPreview,
             // A flush that fails — an outage, a dropped response — is not the
             // document failing: the stroke is already safe on disk, and
@@ -7492,6 +7558,124 @@ export function createEngine(
   }
 
   /**
+   * Puts a version on the canvas on trial, over the document as it is now. All
+   * that can fail comes first, so that the canvas stays as it was if it does,
+   * another version on trial included.
+   */
+  async function openVersion(
+    remote: RemoteIndex,
+    past: DocumentHistory,
+    store: DocumentStore,
+    versionId: string
+  ): Promise<boolean> {
+    const document = requireDocument()
+    // The layers are about to be replaced, and none can stay wet (D42).
+    dryFluid()
+    await past.settle()
+    const [{ version, texels }, under] = await Promise.all([
+      fetchVersion(remote, store, versionId),
+      restoreRevertible() && covered ? covered : coverDocument(past),
+    ])
+    // A graphics device lost on the way has the document started over.
+    const gone = () => disposed || history !== past
+    if (gone()) return false
+    // Two on trial would take two steps back to the document under them.
+    if (restoreRevertible()) await engine.revertRestore()
+    if (gone()) return false
+    covered = under
+
+    const bySurface = new Map<string, (TileCoord & { texels: Uint16Array })[]>()
+    for (const tile of version.tiles) {
+      // A tile neither held nor downloadable is a hole in the restored
+      // state, not a failed restore (see `loadVersionTiles`).
+      const pixels = texels.get(tile.hash)
+      if (!pixels) continue
+      const list = bySurface.get(tile.surfaceId) ?? []
+      list.push({ x: tile.x, y: tile.y, texels: pixels })
+      bySurface.set(tile.surfaceId, list)
+    }
+
+    const before = captureStructure(document)
+    const previous = structureSurfaceIds(before)
+    const replacement = [...bySurface].map(([surfaceId, tiles]) => ({
+      surfaceId,
+      tiles,
+    }))
+    // A restore point flushed with pixels its tree does not name brings
+    // them back on a layer of their own, as reopening the document would.
+    const structure = adoptStrandedSurfaces(version.structure, replacement)
+    // Layers the version had that this session does not must exist before
+    // their pixels are written, and their ids must not be handed out again.
+    reserveIds(structureSurfaceIds(structure))
+    restoreStructure(document, structure)
+    // Uploaded before the replacement's tiles land, for the same reason undo
+    // does it: a layer that came back must not have its restored pixels
+    // overwritten by the sparse surface it was seeded from.
+    uploadLayers()
+
+    applyingRestore = true
+    past.recordReplacement(
+      "restore",
+      { before, after: structure },
+      replacement,
+      { width: snapshot.width, height: snapshot.height }
+    )
+    try {
+      await past.settle()
+    } finally {
+      applyingRestore = false
+    }
+    if (gone()) return false
+
+    const remaining = structureSurfaceIds(captureStructure(document))
+    for (const id of previous) if (!remaining.has(id)) releaseSurface(id)
+    applyLayerChange()
+    restoreStep = past.topStep()
+    publishHistory()
+    return true
+  }
+
+  async function fetchVersion(
+    remote: RemoteIndex,
+    local: DocumentStore,
+    versionId: string
+  ) {
+    const version = await remote.versionSnapshot(versionId)
+    const texels = await loadVersionTiles({
+      remote,
+      local,
+      hashes: version.tiles.map((tile) => tile.hash),
+    })
+    return { version, texels }
+  }
+
+  /** What `covered` holds, taken before anything stands over it. */
+  async function coverDocument(past: DocumentHistory) {
+    return { document: documentForSync(past), preview: await drawPreview() }
+  }
+
+  /** The document as a flush sends it. */
+  function documentForSync(past: DocumentHistory): DocumentSnapshot {
+    // Scenes travel inside the tree; the backend files them as records of
+    // their own (20). Their pixels — a cache of the scenes — are never in the
+    // tile index, so never go up.
+    const structure = structureForSave()
+    return {
+      structure,
+      surfaces: past.tileIndex(),
+      assets: writableAssets(structure),
+    }
+  }
+
+  /**
+   * The canvas as the library shows it. capturePixels presents through the
+   * renderer's one display-transform pass. PNG encoding and scaling happen
+   * after the GPU readback, off the stroke frame and only when the flush
+   * scheduler or the version history asks.
+   */
+  const drawPreview = async () => encodePreview(await capturePixels())
+
+  /**
    * The artwork as pixels, rendered into a target of its own. Not gated on
    * the engine being ready, because a disposed engine still captures the
    * preview of its last flush before its device goes (see `dispose`).
@@ -7564,6 +7748,12 @@ export function createEngine(
     },
     async dispatch(command) {
       if (disposed) return
+      if (
+        previewing() &&
+        command !== TAKE_BACK &&
+        !TRIAL_PASSTHROUGH.has(command.type)
+      )
+        return
       landLiftedStroke()
       landEndedShapeDrag()
       landEndedMarquee()
@@ -8849,7 +9039,7 @@ export function createEngine(
           }
           if (!history) break
           // See `publishHistory`: only the revert itself may undo a trial.
-          if (restoreRevertible() && !revertingRestore) break
+          if (restoreRevertible() && command !== TAKE_BACK) break
           // Undo with an outline half drawn takes back the outline, not the
           // selection step beneath it.
           if (marquee) {
@@ -9270,83 +9460,48 @@ export function createEngine(
       const store = documents
       // The same gate `save` uses: a session that may not write over the
       // stored document may not rewrite it from its own past either.
-      if (!restored || !remote || !past || !store) return false
-      const document = requireDocument()
-
-      const version = await remote.versionSnapshot(versionId)
-      const texels = await loadVersionTiles({
-        remote,
-        local: store,
-        hashes: version.tiles.map((tile) => tile.hash),
-      })
-      if (disposed) return false
-      // The restore replaces the layers, so nothing is left wet on one (D42).
-      dryFluid()
-
-      const bySurface = new Map<
-        string,
-        (TileCoord & { texels: Uint16Array })[]
-      >()
-      for (const tile of version.tiles) {
-        // A tile neither held nor downloadable is a hole in the restored
-        // state, not a failed restore (see `loadVersionTiles`).
-        const pixels = texels.get(tile.hash)
-        if (!pixels) continue
-        const list = bySurface.get(tile.surfaceId) ?? []
-        list.push({ x: tile.x, y: tile.y, texels: pixels })
-        bySurface.set(tile.surfaceId, list)
-      }
-
-      const before = captureStructure(document)
-      const previous = structureSurfaceIds(before)
-      const replacement = [...bySurface].map(([surfaceId, tiles]) => ({
-        surfaceId,
-        tiles,
-      }))
-      // A restore point flushed with pixels its tree does not name brings
-      // them back on a layer of their own, as reopening the document would.
-      const structure = adoptStrandedSurfaces(version.structure, replacement)
-      // Layers the version had that this session does not must exist before
-      // their pixels are written, and their ids must not be handed out again.
-      reserveIds(structureSurfaceIds(structure))
-      restoreStructure(document, structure)
-      // Uploaded before the replacement's tiles land, for the same reason undo
-      // does it: a layer that came back must not have its restored pixels
-      // overwritten by the sparse surface it was seeded from.
-      uploadLayers()
-
-      applyingRestore = true
-      past.recordReplacement(
-        "restore",
-        { before, after: structure },
-        replacement,
-        { width: snapshot.width, height: snapshot.height }
-      )
-      try {
-        await past.settle()
-      } finally {
-        applyingRestore = false
-      }
-      if (disposed) return false
-
-      const remaining = structureSurfaceIds(captureStructure(document))
-      for (const id of previous) if (!remaining.has(id)) releaseSurface(id)
-      applyLayerChange()
-      restoreStep = past.topStep()
+      if (!restored || !remote || !past || !store || openingVersion)
+        return false
+      // What is still being drawn or placed is finished, or dropped where it
+      // could not be, as a change of tool does: the document that is left is
+      // what the artist comes back to.
+      landLiftedStroke()
+      closePolygon()
+      landEndedShapeDrag()
+      landEndedMarquee()
+      dropMarquee()
+      dropShapeDrag()
+      cancelFilter()
+      commitVectorTransform()
+      await commitTransform()
+      await commitLayerTransform()
+      if (disposed || openingVersion) return false
+      openingVersion = true
       publishHistory()
-      return true
+      try {
+        return await openVersion(remote, past, store, versionId)
+      } finally {
+        openingVersion = false
+        if (!disposed) publishHistory()
+      }
     },
     canRevertRestore: restoreRevertible,
     async keepRestore() {
+      // The way back from this restore. Not lost to a failure here: the
+      // version is still on trial, and the document under it as it was.
+      if (restoreRevertible()) await cloudSync?.flushBeforeRestore()
       // Ended first, because a save refuses while one is on trial; put back
       // if the save throws, so the preview is still one to keep or take back.
       const step = restoreStep
+      const under = covered
       restoreStep = undefined
+      covered = undefined
       publishHistory()
       try {
         await this.save()
       } catch (error) {
         restoreStep = step
+        covered = under
         publishHistory()
         throw error
       }
@@ -9355,16 +9510,25 @@ export function createEngine(
       return { synced: !cloudSync || cloudSync.status() === "fully-synced" }
     },
     async revertRestore() {
-      if (!this.canRevertRestore()) return false
+      if (!this.canRevertRestore() || revertingRestore) return false
       revertingRestore = true
+      publishHistory()
       try {
-        await this.dispatch({ type: "undo" })
+        await this.dispatch(TAKE_BACK)
       } finally {
         revertingRestore = false
       }
       restoreStep = undefined
+      covered = undefined
       publishHistory()
       return true
+    },
+    async documentPicture() {
+      if (snapshot.status !== "ready")
+        throw new Error("The graphics device is not ready.")
+      return await encodeVersionPicture(
+        restoreOnTrial() && covered ? covered.preview : await drawPreview()
+      )
     },
     cloudMetrics: () => cloudSync?.metrics() ?? null,
     wetUnder(x, y) {

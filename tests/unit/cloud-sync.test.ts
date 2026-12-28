@@ -489,6 +489,70 @@ describe("status", () => {
   })
 })
 
+describe("a flush before a restore", () => {
+  const syncOf = (remote: RemoteIndex, more: object = {}) =>
+    createCloudSync({
+      remote,
+      snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
+      tiles: async (hash) => texelsFor(hash),
+      put: fakePut([], new Map()),
+      ...more,
+    })
+
+  test("goes though nothing has changed, and is marked for what it is", async () => {
+    const { remote, commits } = createFakeRemote()
+    const sync = syncOf(remote)
+    await sync.flush()
+    await sync.flushBeforeRestore()
+    await sync.flush()
+    expect(commits.map((commit) => commit.beforeRestore)).toEqual([
+      undefined,
+      true,
+    ])
+    expect(sync.status()).toBe("fully-synced")
+  })
+
+  test("fails aloud, as then there is nothing to come back to", async () => {
+    const { remote } = createFakeRemote()
+    remote.commitFlush = async () => {
+      throw new Error("network outage")
+    }
+    const sync = syncOf(remote)
+    await expect(sync.flushBeforeRestore()).rejects.toThrow("network outage")
+    expect(sync.status()).not.toBe("syncing")
+  })
+})
+
+describe("the picture of a restore point", () => {
+  test("goes to the point its flush made, and never fails the flush", async () => {
+    const { remote } = createFakeRemote()
+    const commitFlush = remote.commitFlush
+    remote.commitFlush = async (payload) => {
+      await commitFlush(payload)
+      return 1234
+    }
+    const pictures: [number[], number][] = []
+    remote.commitVersionPicture = async (picture, at) => {
+      pictures.push([[...picture], at])
+      throw new Error("not deployed yet")
+    }
+    const errors: unknown[] = []
+    const sync = createCloudSync({
+      remote,
+      snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
+      tiles: async (hash) => texelsFor(hash),
+      put: fakePut([], new Map()),
+      preview: async () => new Uint8Array([7]),
+      picture: async (preview) => new Uint8Array([...preview, 8]),
+      onError: (error) => errors.push(error),
+    })
+    await sync.flush()
+    expect(pictures).toEqual([[[7, 8], 1234]])
+    expect(sync.status()).toBe("fully-synced")
+    expect(errors).toHaveLength(1)
+  })
+})
+
 describe("restore points", () => {
   /** Two tiles: one this device already holds, one it has to fetch. */
   function versionTiles() {

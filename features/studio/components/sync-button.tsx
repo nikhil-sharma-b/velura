@@ -7,10 +7,11 @@ import {
   CloudWarningIcon,
   type Icon,
 } from "@phosphor-icons/react"
-import { useEffect, useEffectEvent, useRef } from "react"
+import { type RefObject, useEffect, useEffectEvent } from "react"
 
 import type { SyncState } from "../lib/sync-state"
 import { IconButton } from "./icon-button"
+import { TipHint } from "./studio-bar"
 
 const STATES: Record<
   SyncState,
@@ -44,6 +45,7 @@ const STATES: Record<
  * again instead.
  */
 export function SyncButton({
+  ref: button,
   state,
   historyOpen,
   onToggleHistory,
@@ -51,6 +53,7 @@ export function SyncButton({
   onFailureSeen,
   disabled,
 }: {
+  ref: RefObject<HTMLButtonElement | null>
   state: SyncState
   historyOpen: boolean
   onToggleHistory(): void
@@ -63,7 +66,6 @@ export function SyncButton({
   const failed = state === "failed"
   // An open history is closed by what opened it, whatever became of the sync.
   const retries = failed && !historyOpen
-  const button = useRef<HTMLButtonElement>(null)
   function look() {
     if (!failed || !button.current?.matches(":hover, :focus-visible")) return
     onFailureSeen(button.current.matches(":hover"))
@@ -76,8 +78,13 @@ export function SyncButton({
       <IconButton
         ref={button}
         label={retries ? `${says}. Retry` : "Version history"}
-        detail={retries ? undefined : says}
+        // Beside the name where there is room for it, or else under it.
+        shortcut={!retries && state !== "offline" && <TipHint>{says}</TipHint>}
+        detail={!retries && state === "offline" ? says : undefined}
+        // What it opened stands there.
+        hushed={historyOpen}
         side="bottom"
+        align="start"
         size="icon-lg"
         aria-pressed={retries ? undefined : historyOpen}
         aria-expanded={retries ? undefined : historyOpen}

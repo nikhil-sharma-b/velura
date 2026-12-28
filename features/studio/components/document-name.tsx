@@ -61,7 +61,6 @@ export function DocumentName({
   newDocumentDialog: NewDocument,
   open,
   onOpenChange,
-  disabled,
   ...card
 }: Pick<DocumentCardProps, "snapshot" | "runCommand"> & {
   engine: Pick<Engine, "dispatch" | "importDocument">
@@ -72,7 +71,6 @@ export function DocumentName({
   newDocumentDialog?: NewDocumentDialog
   open: boolean
   onOpenChange(open: boolean): void
-  disabled: boolean
 }) {
   const rename = useRename(name, onRename)
   /** What the card has asked, and stands back for. */
@@ -167,11 +165,7 @@ export function DocumentName({
         }}
       >
         <Popover.Trigger asChild>
-          <NameButton
-            ref={button}
-            aria-disabled={disabled}
-            inUse={open || !!asking}
-          >
+          <NameButton ref={button} inUse={open || !!asking}>
             {name}
           </NameButton>
         </Popover.Trigger>

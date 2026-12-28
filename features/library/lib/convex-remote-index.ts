@@ -45,6 +45,16 @@ export function createConvexRemoteIndex(
         uploaded: [...payload.uploaded],
         structure: payload.structure,
         metrics: payload.metrics,
+        // Named only where it is so: a backend not yet deployed with it takes
+        // every other flush as before.
+        ...(payload.beforeRestore ? { beforeRestore: true } : {}),
+      })
+    },
+    commitVersionPicture: async (picture, flushUpdatedAt) => {
+      await client.mutation(api.versions.picture, {
+        documentId,
+        createdAt: flushUpdatedAt,
+        picture: new Uint8Array(picture).buffer,
       })
     },
     documentMeta: async () => {

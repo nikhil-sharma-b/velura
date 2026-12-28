@@ -43,11 +43,6 @@ export interface StudioContext {
    * from a key, the active layer.
    */
   layerId?: string
-  /**
-   * A version being opened or taken back is itself an undo step in flight;
-   * another on top would race it.
-   */
-  historyBusy: () => boolean
   /** How much of the right of the window fitting and resetting leaves clear. */
   occludedRight: () => number
   /** The eyedropper is held: the next click on the canvas samples. */
@@ -62,6 +57,10 @@ export interface StudioContext {
   toggleEdges: () => void
   /** Opens the Share & export card, or closes it when it is open. */
   toggleShareExport: () => void
+  /** Opens the version history, or closes it when it is open. */
+  toggleHistory: () => void
+  /** Why the version history cannot be opened right now, if it cannot. */
+  whyNoHistory: () => string | undefined
   /**
    * Opens the feather card (04), which asks how far to feather the
    * selection and feathers it once the artist says; cancelling asks nothing
@@ -103,6 +102,41 @@ function dispatching(
   }
 }
 
+/** An earlier version is on the canvas in place of the painting. */
+const previewing = ({ engine }: StudioContext) =>
+  !!engine?.getSnapshot().previewingVersion
+
+/** What still works then, as it leaves the painting alone. */
+const worksInPreview = ({ category, id }: StudioCommand) =>
+  category === "General" ||
+  (category === "View" && id !== "view.clearGuides") ||
+  id === "document.versionHistory"
+
+/** The commands, with every other one of them doing nothing in a preview. */
+const offInPreview = (commands: readonly StudioCommand[]): StudioCommand[] =>
+  commands.map((command) => {
+    if (worksInPreview(command)) return command
+    const { momentary } = command
+    return {
+      ...command,
+      unavailable: (context) =>
+        previewing(context)
+          ? "Not while an earlier version is shown"
+          : command.unavailable?.(context),
+      run: (context, input) => {
+        if (!previewing(context)) command.run(context, input)
+      },
+      ...(momentary && {
+        momentary: {
+          start: (context: StudioContext) => {
+            if (!previewing(context)) momentary.start(context)
+          },
+          end: momentary.end,
+        },
+      }),
+    }
+  })
+
 /**
  * Undo or redo. Their keys always reach the engine: a stroke, a transform or
  * an outline under way is undo's to take back before there is any step, and a
@@ -111,15 +145,12 @@ function dispatching(
 function history(type: "undo" | "redo"): Rule & { ownsKeys: true } {
   return {
     ownsKeys: true,
-    unavailable: ({ engine, historyBusy }) => {
+    unavailable: ({ engine }) => {
       if (!engine) return NO_CANVAS
-      if (historyBusy()) return "A version is opening"
       const { canUndo, canRedo } = engine.getSnapshot()
       if (!(type === "undo" ? canUndo : canRedo)) return `Nothing to ${type}`
     },
-    run: ({ engine, historyBusy }) => {
-      if (!historyBusy()) void engine?.dispatch({ type })
-    },
+    run: ({ engine }) => void engine?.dispatch({ type }),
   }
 }
 
@@ -436,7 +467,7 @@ function erasingShapes(engine: Engine): boolean {
  * pen, and it should not have to hold a modifier too.
  */
 export const studioCommands = createRegistry<StudioContext>(
-  [
+  offInPreview([
     {
       id: PALETTE_COMMAND,
       label: "Command palette",
@@ -1178,6 +1209,14 @@ export const studioCommands = createRegistry<StudioContext>(
       run: ({ toggleShareExport }) => toggleShareExport(),
     },
     {
+      id: "document.versionHistory",
+      label: "Version history",
+      category: "Document",
+      repeat: false,
+      unavailable: ({ whyNoHistory }) => whyNoHistory(),
+      run: ({ toggleHistory }) => toggleHistory(),
+    },
+    {
       id: "document.clear",
       label: "Clear canvas",
       category: "Document",
@@ -1398,7 +1437,7 @@ export const studioCommands = createRegistry<StudioContext>(
       keybinds: ["alt+arrowdown"],
       ...panOrNudge(0, 1, (engine) => 1 / engine.getSnapshot().view.zoom),
     },
-  ],
+  ]),
   // Lists read from the everyday to the specialist: what every session uses,
   // then the tools and what they act on, then the vector editing a pen user
   // reaches for, and the rarer document-wide commands last.

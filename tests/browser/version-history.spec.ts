@@ -28,10 +28,17 @@ const versions = (page: Page) =>
   historyPanel(page).getByRole("button", { name: /^Preview / })
 /** The version from before the later stroke: the list runs newest first. */
 const earlierVersion = (page: Page) => versions(page).last()
+/** Over the painting while an earlier version is on it. */
+const previewBar = (page: Page) =>
+  page.getByRole("toolbar", { name: "Version preview" })
 const backToNow = (page: Page) =>
-  historyPanel(page).getByRole("button", { name: "Back to now" })
+  previewBar(page).getByRole("button", { name: "Back to now" })
 const restore = (page: Page) =>
-  historyPanel(page).getByRole("button", { name: "Restore this version" })
+  previewBar(page).getByRole("button", { name: "Restore this version" })
+const question = (page: Page) =>
+  page.getByRole("alertdialog", { name: /^Restore Today / })
+const confirmRestore = (page: Page) =>
+  question(page).getByRole("button", { name: "Restore", exact: true })
 const colourButton = (page: Page) =>
   page.getByRole("button", { name: "Colour", exact: true })
 const COLOUR_FIELD = "Hex colour"
@@ -174,56 +181,185 @@ test("closing the history during a preview brings the painting back", async ({
   await expectStrokes(page, ["earlier", "later"])
 })
 
-test("restoring a version keeps it on the canvas and closes the history", async ({
+test("Escape goes back to now, and then closes the history", async ({
+  page,
+}) => {
+  await openHistory(page)
+  await earlierVersion(page).press("Enter")
+  await expect(backToNow(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(previewBar(page)).toHaveCount(0)
+  await expectStrokes(page, ["earlier", "later"])
+  await expect(historyPanel(page)).toBeVisible()
+
+  await now(page).focus()
+  await page.keyboard.press("Escape")
+  await expect(historyPanel(page)).toHaveCount(0)
+  // What opened it has the keyboard's place back.
+  await expect(historyButton(page)).toBeFocused()
+})
+
+test("restoring asks first, and keeps the painting as it was as a version", async ({
   page,
 }) => {
   await openHistory(page)
   await previewEarlier(page)
   await restore(page).click()
+  await expect(question(page)).toContainText("saved as a version first")
+  await expect(confirmRestore(page)).toBeFocused()
+  await question(page).getByRole("button", { name: "Cancel" }).click()
+  await expect(question(page)).toHaveCount(0)
+  await expect(previewBar(page)).toBeVisible()
+
+  await restore(page).click()
+  await confirmRestore(page).click()
   await expect(historyPanel(page)).toHaveCount(0)
+  await expect(previewBar(page)).toHaveCount(0)
   await expectStrokes(page, ["earlier"])
+
+  await historyButton(page).click()
+  const saved = versions(page).filter({ hasText: "Saved before a restore" })
+  await expect(saved).toHaveCount(1)
+  await saved.click()
+  await expect(backToNow(page)).toBeVisible()
+  await expectStrokes(page, ["earlier", "later"])
 })
 
-test("a version restored with the cloud failing says it is on this device", async ({
+test("with the cloud failing nothing is restored, and it can be tried again", async ({
   page,
 }) => {
   await openHistory(page)
   await previewEarlier(page)
   await page.evaluate(() => window.fakeCloud.setFailing(true))
   await restore(page).click()
-  await expect(historyPanel(page).getByRole("alert")).toContainText(
-    "Restored on this device"
+  await confirmRestore(page).click()
+  await expect(question(page).getByRole("alert")).toHaveText(
+    "That version could not be saved. Try restoring it again."
   )
+  await expect(confirmRestore(page)).toBeFocused()
+  await expect(page.getByText(/^Previewing Today /)).toBeVisible()
+
+  await page.evaluate(() => window.fakeCloud.setFailing(false))
+  await confirmRestore(page).click()
+  await expect(historyPanel(page)).toHaveCount(0)
   await expectStrokes(page, ["earlier"])
 })
 
-test("a version that cannot be opened says so and leaves the canvas alone", async ({
+test("a restored version that did not sync says it is on this device", async ({
+  page,
+}) => {
+  await openHistory(page)
+  await previewEarlier(page)
+  // The painting as it was gets through, and the version does not.
+  await page.evaluate(() => window.fakeCloud.setFailing(true, 1))
+  await restore(page).click()
+  await confirmRestore(page).click()
+  await expect(page.getByText(/^Restored on this device/)).toBeVisible()
+  await expect(historyPanel(page)).toHaveCount(0)
+  await expectStrokes(page, ["earlier"])
+})
+
+test("a version that cannot be opened says so on its row and leaves the canvas alone", async ({
   page,
 }) => {
   await openHistory(page)
   await page.evaluate(() => window.fakeCloud.dropVersions())
   await earlierVersion(page).click()
-  await expect(historyPanel(page).getByRole("alert")).toContainText(
-    "could not be opened"
+  await expect(earlierVersion(page)).toContainText(
+    "Couldn’t open. Try another one."
   )
-  await expect(backToNow(page)).toHaveCount(0)
+  await expect(historyPanel(page).getByRole("alert")).toContainText(
+    "couldn’t be opened"
+  )
+  await expect(previewBar(page)).toHaveCount(0)
   await expectStrokes(page, ["earlier", "later"])
 })
 
-test("colour opens beside the history and leaves the preview be", async ({
+test("during a preview painting is off, and the view is not", async ({
+  page,
+}) => {
+  await openHistory(page)
+  await colourButton(page).click()
+  await expect(colourPanel(page)).toBeVisible()
+  await previewEarlier(page)
+  await expect(colourPanel(page)).toHaveCount(0)
+
+  const off = page.locator("[inert]")
+  for (const name of ["Colour", "Brush tool", "Show layers"])
+    await expect(off.getByRole("button", { name, exact: true })).toHaveCount(1)
+  for (const name of ["Undo", "Redo", "Share & export"])
+    await expect(page.getByRole("button", { name })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+  await expect(off.getByRole("button", { name: /^Fit / })).toHaveCount(0)
+
+  const { x, y } = await startOf(page, "later")
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + STROKE_LENGTH, y, { steps: 12 })
+  await page.mouse.up()
+  await expectStrokes(page, ["earlier"])
+
+  await backToNow(page).click()
+  await expectStrokes(page, ["earlier", "later"])
+  await expect(off).toHaveCount(0)
+})
+
+test("an image pasted during a preview is not placed, and says why", async ({
   page,
 }) => {
   await openHistory(page)
   await previewEarlier(page)
-  await colourButton(page).click()
-  await expect(colourPanel(page)).toBeVisible()
-  await expect(historyPanel(page)).toBeVisible()
-  await expectStrokes(page, ["earlier"])
+  await page.evaluate(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(["x"], "photo.png", { type: "image/png" }))
+    window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data }))
+  })
+  await expect(
+    page.getByText("Go back to now to place an image.")
+  ).toBeVisible()
+})
 
-  await historyButton(page).click()
-  await expect(historyPanel(page)).toHaveCount(0)
-  await expect(colourPanel(page)).toBeVisible()
-  await expectStrokes(page, ["earlier", "later"])
+test("the palette opens the history, in the place of the document's card", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await page.getByRole("button", { name: "Harness" }).click()
+  await expect(page.getByRole("dialog", { name: "Document" })).toBeVisible()
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.getByRole("combobox").fill("version history")
+  await page.keyboard.press("Enter")
+  await expect(historyPanel(page)).toBeVisible()
+  await expect(page.getByRole("dialog", { name: "Document" })).toHaveCount(0)
+  await expect(historyPanel(page)).toContainText("No earlier versions yet")
+})
+
+test("until the versions have come, the painting as it is stands over empty rows", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await page.evaluate(() => {
+    const { remote } = window.fakeCloud
+    const listVersions = remote.listVersions
+    remote.listVersions = () =>
+      new Promise((resolve) =>
+        window.addEventListener("focusin", () => resolve(listVersions()), {
+          once: true,
+        })
+      )
+  })
+  await historyButton(page).dispatchEvent("click")
+  await expect(now(page)).toBeVisible()
+  await expect(historyPanel(page).getByRole("status")).toHaveText(
+    "Looking for earlier versions"
+  )
+  const loading = await historyPanel(page).boundingBox()
+  expect(loading).toMatchObject({ width: 300, height: 520 })
+
+  await now(page).focus()
+  await expect(historyPanel(page).getByRole("status")).toHaveCount(0)
+  await expect(historyPanel(page)).toContainText("No earlier versions yet")
 })
 
 test("the history stays while a version is still opening", async ({ page }) => {

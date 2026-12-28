@@ -70,6 +70,13 @@ export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
 }
 
 /**
+ * What an edge's tools look like while they do nothing, on what holds them. A
+ * pin that is not in use is no fainter than the rest.
+ */
+const EDGE_OFF =
+  "*:opacity-30 *:motion-safe:transition-opacity [&_[data-pinned=false]]:opacity-100"
+
+/**
  * One edge of the studio. Only its controls take the pointer, and only while
  * it shows, so a stroke started between them paints on the canvas. Hidden, it
  * is still laid out: Tab reaches its controls, and reaching one shows it.
@@ -77,16 +84,19 @@ export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
  * A panel that opens inside an edge takes the pointer whole by carrying
  * `data-takes-pointer`. An edge with something lying over it is `covered`:
  * out of reach of Tab too, which would take the focus where it can't be seen.
+ * One that is `off` is there to be seen, dimmed, and does nothing.
  */
 export function StudioEdge({
   edge,
   edges,
   covered = false,
+  off = false,
   children,
 }: {
   edge: Edge
   edges: StudioEdges
   covered?: boolean
+  off?: boolean
   children: ReactNode
 }) {
   return (
@@ -97,10 +107,12 @@ export function StudioEdge({
       data-edge={edge}
       data-shown={edges.shown[edge] || undefined}
       data-cut={edges.cut || undefined}
-      inert={covered}
+      inert={covered || off}
       style={{ "--edge-slide": SLIDE[edge] } as CSSProperties}
       className={cn(
-        "edge-controls absolute edge-fade inert:invisible",
+        "edge-controls absolute edge-fade",
+        covered && "invisible",
+        off && EDGE_OFF,
         PLACE[edge]
       )}
     >

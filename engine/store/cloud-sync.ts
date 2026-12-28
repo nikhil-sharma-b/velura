@@ -74,7 +74,17 @@ export interface RemoteIndex {
     uploaded: readonly { hash: string; size: number }[]
     structure: DocumentStructure
     metrics: { putCount: number; mutationCount: number }
+    /** The restore point this writes is what a restore is taken back to. */
+    beforeRestore?: boolean
   }): Promise<number | void>
+  /**
+   * Gives the restore point of the flush made at `flushUpdatedAt` its picture.
+   * Only its row in the history is without one where this fails.
+   */
+  commitVersionPicture?(
+    picture: Uint8Array,
+    flushUpdatedAt: number
+  ): Promise<void>
   /** The document's size, name and layer tree — everything but pixels (§9.3). */
   documentMeta(): Promise<{
     width: number
@@ -99,8 +109,18 @@ export interface RemoteIndex {
   versionSnapshot(versionId: string): Promise<VersionSnapshot>
 }
 
-/** A restore point as the artist picks one: a time, and a handle to fetch it by. */
-export type RestorePoint = Readonly<{ id: string; createdAt: number }>
+/**
+ * A restore point as the artist picks one: a time, what it looked like, and a
+ * handle to fetch it by.
+ */
+export type RestorePoint = Readonly<{
+  id: string
+  createdAt: number
+  /** The document as it was when an earlier version was restored over it. */
+  beforeRestore?: boolean
+  /** A small JPEG. One flushed before these were kept has none. */
+  picture?: ArrayBuffer
+}>
 
 export type VersionSnapshot = Readonly<{
   structure: DocumentStructure
@@ -126,6 +146,12 @@ export interface CloudSync {
   flush(): Promise<void>
   /** Waits for a flush in flight, including one a commit just queued. */
   settle(): Promise<void>
+  /**
+   * Writes the document down as the restore point that a restore is taken back
+   * to, whether or not it has changed since the last flush. Rejects where it
+   * did not land, as then there would be nothing to come back to.
+   */
+  flushBeforeRestore(): Promise<void>
   metrics(): SyncMetrics
   status(): SyncStatus
   /**
@@ -155,6 +181,8 @@ export function createCloudSync(options: {
   assets?: AssetSource
   /** A flattened, display-transformed PNG. Generated only when a flush runs. */
   preview?: () => Promise<Uint8Array>
+  /** That preview made small enough for a row of the version history. */
+  picture?: (preview: Uint8Array) => Promise<Uint8Array>
   /**
    * Told of each preview the moment it is encoded, before it has been
    * uploaded, so a host can show it without waiting on the network.
@@ -239,7 +267,7 @@ export function createCloudSync(options: {
     })
   }
 
-  async function write() {
+  async function write(beforeRestore = false) {
     do {
       queued = false
       const document = options.snapshot()
@@ -338,6 +366,7 @@ export function createCloudSync(options: {
             putCount: putCount + (preview ? 1 : 0),
             mutationCount: mutationCount + (preview ? 2 : 1),
           },
+          ...(beforeRestore && { beforeRestore }),
         })
         known = sent
         mutationCount++
@@ -353,6 +382,7 @@ export function createCloudSync(options: {
           )
           mutationCount++
           settlePreview?.resolve(version ?? undefined)
+          if (flushUpdatedAt) await sendPicture(bytes, flushUpdatedAt)
         }
       } catch (error) {
         settlePreview?.reject(error)
@@ -361,10 +391,25 @@ export function createCloudSync(options: {
       // This exact snapshot, including its preview where configured, is now
       // on the server whether or not a later loop round moves past it.
       syncedKey = keyOf(document)
+      beforeRestore = false
       options.onStatusChange?.()
       // A commit that landed mid-flush is not covered by the snapshot just
       // uploaded, so the loop goes round rather than leaving it unsynced.
     } while (queued)
+  }
+
+  /** The document is safe without it, so failing here is not a failed flush. */
+  async function sendPicture(preview: Uint8Array, flushUpdatedAt: number) {
+    if (!options.picture || !options.remote.commitVersionPicture) return
+    try {
+      await options.remote.commitVersionPicture(
+        await options.picture(preview),
+        flushUpdatedAt
+      )
+      mutationCount++
+    } catch (error) {
+      options.onError?.(error)
+    }
   }
 
   async function attempt(): Promise<void> {
@@ -394,10 +439,24 @@ export function createCloudSync(options: {
     return running
   }
 
+  async function settle() {
+    while (running) await running
+  }
+
   return {
     flush,
-    async settle() {
-      while (running) await running
+    settle,
+    async flushBeforeRestore() {
+      await settle()
+      const landing = write(true)
+      running = landing
+        .catch(() => {})
+        .finally(() => {
+          running = undefined
+          options.onStatusChange?.()
+        })
+      options.onStatusChange?.()
+      await landing
     },
     metrics: () => ({ putCount, mutationCount }),
     seedKnown(surfaces) {

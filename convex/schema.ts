@@ -112,6 +112,13 @@ export default defineSchema({
         hash: v.string(),
       })
     ),
+    // Written as an earlier version was about to be restored over it, so it
+    // is what a restore is taken back to. Retention keeps it for the week.
+    beforeRestore: v.optional(v.boolean()),
+    // What it looked like, as a JPEG a few KB large, for its row in the
+    // history. Kept here rather than in R2: it is read with the list, and
+    // goes with the row. Absent until it has been drawn (`versions.picture`).
+    picture: v.optional(v.bytes()),
   }).index("by_document_created", ["documentId", "createdAt"]),
 
   // A piece of a vector layer's scene (20), by the hash of its text. The

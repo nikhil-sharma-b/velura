@@ -6,7 +6,7 @@ const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const NOW = Date.UTC(2026, 0, 29, 12, 0, 0)
 
-type Version = { id: string; createdAt: number }
+type Version = { id: string; createdAt: number; beforeRestore?: boolean }
 
 /** A version every `everyMs` for `spanMs` back from `NOW`, newest first. */
 function history(everyMs: number, spanMs: number): Version[] {
@@ -90,6 +90,31 @@ describe("time-decayed retention", () => {
 
     expect(prunableVersions(versions, NOW).map((v) => v.id)).toEqual([
       "week-old",
+    ])
+  })
+
+  test("a point saved before a restore outlasts the newer ones of its hour, for a week", () => {
+    const saved = (id: string, age: number): Version => ({
+      id,
+      createdAt: NOW - age,
+      beforeRestore: true,
+    })
+    const versions = [
+      { id: "newest", createdAt: NOW },
+      { id: "restored", createdAt: NOW - 1_000 },
+      saved("now", 2_000),
+      { id: "earlier", createdAt: NOW - 3_000 },
+      { id: "days", createdAt: NOW - 3 * DAY },
+      saved("days-saved", 3 * DAY + 1_000),
+      saved("weeks-saved", 8 * DAY),
+    ]
+    // It takes no other's place: the newest of its hour and day stay too.
+    expect(keptAfterPruning(versions).map((v) => v.id)).toEqual([
+      "newest",
+      "restored",
+      "now",
+      "days",
+      "days-saved",
     ])
   })
 

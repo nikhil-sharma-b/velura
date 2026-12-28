@@ -13,8 +13,11 @@ type FakeTileRow = { surfaceId: string; x: number; y: number; hash: string }
 /** What a test drives beyond the plain `RemoteIndex` seam the engine sees. */
 export type FakeCloud = {
   remote: RemoteIndex
-  /** A flush after this throws, as a brief network outage would. */
-  setFailing(failing: boolean): void
+  /**
+   * A flush after this throws, as a brief network outage would; `landing`
+   * more of them get through first.
+   */
+  setFailing(failing: boolean, landing?: number): void
   /** Holds every flush's index commit this long, as a slow network would. */
   setCommitDelay(ms: number): void
   /**
@@ -74,6 +77,7 @@ export function createFakeCloud(size: {
   height: number
 }): FakeCloud {
   let failing = false
+  let landing = 0
   let commitDelayMs = 0
   let released = Promise.resolve()
   let release = () => {}
@@ -89,6 +93,8 @@ export function createFakeCloud(size: {
     createdAt: number
     structure: DocumentStructure
     tiles: FakeTileRow[]
+    beforeRestore?: boolean
+    picture?: ArrayBuffer
   }[] = []
 
   const findRow = (surfaceId: string, x: number, y: number) =>
@@ -114,7 +120,8 @@ export function createFakeCloud(size: {
     async commitFlush(payload) {
       if (commitDelayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, commitDelayMs))
-      if (failing) throw new Error("Simulated network outage.")
+      if (failing && landing-- <= 0)
+        throw new Error("Simulated network outage.")
       for (const tile of payload.tiles) {
         const existing = findRow(tile.surfaceId, tile.x, tile.y)
         if (existing) existing.hash = tile.hash
@@ -127,16 +134,23 @@ export function createFakeCloud(size: {
       }
       for (const blob of payload.uploaded) knownHashes.add(blob.hash)
       structure = payload.structure
-      updatedAt = Date.now()
-      const now = Date.now()
+      // No two flushes of a document have the same time, as in Convex.
+      const now = Math.max(Date.now(), updatedAt + 1)
+      updatedAt = now
       versions.push({
         id: `version-${versions.length}-${crypto.randomUUID()}`,
         createdAt: now,
         structure: payload.structure,
         tiles: payload.tiles.map((tile) => ({ ...tile })),
+        beforeRestore: payload.beforeRestore,
       })
       for (const stale of prunableVersions(versions, now))
         versions.splice(versions.indexOf(stale), 1)
+      return updatedAt
+    },
+    async commitVersionPicture(picture, flushUpdatedAt) {
+      const version = versions.find((each) => each.createdAt === flushUpdatedAt)
+      if (version) version.picture = new Uint8Array(picture).buffer
     },
     // The library's preview, uploaded after the flush that it pictures.
     async presignPreviewUpload() {
@@ -154,7 +168,12 @@ export function createFakeCloud(size: {
     async listVersions() {
       return [...versions]
         .sort((a, b) => b.createdAt - a.createdAt)
-        .map((version) => ({ id: version.id, createdAt: version.createdAt }))
+        .map(({ id, createdAt, beforeRestore, picture }) => ({
+          id,
+          createdAt,
+          beforeRestore,
+          picture,
+        }))
     },
     async versionSnapshot(versionId) {
       await released
@@ -166,8 +185,9 @@ export function createFakeCloud(size: {
 
   return {
     remote,
-    setFailing: (value) => {
+    setFailing: (value, after = 0) => {
       failing = value
+      landing = after
     },
     setCommitDelay: (ms) => {
       commitDelayMs = ms
