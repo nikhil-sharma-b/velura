@@ -1,11 +1,7 @@
 "use client"
 
-import {
-  DownloadSimpleIcon,
-  ExportIcon,
-  UploadSimpleIcon,
-} from "@phosphor-icons/react"
-import { useRef, useState } from "react"
+import { DownloadSimpleIcon, ExportIcon } from "@phosphor-icons/react"
+import { useState } from "react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -52,7 +48,6 @@ export function ExportDialog({ engine }: { engine: Engine }) {
   const [quality, setQuality] = useState(82)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
 
   // An image is of the dried picture: `readPixels` leaves wet paint wet.
   async function finalPixels() {
@@ -117,13 +112,13 @@ export function ExportDialog({ engine }: { engine: Engine }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <IconButton label="Export or import" side="bottom" size="icon-lg">
+        <IconButton label="Export" side="bottom" size="icon-lg">
           <ExportIcon />
         </IconButton>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Export or import</DialogTitle>
+          <DialogTitle>Export</DialogTitle>
           <DialogDescription>
             Save this artwork as an image, or as a backup that keeps every layer
             editable.
@@ -230,34 +225,6 @@ export function ExportDialog({ engine }: { engine: Engine }) {
           <p className="sr-only" aria-live="polite">
             {busy && `${busy}…`}
           </p>
-          <input
-            ref={input}
-            className="sr-only"
-            type="file"
-            accept=".velura,application/x-velura,application/zip"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0]
-              event.currentTarget.value = ""
-              if (!file) return
-              void runOperation("Opening", async () => {
-                await engine.importDocument(
-                  new Uint8Array(await file.arrayBuffer())
-                )
-              })
-            }}
-          />
-          {/* Bringing a backup in is not an export: it sits apart, below a
-              rule, and quieter. */}
-          <div className="-mx-6 flex items-center border-t px-4 pt-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy !== null}
-              onClick={() => input.current?.click()}
-            >
-              <UploadSimpleIcon /> Import .velura backup
-            </Button>
-          </div>
         </div>
       </DialogContent>
     </Dialog>

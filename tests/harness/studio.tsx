@@ -2,12 +2,14 @@ import { createRoot } from "react-dom/client"
 
 import "@/app/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
 
 import { createFakeBrushes, type FakeBrushes } from "./fake-brushes"
 import { createFakeCloud, type FakeCloud } from "./fake-cloud"
+import { createFakeDocument, type FakeDocument } from "./fake-document"
 import { createFakePalettes, type FakePalettes } from "./fake-palettes"
 
 /**
@@ -24,6 +26,8 @@ declare global {
     fakePalettes: FakePalettes
     /** The artist's brushes of both kinds, on the same account. */
     fakeBrushes: FakeBrushes
+    /** The document's row on it, which has its name. */
+    fakeDocument: FakeDocument
   }
 }
 
@@ -31,20 +35,51 @@ const documentSize = { width: 1280, height: 720 }
 window.fakeCloud = createFakeCloud(documentSize)
 window.fakePalettes = createFakePalettes()
 window.fakeBrushes = createFakeBrushes()
+window.fakeDocument = createFakeDocument("Harness")
+
+/** The library's dialog needs an account; this only shows that it was asked. */
+function NewDocument({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  open: boolean
+  onOpenChange(open: boolean): void
+  onCloseAutoFocus(event: Event): void
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DialogTitle>New document</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Studio() {
+  return (
+    <CanvasHost
+      documentId="studio-harness"
+      documentName={window.fakeDocument.useName()}
+      onRename={window.fakeDocument.rename}
+      newDocumentDialog={NewDocument}
+      documentSize={documentSize}
+      libraryHref="/library"
+      remote={window.fakeCloud.remote}
+      palettes={window.fakePalettes.store}
+      brushes={window.fakeBrushes.store}
+      vectorBrushes={window.fakeBrushes.vectorStore}
+    />
+  )
+}
 
 createRoot(document.getElementById("studio")!).render(
   <ThemeProvider>
     <TooltipProvider>
-      <CanvasHost
-        documentId="studio-harness"
-        documentName="Harness"
-        documentSize={documentSize}
-        libraryHref="/library"
-        remote={window.fakeCloud.remote}
-        palettes={window.fakePalettes.store}
-        brushes={window.fakeBrushes.store}
-        vectorBrushes={window.fakeBrushes.vectorStore}
-      />
+      <Studio />
     </TooltipProvider>
     <Toaster />
   </ThemeProvider>

@@ -1,17 +1,22 @@
 "use client"
 
-import { AngleIcon } from "@phosphor-icons/react"
 import { useRef, useState, type KeyboardEvent } from "react"
 
-import { Popover } from "@/components/ui/popover"
-import { Slider } from "@/components/ui/slider"
+import { Kbd } from "@/components/ui/kbd"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { boardDown, type Board, type Engine } from "@/engine"
 import { cn } from "@/lib/utils"
 
-import { IconButton } from "./icon-button"
+import { BESIDE_CARD } from "../lib/beside-card"
+import { SliderSetting } from "./slider-setting"
 
-/** The dial's side in CSS pixels. */
+/** The dial's side in CSS pixels, and how far from its middle the hand goes. */
 const DIAL = 64
+const REACH = 22
 /** How far an arrow key turns the dial, and with shift. */
 const TURN = 15
 const TURN_FINE = 1
@@ -21,8 +26,9 @@ const directionOf = (dx: number, dy: number) =>
   Math.round(((Math.atan2(-dx, dy) * 180) / Math.PI + 360) % 360)
 
 /**
- * Which way is down on the paper, as a dial: an arrow from the middle, and
- * the paper's bottom edge at the bottom. It turns as it is dragged and is
+ * Which way is down on the paper, as a dial: a hand from the middle, and the
+ * paper's bottom edge at the bottom. A flat board has no such way, so its dial
+ * is there and takes nothing. It turns as it is dragged and is
  * told the new direction once, as it is let go, so a turn is one step.
  */
 function DirectionDial({
@@ -31,7 +37,7 @@ function DirectionDial({
   onTurn,
 }: {
   direction: number
-  disabled?: boolean
+  disabled: boolean
   onTurn: (direction: number) => void
 }) {
   const [draft, setDraft] = useState<number | null>(null)
@@ -45,7 +51,6 @@ function DirectionDial({
     )
   }
   const down = boardDown({ steepness: 1, direction: shown })
-  const reach = DIAL / 2 - 8
   const keys = (event: KeyboardEvent) => {
     const by = event.shiftKey ? TURN_FINE : TURN
     const turned =
@@ -59,71 +64,78 @@ function DirectionDial({
     onTurn((turned + 360) % 360)
   }
   return (
-    <div
-      ref={dial}
-      role="slider"
-      aria-label="Down"
-      aria-valuemin={0}
-      aria-valuemax={359}
-      aria-valuenow={shown}
-      aria-valuetext={`${shown}° from the bottom edge`}
-      aria-disabled={disabled}
-      tabIndex={disabled ? -1 : 0}
-      onKeyDown={disabled ? undefined : keys}
-      onPointerDown={(event) => {
-        if (disabled) return
-        event.currentTarget.setPointerCapture(event.pointerId)
-        setDraft(at(event))
-      }}
-      onPointerMove={(event) => {
-        if (draft !== null) setDraft(at(event))
-      }}
-      onPointerUp={(event) => {
-        if (draft === null) return
-        const turned = at(event)
-        setDraft(null)
-        if (turned !== direction) onTurn(turned)
-      }}
-      onPointerCancel={() => setDraft(null)}
-      style={{ width: DIAL, height: DIAL }}
-      className={cn(
-        "relative shrink-0 touch-none rounded-full border border-hairline bg-paper",
-        disabled ? "opacity-50" : "cursor-grab"
-      )}
-    >
-      <svg
-        aria-hidden
-        width={DIAL}
-        height={DIAL}
-        viewBox={`${-DIAL / 2} ${-DIAL / 2} ${DIAL} ${DIAL}`}
-        className="absolute inset-0"
-      >
-        {/* The paper's bottom edge. */}
-        <line
-          x1={-10}
-          y1={DIAL / 2 - 3}
-          x2={10}
-          y2={DIAL / 2 - 3}
-          className="stroke-muted-foreground"
-          strokeWidth={2}
-        />
-        <line
-          x1={0}
-          y1={0}
-          x2={down.x * reach}
-          y2={down.y * reach}
-          className="stroke-foreground"
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-        <circle
-          cx={down.x * reach}
-          cy={down.y * reach}
-          r={3.5}
-          className="fill-foreground"
-        />
-      </svg>
-    </div>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          ref={dial}
+          role="slider"
+          aria-label="Which way is down"
+          aria-valuemin={0}
+          aria-valuemax={359}
+          aria-valuenow={shown}
+          aria-valuetext={`${shown}° from the bottom edge`}
+          aria-disabled={disabled}
+          tabIndex={disabled ? -1 : 0}
+          onKeyDown={disabled ? undefined : keys}
+          onPointerDown={(event) => {
+            if (disabled) return
+            event.currentTarget.setPointerCapture(event.pointerId)
+            setDraft(at(event))
+          }}
+          onPointerMove={(event) => {
+            if (draft !== null) setDraft(at(event))
+          }}
+          onPointerUp={(event) => {
+            if (draft === null) return
+            const turned = at(event)
+            setDraft(null)
+            if (turned !== direction) onTurn(turned)
+          }}
+          onPointerCancel={() => setDraft(null)}
+          style={{ width: DIAL, height: DIAL }}
+          className={cn(
+            "relative shrink-0 touch-none rounded-full border border-hairline bg-field text-ink aria-disabled:text-ink-3",
+            !disabled && "cursor-grab active:cursor-grabbing"
+          )}
+        >
+          <svg
+            aria-hidden
+            width={DIAL}
+            height={DIAL}
+            viewBox={`${-DIAL / 2} ${-DIAL / 2} ${DIAL} ${DIAL}`}
+            className="absolute -inset-px"
+          >
+            {/* The paper's bottom edge. */}
+            <rect
+              x={-10}
+              y={DIAL / 2 - 6}
+              width={20}
+              height={2}
+              rx={1}
+              className={disabled ? "fill-ink-3" : "fill-ink-2"}
+            />
+            <line
+              x1={0}
+              y1={0}
+              x2={down.x * REACH}
+              y2={down.y * REACH}
+              className="stroke-current"
+              strokeWidth={1.5}
+            />
+            <circle
+              cx={down.x * REACH}
+              cy={down.y * REACH}
+              r={3.5}
+              className="fill-current"
+            />
+          </svg>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent {...BESIDE_CARD}>
+        Which way is down
+        {!disabled && <Kbd>← →</Kbd>}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -135,19 +147,14 @@ function DirectionDial({
 export function BoardControl({
   engine,
   board,
-  disabled,
 }: {
-  engine: Engine
+  engine: Pick<Engine, "dispatch">
   board: Board
-  disabled?: boolean
 }) {
   // The steepness while the slider is dragged; the board's the rest of the
   // time, so undo moves the slider too.
   const [dragged, setDragged] = useState<number | null>(null)
   const steepness = dragged ?? board.steepness
-  // A key tells the slider's commit before its change, so the change that
-  // follows a commit is that value again, not a drag.
-  const committed = useRef<number | null>(null)
   const tilt = (next: Board) => {
     if (
       next.steepness === board.steepness &&
@@ -156,59 +163,31 @@ export function BoardControl({
       return
     void engine.dispatch({ type: "setBoard", ...next })
   }
-  const flat = steepness <= 0
   return (
-    <Popover.Root>
-      <Popover.Trigger asChild>
-        <IconButton
-          variant="ghost"
-          size="icon-lg"
-          label="Board"
-          side="bottom"
-          disabled={disabled}
-        >
-          <AngleIcon />
-        </IconButton>
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content
-          side="bottom"
-          align="start"
-          role="dialog"
-          aria-label="Board"
-          className="flex w-64 items-center gap-3"
-        >
-          <div className="flex flex-1 flex-col gap-2">
-            <div className="flex items-baseline justify-between text-sm">
-              <span id="board-steepness">Steepness</span>
-              <span className="text-muted-foreground tabular-nums">
-                {flat ? "Flat" : `${Math.round(steepness * 100)}%`}
-              </span>
-            </div>
-            <Slider
-              aria-labelledby="board-steepness"
-              min={0}
-              max={1}
-              step={0.01}
-              value={[steepness]}
-              onValueChange={([value]) => {
-                if (committed.current === value) committed.current = null
-                else setDragged(value)
-              }}
-              onValueCommit={([value]) => {
-                committed.current = value
-                setDragged(null)
-                tilt({ steepness: value, direction: board.direction })
-              }}
-            />
-          </div>
-          <DirectionDial
-            direction={board.direction}
-            disabled={flat}
-            onTurn={(direction) => tilt({ steepness, direction })}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <div className="flex items-center gap-4">
+      {/* Up a pixel, as its rows are drawn a little closer than the card's. */}
+      <div className="-mt-0.5 min-w-0 flex-1">
+        <SliderSetting
+          label="Board steepness"
+          value={steepness}
+          min={0}
+          max={1}
+          step={0.01}
+          scale={100}
+          unit="%"
+          nothing="Flat"
+          onChange={setDragged}
+          onCommit={(value) => {
+            setDragged(null)
+            tilt({ steepness: value, direction: board.direction })
+          }}
+        />
+      </div>
+      <DirectionDial
+        direction={board.direction}
+        disabled={steepness <= 0}
+        onTurn={(direction) => tilt({ steepness, direction })}
+      />
+    </div>
   )
 }

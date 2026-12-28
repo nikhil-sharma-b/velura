@@ -18,7 +18,8 @@ test("what lives elsewhere is pointed to there", () => {
   expect(whereItLives("Colour")).toContain("colour picker")
   expect(whereItLives("my palettes")).toContain("colour picker")
   expect(whereItLives("export as png")).toContain("top right")
-  expect(whereItLives("paper")).toContain("beside Undo")
+  for (const asked of ["paper", "rename", "import a backup"])
+    expect(whereItLives(asked)).toContain("the document's card")
   // Two letters could be the start of anything.
   expect(whereItLives("co")).toContain("brush library")
 })

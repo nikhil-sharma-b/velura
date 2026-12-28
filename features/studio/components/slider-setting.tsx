@@ -36,6 +36,7 @@ export function NumberField({
   inTabOrder = true,
   fitted = false,
   mixed = false,
+  nothing,
   onCommit,
 }: {
   /** In display units, already scaled. */
@@ -60,6 +61,8 @@ export function NumberField({
   fitted?: boolean
   /** Several selected things differ in it, until a number is given them all. */
   mixed?: boolean
+  /** What nought reads as, where a word says it better: "Flat". */
+  nothing?: string
   /** Called with a finite value clamped to [min, max], in display units. */
   onCommit(value: number): void
 }) {
@@ -124,7 +127,8 @@ export function NumberField({
   const shown = padded
     ? value.toFixed(decimals)
     : writeNumber(value, decimals, signed)
-  const text = draft ?? (mixed ? "Mixed" : shown)
+  const word = mixed ? "Mixed" : value === 0 ? nothing : undefined
+  const text = draft ?? word ?? shown
   return (
     // A label, so that a press on the unit is one on the number.
     <label
@@ -173,7 +177,7 @@ export function NumberField({
           !fitted && "w-12 text-right"
         )}
       />
-      {!unset && unit}
+      {(draft !== null || !word) && unit}
     </label>
   )
 }
@@ -201,7 +205,9 @@ export function SliderSetting({
   padded,
   mixed,
   fieldInTabOrder,
+  nothing,
   onChange,
+  onCommit,
 }: {
   label: string
   value: number
@@ -227,11 +233,20 @@ export function SliderSetting({
   mixed?: boolean
   /** Off, Tab goes from slider to slider, past the fields. */
   fieldInTabOrder?: boolean
+  /** What nought reads as, where a word says it better: "Flat". */
+  nothing?: string
   onChange(value: number): void
+  /**
+   * For a setting whose every change is a step to undo: told the value once,
+   * as the slider is let go of or the number is set.
+   */
+  onCommit?(value: number): void
 }) {
   // Generated, because the same setting can appear twice on one page: the
   // brush card's size slider and the editor's are two controls over one value.
   const id = useId()
+  /** A key's commit comes before its change, which says it over again. */
+  const settled = useRef<number | null>(null)
   return (
     <div
       data-slot="slider-setting"
@@ -258,7 +273,8 @@ export function SliderSetting({
           padded={padded}
           mixed={mixed}
           inTabOrder={fieldInTabOrder}
-          onCommit={(next) => onChange(next / scale)}
+          nothing={nothing}
+          onCommit={(next) => (onCommit ?? onChange)(next / scale)}
         />
       </div>
       <Slider
@@ -269,7 +285,20 @@ export function SliderSetting({
         disabled={disabled}
         mixed={mixed}
         value={[value]}
-        onValueChange={([next]) => onChange(next)}
+        onPointerDown={() => {
+          settled.current = null
+        }}
+        onValueChange={([next]) => {
+          if (settled.current !== next) onChange(next)
+          settled.current = null
+        }}
+        onValueCommit={
+          onCommit &&
+          (([next]) => {
+            settled.current = next
+            onCommit(next)
+          })
+        }
       />
     </div>
   )

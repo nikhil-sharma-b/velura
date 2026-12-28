@@ -25,7 +25,7 @@ test("f hides the controls, painting still lands, and f restores them", async ({
   await page.keyboard.press("f")
   await expect(undo).toBeHidden()
   await expect(layers).toBeHidden()
-  await expect(page.getByText("Saved on this device")).toBeHidden()
+  await expect(page.getByText("Untitled")).toBeHidden()
   expect(await canvas.boundingBox()).toEqual({
     x: 0,
     y: 0,

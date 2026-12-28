@@ -9,12 +9,13 @@ import {
 } from "convex/react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo } from "react"
+import { useCallback, useEffect, useMemo } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
+import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
 import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
 import {
   recordLocalPreview,
@@ -26,6 +27,7 @@ import { useConvexPaletteStore } from "@/features/color/lib/convex-palette-store
 import { useConvexVectorBrushStore } from "@/features/studio/lib/convex-vector-brush-store"
 import { useConvexBrushStore } from "@/features/studio/lib/convex-brush-store"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
+import { sendNow } from "@/lib/send-now"
 
 /**
  * Opens a document. The row supplies identity and access — it must exist and
@@ -45,7 +47,12 @@ export function DocumentWorkspace({ documentId }: { documentId: string }) {
         <PreferencesSync />
         {/* The segment is unvalidated text until Convex resolves it; a bad or
             foreign id throws in the query and lands on the error boundary. */}
-        <OwnedDocument documentId={documentId as Id<"documents">} />
+        {/* Keyed, as the studio starts one document from another: the canvas
+            of the one is never the other's. */}
+        <OwnedDocument
+          key={documentId}
+          documentId={documentId as Id<"documents">}
+        />
       </Authenticated>
     </>
   )
@@ -79,6 +86,11 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
     () => createConvexRemoteIndex(convex, documentId),
     [convex, documentId]
   )
+  const rename = useCallback(
+    (name: string) =>
+      sendNow(convex)(api.documents.rename, { documentId, name }),
+    [convex, documentId]
+  )
   // Palettes belong to the artist rather than to this document, which is what
   // lets a scheme built on one machine be there on the next (23).
   const palettes = useConvexPaletteStore()
@@ -99,6 +111,8 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
     <CanvasHost
       documentId={documentId}
       documentName={document.name}
+      onRename={rename}
+      newDocumentDialog={NewDocumentDialog}
       libraryHref="/library"
       documentSize={documentSize}
       remote={remote}

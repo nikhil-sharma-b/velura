@@ -8,6 +8,7 @@ import {
   ShareNetworkIcon,
   SignOutIcon,
   TrashIcon,
+  PlusIcon,
 } from "@phosphor-icons/react"
 import {
   Authenticated,
@@ -20,7 +21,13 @@ import {
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   AlertDialog,
@@ -71,6 +78,7 @@ import {
   subscribeDeviceState,
 } from "@/features/library/lib/preview-cache"
 import { APP_NAME } from "@/lib/constants"
+import { lastInputWasPointer } from "@/lib/input-modality"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
@@ -113,11 +121,23 @@ function SignedOutNotice() {
 }
 
 function LibraryHeader() {
+  const [creating, setCreating] = useState(false)
+  const create = useRef<HTMLButtonElement>(null)
   return (
     <header className="flex items-center justify-between gap-4">
       <h1 className="text-page-title">Documents</h1>
       <div className="flex items-center gap-3">
-        <NewDocumentDialog />
+        <Button ref={create} onClick={() => setCreating(true)}>
+          <PlusIcon />
+          New document
+        </Button>
+        <NewDocumentDialog
+          open={creating}
+          onOpenChange={setCreating}
+          onCloseAutoFocus={() => {
+            if (!lastInputWasPointer()) create.current?.focus()
+          }}
+        />
         <ProfileMenu />
       </div>
     </header>

@@ -26,7 +26,7 @@ test("a dialog closed by a click leaves no tooltip; closed by Escape, focus retu
   page,
 }) => {
   await openStudio(page)
-  const trigger = page.getByRole("button", { name: "Export or import" })
+  const trigger = page.getByRole("button", { name: "Export", exact: true })
   const dialog = page.getByRole("dialog")
 
   await trigger.click()

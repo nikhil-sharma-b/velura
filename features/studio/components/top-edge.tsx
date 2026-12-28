@@ -7,18 +7,15 @@ import {
 } from "@phosphor-icons/react"
 import Link from "next/link"
 
-import { DEFAULT_DOCUMENT_NAME } from "@/convex/lib/documents"
 import type { Engine, EngineSnapshot } from "@/engine"
 import { cn } from "@/lib/utils"
 
 import type { RunCommand } from "../lib/studio-commands"
 import type { SyncState } from "../lib/sync-state"
 import type { StudioEdges } from "../lib/use-studio-edges"
-import { BoardControl } from "./board-control"
+import { DocumentName, type NewDocumentDialog } from "./document-name"
 import { ExportDialog } from "./export-dialog"
 import { IconButton } from "./icon-button"
-import { NewArtworkButton } from "./new-artwork-button"
-import { PaperPicker } from "./paper-picker"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { SyncButton } from "./sync-button"
 import { VersionPanel, type VersionPreviewState } from "./version-panel"
@@ -31,7 +28,11 @@ export function TopEdge({
   engine,
   snapshot,
   documentName,
-  storedIn,
+  onRename,
+  newDocumentDialog,
+  cardOpen,
+  onCardOpen,
+  synced,
   libraryHref,
   sync,
   onRetrySync,
@@ -50,12 +51,22 @@ export function TopEdge({
   engine: Engine
   snapshot: Pick<
     EngineSnapshot,
-    "board" | "canRedo" | "canUndo" | "dryingPaused" | "loading" | "paper"
+    | "board"
+    | "canRedo"
+    | "canUndo"
+    | "dryingPaused"
+    | "loading"
+    | "paper"
+    | "wet"
   >
-  /** The document's title; one with none is called `DEFAULT_DOCUMENT_NAME`. */
-  documentName?: string
-  /** Where the work is kept; null for a session that does not outlive the tab. */
-  storedIn: "cloud" | "device" | null
+  documentName: string
+  onRename(name: string): Promise<unknown>
+  newDocumentDialog?: NewDocumentDialog
+  /** The card the name opens. */
+  cardOpen: boolean
+  onCardOpen(open: boolean): void
+  /** The work goes to an account; without one it is on this device alone. */
+  synced: boolean
   /** Where "Back to documents" goes; a studio with no library has none. */
   libraryHref?: string
   sync: SyncState
@@ -80,8 +91,7 @@ export function TopEdge({
   return (
     <StudioEdge edge="top" edges={edges}>
       {/* The bar at the middle keeps its place, so a long title is cut short
-          of it, and between 1280 and 1440 the note on where work is kept goes,
-          leaving the way to keep it. */}
+          of it. */}
       <div
         className={cn(
           // In line with the tools below it, which the left ruler moves too.
@@ -113,21 +123,45 @@ export function TopEdge({
             </Link>
           </IconButton>
         ) : (
-          // Without a library to start another piece from, the slot that leads
-          // back to one starts a new artwork instead.
-          <NewArtworkButton
-            disabled={historyBusy}
-            onConfirm={() => runCommand("document.clear")}
-          />
+          // Signed out, the documents are a sign-in away, and this painting goes
+          // to them with it. A full navigation is deliberate: where OPFS is
+          // absent, AnonymousStudio's beforeunload guard must get a chance to
+          // stop in-memory work from being discarded.
+          <IconButton
+            label="Documents"
+            detail="Sign in to keep this painting"
+            aria-label="Documents: sign in to keep this painting"
+            side="bottom"
+            size="icon-lg"
+            asChild
+          >
+            {/* oxlint-disable-next-line next/no-html-link-for-pages */}
+            <a href="/signin">
+              <SquaresFourIcon />
+            </a>
+          </IconButton>
         )}
-        <span className="ml-1.5 max-w-60 truncate text-label">
-          {documentName || DEFAULT_DOCUMENT_NAME}
-        </span>
+        {/* Not while a version is being opened or taken back, which would
+            carry what is chosen here into it. The two chips overlap a little,
+            as the first is drawn round an icon and this one round words. */}
+        <div className="z-1 -ml-0.5 flex min-w-0">
+          <DocumentName
+            engine={engine}
+            snapshot={snapshot}
+            name={documentName}
+            onRename={onRename}
+            newDocumentDialog={newDocumentDialog}
+            open={cardOpen}
+            onOpenChange={onCardOpen}
+            disabled={historyBusy}
+            runCommand={runCommand}
+          />
+        </div>
         {/* The sync slot opens the version history: restore points only exist
             for a document with a cloud copy behind it (§9.4), so one without
             has neither. */}
-        {storedIn === "cloud" && (
-          <div className="relative ml-3.5">
+        {synced && (
+          <div className="relative ml-1.75 flex">
             <SyncButton
               state={sync}
               historyOpen={historyOpen}
@@ -159,51 +193,17 @@ export function TopEdge({
             )}
           </div>
         )}
-        <EdgePin edge="top" edges={edges} className="ml-1.5" />
-        <div className="ml-3 flex shrink-0 gap-3 text-meta whitespace-nowrap text-ink-2">
-          {/* Paint left wet on purpose looks like a brush gone wrong to an
-              artist who has forgotten (fluid brushes 18). */}
-          {snapshot.dryingPaused && (
-            <span data-testid="drying-paused">Drying paused</span>
-          )}
-          {storedIn === "device" && (
-            <>
-              <span className={cn(barUp && "min-[1280px]:max-[1440px]:hidden")}>
-                Saved on this device
-              </span>
-              {/* A full navigation is deliberate: where OPFS is absent,
-                  AnonymousStudio's beforeunload guard must get a chance to stop
-                  in-memory work from being discarded. */}
-              {/* oxlint-disable-next-line next/no-html-link-for-pages */}
-              <a
-                href="/signin"
-                className="rounded-xs text-ink underline underline-offset-3"
-              >
-                Sign in to keep it
-              </a>
-            </>
-          )}
-        </div>
+        <EdgePin
+          edge="top"
+          edges={edges}
+          className={synced ? "ml-1.5" : "ml-1.25"}
+        />
       </div>
 
       <div
         inert={covered}
         className="absolute top-5.5 right-5.5 flex h-9 items-center gap-1 inert:invisible"
       >
-        {/* The document's paper, and the board it lies on (fluid brushes 15,
-            38): here until the document card has them (app redesign code 39).
-            Not while a version is being opened or taken back, which would
-            carry the choice into it. */}
-        <PaperPicker
-          engine={engine}
-          paper={snapshot.paper}
-          disabled={historyBusy}
-        />
-        <BoardControl
-          engine={engine}
-          board={snapshot.board}
-          disabled={historyBusy}
-        />
         <IconButton
           label="Undo"
           command="edit.undo"
@@ -212,7 +212,6 @@ export function TopEdge({
           disabled={!snapshot.canUndo || historyBusy}
           reason={whyNot("edit.undo")}
           onClick={() => runCommand("edit.undo")}
-          className="ml-4"
         >
           <ArrowCounterClockwiseIcon />
         </IconButton>
