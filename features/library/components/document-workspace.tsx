@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
+import { normalisePaper } from "@/engine/doc/paper"
 import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
 import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
 import {
@@ -127,6 +128,13 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
 
   if (document === undefined) return <CentredSpinner />
   const documentSize = { width: document.width, height: document.height }
+  // A flushed tree says its own paper; until one there is the document's,
+  // chosen as it was made.
+  const paper = normalisePaper(
+    document.structure === undefined
+      ? document.paper
+      : (document.structure as { paper?: unknown }).paper
+  )
   return (
     <CanvasHost
       documentId={documentId}
@@ -136,6 +144,7 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
       shareLink={shareLink}
       libraryHref="/library"
       documentSize={documentSize}
+      paper={paper}
       remote={remote}
       onPreview={(preview) => recordLocalPreview(documentId, preview)}
       onSyncStatus={(status) => recordSyncStatus(documentId, status)}

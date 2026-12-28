@@ -1973,6 +1973,8 @@ export function createEngine(
   options: {
     /** Fixed pixel extent of a newly-created document. Stored work overrides it. */
     documentSize?: { width: number; height: number }
+    /** The paper of a newly-created document. Stored work overrides it. */
+    paper?: Paper
     /**
      * Starts a newly-created document with the test scene on its first layer
      * (doc/scene.ts), for a harness that judges pixels. Empty by default.
@@ -2687,6 +2689,7 @@ export function createEngine(
   function setDocumentSize(size: { width: number; height: number }) {
     validateDocumentSize(size)
     doc = options.testScene ? createDocument(size) : createBlankDocument(size)
+    if (options.paper) doc.paper = options.paper
     contentBounds.clear()
     renderer?.resize(size.width, size.height)
     // Nothing wet outlives the surfaces it was on.

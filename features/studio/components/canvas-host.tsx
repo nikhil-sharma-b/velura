@@ -17,6 +17,7 @@ import {
   INITIAL_SNAPSHOT,
   isSelectionTool,
   isVectorTool,
+  type Paper,
   type RemoteIndex,
 } from "@/engine"
 import { DEFAULT_LIBRARY_BRUSH_ID } from "@/engine/brush/presets"
@@ -183,6 +184,7 @@ export function CanvasHost({
   shareLink,
   libraryHref,
   documentSize,
+  paper,
   remote,
   onPreview,
   onSyncStatus,
@@ -208,6 +210,8 @@ export function CanvasHost({
   libraryHref?: string
   /** Fixed authored size supplied by the document created in the library. */
   documentSize?: { width: number; height: number }
+  /** The paper the document opens on, until what is stored says otherwise. */
+  paper?: Paper
   /**
    * Where palettes are kept. The cloud host passes an account-backed store so
    * they follow the artist between machines; a host that passes none — the
@@ -344,6 +348,9 @@ export function CanvasHost({
   const [studio, setStudio] = useState<HTMLElement | null>(null)
   const documentWidth = documentSize?.width
   const documentHeight = documentSize?.height
+  // As it was when the document opened: a change to it later is the engine's
+  // own, coming back, and no reason to start the engine again.
+  const [openingPaper] = useState(paper)
   // Created once per host: the store owns the subscription the picker reads
   // through, so a new one each render would resubscribe on every keystroke.
   const localPalettes = useMemo(() => createLocalPaletteStore(), [])
@@ -460,6 +467,7 @@ export function CanvasHost({
         ...(documentWidth !== undefined && documentHeight !== undefined
           ? { documentSize: { width: documentWidth, height: documentHeight } }
           : {}),
+        ...(openingPaper ? { paper: openingPaper } : {}),
         ...(documentId ? { persistence: { documentId } } : {}),
         ...(remote
           ? {
@@ -516,7 +524,7 @@ export function CanvasHost({
         else attached.dispose()
       }
     },
-    [documentHeight, documentId, documentWidth, remote]
+    [documentHeight, documentId, documentWidth, openingPaper, remote]
   )
 
   // Completed strokes are already on disk; this is for the save that a commit
