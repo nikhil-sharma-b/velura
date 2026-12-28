@@ -188,7 +188,8 @@ test("a retry is answered in the tooltip, which is away while pressed", async ({
   await sync(page)
   await expectState(page, "failed")
   await page.evaluate(() => window.fakeCloud.setCommitDelay(1500))
-  const tooltip = page.getByRole("tooltip")
+  // The icon's own: Tab passes the pin, whose tooltip is still fading out.
+  const tooltip = page.getByRole("tooltip").filter({ hasText: /sync/i })
   await retryButton(page).hover()
   await expect(tooltip).toHaveText("Couldn't sync. Retry")
 
@@ -219,8 +220,15 @@ test("back online, the tooltip counts what is being sent", async ({
   await openStudio(page)
   await context.setOffline(true)
   await expectState(page, "offline")
-  await stroke(page, 420)
-  await stroke(page, 480)
+  // Both changes are recorded before the connection is back: a stroke is read
+  // back after the pen lifts, and one still on its way would miss this sync and
+  // wait for the next.
+  await stroke(page)
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true, includeHidden: true })
+  await expect(button("Undo")).toBeEnabled()
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(button("Redo")).toBeEnabled()
   await page.evaluate(() => window.fakeCloud.setCommitDelay(2500))
   await context.setOffline(false)
   await expectState(page, "saving")
