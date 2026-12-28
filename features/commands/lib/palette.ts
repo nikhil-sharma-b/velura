@@ -95,6 +95,22 @@ export function paletteEntries<Context>(
   ]
 }
 
+/**
+ * How many of the rows can't run, and what they need where it is the same
+ * thing for all of them ("4 need a selection"). Nothing when all of them can.
+ */
+export function refusedCount(
+  entries: readonly Pick<PaletteEntry<never>, "unavailable">[]
+): string | undefined {
+  const reasons = entries.flatMap(({ unavailable }) => unavailable ?? [])
+  if (!reasons.length) return
+  const count = reasons.length
+  const [need] = reasons
+  if (need.startsWith("Needs ") && reasons.every((reason) => reason === need))
+    return `${count} ${count === 1 ? "needs" : "need"}${need.slice(5)}`
+  return `${count} not available right now`
+}
+
 /** The commands a query matches, best first; `recent` settles a tie. */
 function search<Context>(
   commands: readonly Command<Context>[],

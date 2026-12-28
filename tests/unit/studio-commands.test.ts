@@ -458,9 +458,11 @@ describe("selection commands", () => {
   const press = (
     key: string,
     modifiers: { shift?: boolean; mod?: boolean },
-    drawing = false
+    drawing = false,
+    snapshot: Record<string, unknown> = {},
+    preventDefault = () => {}
   ) => {
-    const { engine, sent } = fakeEngine([raster("a")], "a", {}, drawing)
+    const { engine, sent } = fakeEngine([raster("a")], "a", snapshot, drawing)
     createKeybindResolver(studioCommands, () => context(engine)).keydown({
       key,
       shiftKey: !!modifiers.shift,
@@ -470,7 +472,7 @@ describe("selection commands", () => {
       repeat: false,
       defaultPrevented: false,
       target: null,
-      preventDefault: () => {},
+      preventDefault,
     })
     return sent
   }
@@ -507,8 +509,10 @@ describe("selection commands", () => {
     ])
   })
 
+  const selection = { bounds: { x: 0, y: 0, width: 9, height: 9 }, feather: 0 }
+
   test("mod+j copies the selection to a new layer", () => {
-    expect(press("j", { mod: true })).toEqual([
+    expect(press("j", { mod: true }, false, { selection })).toEqual([
       { type: "copySelectionToLayer" },
     ])
   })
@@ -522,10 +526,76 @@ describe("selection commands", () => {
 
   test("select all, deselect and invert have their usual keys", () => {
     expect(press("a", { mod: true })).toEqual([{ type: "selectAll" }])
-    expect(press("d", { mod: true })).toEqual([{ type: "deselect" }])
-    expect(press("I", { mod: true, shift: true })).toEqual([
-      { type: "invertSelection" },
+    expect(press("d", { mod: true }, false, { selection })).toEqual([
+      { type: "deselect" },
     ])
+    expect(
+      press("I", { mod: true, shift: true }, false, { selection })
+    ).toEqual([{ type: "invertSelection" }])
+  })
+
+  const FOR_A_SELECTION = [
+    ["select.deselect", "d", { mod: true }],
+    ["select.invert", "I", { mod: true, shift: true }],
+    ["select.copyToLayer", "j", { mod: true }],
+  ] as const
+
+  test("with nothing selected they say so, and their keys do nothing", () => {
+    const none = fakeEngine([raster("a")], "a", { selection: null }).engine
+    for (const [id, key, modifiers] of FOR_A_SELECTION) {
+      expect(whyNotStudioCommand(id, context(none))).toBe("Needs a selection")
+      // Nor are they left to the browser, whose bookmark dialog ⌘D opens.
+      const kept = mock()
+      expect(press(key, modifiers, false, { selection: null }, kept)).toEqual(
+        []
+      )
+      expect(kept).toHaveBeenCalledTimes(1)
+    }
+    expect(whyNotStudioCommand("select.feather", context(none))).toBe(
+      "Needs a selection"
+    )
+  })
+
+  test("a shape just let go of counts, and a polygon still open does not", () => {
+    const gesture = (shape: string) => ({
+      selection: null,
+      selectionGesture: { shape, mode: "replace" },
+    })
+    for (const [, key, modifiers] of FOR_A_SELECTION) {
+      expect(press(key, modifiers, true, gesture("lasso"))).toHaveLength(1)
+      expect(press(key, modifiers, true, gesture("polygon"))).toEqual([])
+    }
+  })
+
+  test("deselect also lets go of what a vector tool holds", () => {
+    const why = (snapshot: Record<string, unknown>) =>
+      whyNotStudioCommand(
+        "select.deselect",
+        context(
+          fakeEngine([raster("a")], "a", {
+            selection: null,
+            vectorNodes: [],
+            vectorSelection: [],
+            ...snapshot,
+          }).engine
+        )
+      )
+    const nodes = { vectorNodes: [{ objectId: "o", index: 0 }] }
+    const objects = { vectorSelection: ["o"] }
+    expect(why({ tool: "node", ...nodes })).toBeUndefined()
+    expect(why({ tool: "node", ...objects })).toBeUndefined()
+    expect(why({ tool: "objectSelect", ...objects })).toBeUndefined()
+    expect(why({ tool: "objectSelect" })).toBe("Needs a selection")
+    // Any other tool leaves them be.
+    expect(why({ tool: "brush", ...objects })).toBe("Needs a selection")
+    expect(
+      press("d", { mod: true }, false, {
+        tool: "objectSelect",
+        selection: null,
+        vectorNodes: [],
+        ...objects,
+      })
+    ).toEqual([{ type: "deselect" }])
   })
 })
 

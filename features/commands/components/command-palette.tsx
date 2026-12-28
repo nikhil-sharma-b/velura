@@ -14,7 +14,12 @@ import { cn } from "@/lib/utils"
 
 import { usePlatform } from "../hooks/use-keybinds"
 import { chordFromEvent, formatChord } from "../lib/chord"
-import { closesPalette, paletteEntries, rememberRecent } from "../lib/palette"
+import {
+  closesPalette,
+  paletteEntries,
+  refusedCount,
+  rememberRecent,
+} from "../lib/palette"
 import type { Registry } from "../lib/registry"
 
 const RECENT_KEY = "velura.recentCommands"
@@ -112,7 +117,7 @@ export function CommandPalette<Context>({
     : []
   // Those that can run lead, so they are the rows to walk.
   const runnable = entries.filter((entry) => !entry.unavailable).length
-  const unavailable = entries.length - runnable
+  const refused = refusedCount(entries)
   const highlighted = runnable ? Math.min(active, runnable - 1) : -1
 
   // The arrow keys can walk past the rows in view, and a new search starts from
@@ -209,8 +214,7 @@ export function CommandPalette<Context>({
                 <>
                   {entries.length}{" "}
                   {entries.length === 1 ? "command" : "commands"}
-                  {unavailable > 0 &&
-                    ` · ${unavailable} not available right now`}
+                  {refused && ` · ${refused}`}
                 </>
               ) : (
                 "Recent"
