@@ -1,26 +1,16 @@
 "use client"
 
 import {
-  CopySimpleIcon,
-  DropHalfIcon,
-  MagicWandIcon,
-} from "@phosphor-icons/react"
-
-import { Button } from "@/components/ui/button"
-import { Segmented } from "@/components/ui/segmented"
-import {
   canJoin,
   drawsOutlineOnly,
   type Engine,
   type EngineSnapshot,
-  isVectorTool,
   type ShapeStyle,
 } from "@/engine"
 
 import type { RunCommand } from "../lib/studio-commands"
 import { QuickSetting } from "./quick-setting"
 import { ShapeStylePanel } from "./shape-style-panel"
-import { SliderSetting } from "./slider-setting"
 
 /**
  * What a new shape is given, drawn: a square filled, outlined, or both, so
@@ -61,145 +51,50 @@ function shapeSummary(style: ShapeStyle): string {
 const shapeReadout = (style: ShapeStyle) =>
   style.stroke ? `${style.strokeWidth}` : "fill"
 
-/** What the wand reads the colour from. */
-const WAND_SAMPLES = [
-  ["layer", "Active layer"],
-  ["composite", "All layers"],
-] as const
-
-/**
- * What only the tool in the hand offers to set, or the selection while there
- * is one. It comes and goes with them, in the bar they bring up.
- */
+/** What a new shape is given (19): filled, outlined or both, in the colour. */
 export function ToolOptions({
   engine,
   snapshot,
   shapeOptions,
-  featherRadius,
   runCommand,
 }: {
   engine: Pick<Engine, "dispatch">
   snapshot: Pick<
     EngineSnapshot,
     | "color"
-    | "selection"
     | "selectionStyle"
     | "tool"
     | "vectorNodes"
     | "vectorPaths"
     | "vectorSelection"
-    | "wand"
   >
   /** The selected objects' style, or with none selected what the tool gives. */
   shapeOptions: ShapeStyle
-  /** How far the feather card last softened a selection, in pixels. */
-  featherRadius: number
   /** One function for good: the shape options are memoised on it. */
   runCommand: RunCommand
 }) {
+  const nodes = snapshot.tool === "node" ? snapshot.vectorNodes : []
+  const joins = (mode: "merge" | "segment") =>
+    canJoin(snapshot.vectorPaths, nodes, mode, snapshot.vectorSelection)
   return (
-    <>
-      {/* What a new shape is given (19), shown while a shape tool is in the
-          hand: filled, outlined, or both, in the current colour. */}
-      {isVectorTool(snapshot.tool) && (
-        <QuickSetting
-          label="Shape"
-          value={shapeSummary(shapeOptions)}
-          readout={shapeReadout(shapeOptions)}
-          icon={<ShapePaintIcon style={shapeOptions} />}
-        >
-          <ShapeStylePanel
-            engine={engine}
-            style={shapeOptions}
-            selected={snapshot.selectionStyle !== null}
-            outlineOnly={
-              snapshot.selectionStyle === null &&
-              drawsOutlineOnly(snapshot.tool)
-            }
-            currentColor={snapshot.color.hex}
-            joinable={{
-              merge: canJoin(
-                snapshot.vectorPaths,
-                snapshot.tool === "node" ? snapshot.vectorNodes : [],
-                "merge",
-                snapshot.vectorSelection
-              ),
-              segment: canJoin(
-                snapshot.vectorPaths,
-                snapshot.tool === "node" ? snapshot.vectorNodes : [],
-                "segment",
-                snapshot.vectorSelection
-              ),
-            }}
-            curves={snapshot.vectorPaths.length > 0}
-            runCommand={runCommand}
-          />
-        </QuickSetting>
-      )}
-      {/* The wand's own options (10), shown while it is in the hand: how far a
-          colour may stray, and whether it reads the layer or the picture as a
-          whole. */}
-      {snapshot.tool === "magicWand" && (
-        <QuickSetting
-          label="Tolerance"
-          value={`${snapshot.wand.tolerance}, ${snapshot.wand.sample === "layer" ? "active layer" : "all layers"}`}
-          readout={`${snapshot.wand.tolerance}`}
-          icon={<MagicWandIcon />}
-        >
-          <SliderSetting
-            label="Tolerance"
-            value={snapshot.wand.tolerance}
-            min={0}
-            max={255}
-            step={1}
-            onChange={(tolerance) =>
-              void engine.dispatch({
-                type: "setWandOptions",
-                tolerance,
-              })
-            }
-          />
-          <Segmented
-            aria-label="Sample"
-            className="mt-3"
-            options={WAND_SAMPLES}
-            value={snapshot.wand.sample}
-            onChange={(sample) =>
-              void engine.dispatch({
-                type: "setWandOptions",
-                sample,
-              })
-            }
-          />
-        </QuickSetting>
-      )}
-      {/* What can be done with a selection once there is one (11): its edges
-          softened, and what it covers lifted to a layer. */}
-      {snapshot.selection && (
-        <QuickSetting
-          label="Feather"
-          value={`${featherRadius} px`}
-          readout={`${featherRadius}`}
-          icon={<DropHalfIcon />}
-        >
-          <div className="grid grid-cols-2 gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => runCommand("select.feather")}
-            >
-              Feather…
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => runCommand("select.copyToLayer")}
-            >
-              <CopySimpleIcon /> To layer
-            </Button>
-          </div>
-        </QuickSetting>
-      )}
-    </>
+    <QuickSetting
+      label="Shape"
+      value={shapeSummary(shapeOptions)}
+      readout={shapeReadout(shapeOptions)}
+      icon={<ShapePaintIcon style={shapeOptions} />}
+    >
+      <ShapeStylePanel
+        engine={engine}
+        style={shapeOptions}
+        selected={snapshot.selectionStyle !== null}
+        outlineOnly={
+          snapshot.selectionStyle === null && drawsOutlineOnly(snapshot.tool)
+        }
+        currentColor={snapshot.color.hex}
+        joinable={{ merge: joins("merge"), segment: joins("segment") }}
+        curves={snapshot.vectorPaths.length > 0}
+        runCommand={runCommand}
+      />
+    </QuickSetting>
   )
 }

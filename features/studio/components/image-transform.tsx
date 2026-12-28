@@ -1,13 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import {
-  ArrowsCounterClockwiseIcon,
-  CheckIcon,
-  FlipHorizontalIcon,
-  FlipVerticalIcon,
-  XIcon,
-} from "@phosphor-icons/react"
+import { createPortal } from "react-dom"
 
 import type {
   Engine,
@@ -22,7 +16,6 @@ import {
   handlesShown,
   placementExtent,
   resolveSnap,
-  flippedPlacement,
   handlePoints,
   movedPlacement,
   nudgedPlacement,
@@ -43,8 +36,10 @@ import { KeybindHint } from "@/features/commands/components/keybind-hint"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { cn } from "@/lib/utils"
 
+import { writeNumber } from "../lib/number-text"
+import { degreesOf } from "../lib/placement-readout"
 import { studioCommands } from "../lib/studio-commands"
-import { IconButton } from "./icon-button"
+import { TransformBar } from "./transform-bar"
 
 /**
  * The box an artist moves a placed image by (06).
@@ -68,10 +63,12 @@ const SNAP_STEP = Math.PI / 12
 const SNAP_REACH = 6
 /** Behind every path control, whatever colour the artwork under it. */
 const NODE_HALO = "#fff"
-/** The transform box and its handles, over the painting. */
-const BOX_STROKE = "stroke-ink"
-/** The line a drag has snapped to. */
-const SNAP_STROKE = "stroke-vermilion"
+/** How far off the top edge the middle of the grip that turns the box is. */
+const GRIP_GAP = 28.5
+/** The line up to it, which stops short of the middle. */
+const GRIP_STEM = 24
+/** Past the edges of any view, for a line that crosses the whole window. */
+const FAR = 1e6
 
 /**
  * Snapping is suspended while Ctrl or Cmd is held (15): Shift already means
@@ -135,26 +132,24 @@ export function useDocumentToCss(
 
 type Drag =
   | { kind: "move"; from: Point; start: ImagePlacement }
-  | { kind: "scale"; handle: Exclude<PlacementHandle, "rotate"> }
+  | { kind: "scale"; handle: PlacementHandle }
   | { kind: "rotate"; start: ImagePlacement; fromAngle: number }
 
-/** A placed image's box: previews re-rendered from the original file (06). */
-export function ImageTransform({
-  engine,
-  snapshot,
-  canvas,
-}: {
+type TransformProps = {
   engine: Engine
   snapshot: EngineSnapshot
   canvas: HTMLCanvasElement | null
-}) {
-  const transform = snapshot.imageTransform
+  /** Where the box's bar goes: at the top, with the other tools' bars. */
+  barSlot: HTMLElement | null
+}
+
+/** A placed image's box: previews re-rendered from the original file (06). */
+export function ImageTransform(props: TransformProps) {
+  const transform = props.snapshot.imageTransform
   if (!transform) return null
   return (
     <TransformBox
-      engine={engine}
-      snapshot={snapshot}
-      canvas={canvas}
+      {...props}
       placement={transform.placement}
       snapTargets={transform.snapTargets}
       subject="image"
@@ -163,7 +158,7 @@ export function ImageTransform({
         commit: "commitImageTransform",
         cancel: "cancelImageTransform",
       }}
-      status={
+      detail={
         // The honest number. Above the picture's own resolution the extra
         // pixels are the resampler's invention, and saying so is the
         // difference between a tool and a stretch.
@@ -180,22 +175,12 @@ export function ImageTransform({
  * layer taken as it was picked up rather than from a file. With a selection,
  * the box is the selection's and only its pixels move (14).
  */
-export function LayerTransform({
-  engine,
-  snapshot,
-  canvas,
-}: {
-  engine: Engine
-  snapshot: EngineSnapshot
-  canvas: HTMLCanvasElement | null
-}) {
-  const transform = snapshot.layerTransform
+export function LayerTransform(props: TransformProps) {
+  const transform = props.snapshot.layerTransform
   if (!transform) return null
   return (
     <TransformBox
-      engine={engine}
-      snapshot={snapshot}
-      canvas={canvas}
+      {...props}
       placement={transform.placement}
       snapTargets={transform.snapTargets}
       subject={transform.lifted ? "selection" : "layer"}
@@ -255,11 +240,7 @@ export function VectorSelection({
   )
 }
 
-export function VectorTransform(props: {
-  engine: Engine
-  snapshot: EngineSnapshot
-  canvas: HTMLCanvasElement | null
-}) {
+export function VectorTransform(props: TransformProps) {
   const transform = props.snapshot.vectorTransform
   if (!transform) return null
   return (
@@ -281,15 +262,13 @@ function TransformBox({
   engine,
   snapshot,
   canvas,
+  barSlot,
   placement,
   snapTargets,
   subject,
   commands,
-  status,
-}: {
-  engine: Engine
-  snapshot: EngineSnapshot
-  canvas: HTMLCanvasElement | null
+  detail,
+}: TransformProps & {
   placement: ImagePlacement
   snapTargets: SnapTargets
   subject: "image" | "layer" | "selection" | "objects"
@@ -307,14 +286,21 @@ function TransformBox({
       | "cancelLayerTransform"
       | "cancelVectorTransform"
   }
-  status?: string
+  detail?: string
 }) {
   const { toCss, toDoc } = useDocumentToCss(canvas, snapshot)
   const drag = useRef<Drag | null>(null)
   const box = useRef<HTMLDivElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
   const offPaper = useId()
   /** The lines a drag is snapped onto right now, drawn as guides. */
   const [guides, setGuides] = useState<Snap["guides"] | null>(null)
+  /** Those it last was, which mark the corners that lie on them after it. */
+  const [landed, setLanded] = useState<Snap["guides"] | null>(null)
+  /** The handle the hand has hold of, if it is scaling the box. */
+  const [holding, setHolding] = useState<PlacementHandle | null>(null)
+  /** Where the pointer is while it turns the box, for the angle beside it. */
+  const [turningAt, setTurningAt] = useState<Point | null>(null)
 
   const adjust = useCallback(
     (next: ImagePlacement) => {
@@ -335,16 +321,16 @@ function TransformBox({
     box.current?.focus()
   }, [])
 
-  const corners = placementCorners(placement).map(toCss)
-  const handles = handlePoints(placement)
-
-  const pointerIn = (event: { clientX: number; clientY: number }): Point => {
+  /** Where the pointer is over the canvas, in CSS pixels. */
+  const pointerAt = (event: { clientX: number; clientY: number }): Point => {
     const bounds = canvas?.getBoundingClientRect()
-    return toDoc({
+    return {
       x: event.clientX - (bounds?.left ?? 0),
       y: event.clientY - (bounds?.top ?? 0),
-    })
+    }
   }
+  const pointerIn = (event: { clientX: number; clientY: number }) =>
+    toDoc(pointerAt(event))
 
   const angleTo = (point: Point) =>
     Math.atan2(point.y - placement.y, point.x - placement.x)
@@ -354,6 +340,11 @@ function TransformBox({
     const origin = toDoc({ x: 0, y: 0 })
     const along = toDoc({ x: SNAP_REACH, y: 0 })
     return Math.hypot(along.x - origin.x, along.y - origin.y)
+  }
+
+  const snapTo = (snap: Snap | null) => {
+    setGuides(snap?.guides ?? null)
+    setLanded(snap?.guides ?? null)
   }
 
   const onPointerMove = (event: React.PointerEvent) => {
@@ -369,7 +360,7 @@ function TransformBox({
       const snap = snapping
         ? resolveSnap(placementExtent(moved), snapTargets, reach())
         : null
-      setGuides(snap?.guides ?? null)
+      snapTo(snap)
       adjust(snap ? movedPlacement(moved, snap) : moved)
     } else if (active.kind === "scale") {
       // The handle itself is what snaps, along the axes it moves, so the
@@ -390,7 +381,7 @@ function TransformBox({
               reach()
             )
           : null
-      setGuides(snap?.guides ?? null)
+      snapTo(snap)
       const to = snap ? { x: point.x + snap.dx, y: point.y + snap.dy } : point
       adjust(
         scaledPlacement(placement, active.handle, to, {
@@ -401,6 +392,7 @@ function TransformBox({
         })
       )
     } else {
+      setTurningAt(pointerAt(event))
       const turned = active.start.rotation + (angleTo(point) - active.fromAngle)
       adjust(
         rotatedPlacement(
@@ -422,13 +414,14 @@ function TransformBox({
     if (!drag.current) return
     drag.current = null
     setGuides(null)
+    setHolding(null)
+    setTurningAt(null)
     ;(event.target as Element).releasePointerCapture?.(event.pointerId)
   }
 
   const commit = () => void engine.dispatch({ type: commands.commit })
   const cancel = () => void engine.dispatch({ type: commands.cancel })
 
-  const outline = corners.map((point) => `${point.x},${point.y}`).join(" ")
   const paperEdge = [
     { x: 0, y: 0 },
     { x: snapshot.width, y: 0 },
@@ -438,17 +431,14 @@ function TransformBox({
     const { x, y } = toCss(corner)
     return `${x},${y}`
   })
-  const handleAt = (name: PlacementHandle) => toCss(handles[name])
-  const scaleHandles: Exclude<PlacementHandle, "rotate">[] = [
-    "top-left",
-    "top",
-    "top-right",
-    "right",
-    "bottom-right",
-    "bottom",
-    "bottom-left",
-    "left",
-  ]
+  const handles = handlePoints(placement)
+  const { at, outline, stem, grip, angle } = boxMarks(placement, toCss)
+  /** On a line the box was snapped to, whichever way it runs. */
+  const onLine = ({ x, y }: Point) =>
+    snapshot.snapping &&
+    !!landed &&
+    ((landed.x !== null && Math.abs(landed.x - x) < ON_LINE) ||
+      (landed.y !== null && Math.abs(landed.y - y) < ON_LINE))
 
   return (
     <div
@@ -481,10 +471,26 @@ function TransformBox({
         else if (event.key === "ArrowRight") nudge(1, 0)
         else if (event.key === "ArrowUp") nudge(0, -1)
         else if (event.key === "ArrowDown") nudge(0, 1)
-        else if (event.key === "Enter") commit()
-        else if (event.key === "Escape") {
+        else if (event.key === "Enter") {
+          // From any button too, which would take the key for a press.
+          event.preventDefault()
+          // Still held from choosing the command that brought the box up.
+          if (event.repeat) return
+          if (event.target === cancelButton.current) cancel()
+          else commit()
+        } else if (event.key === "Escape") {
           event.preventDefault()
           cancel()
+        } else if (
+          event.key === "Tab" &&
+          !event.shiftKey &&
+          event.target === box.current
+        ) {
+          // To the bar, which stands with the studio's controls and not here.
+          const first = barSlot?.querySelector<HTMLElement>("button")
+          if (!first) return
+          event.preventDefault()
+          first.focus()
         }
       }}
       onPointerMove={onPointerMove}
@@ -498,31 +504,26 @@ function TransformBox({
         style={{ pointerEvents: "none" }}
       >
         {guides?.x != null && (
-          <line
+          <GuideLine
             data-testid="snap-guide-x"
-            x1={toCss({ x: guides.x, y: 0 }).x}
-            y1={toCss({ x: guides.x, y: 0 }).y}
-            x2={toCss({ x: guides.x, y: snapshot.height }).x}
-            y2={toCss({ x: guides.x, y: snapshot.height }).y}
-            className={SNAP_STROKE}
-            strokeWidth={1}
+            ends={[
+              toCss({ x: guides.x, y: -FAR }),
+              toCss({ x: guides.x, y: FAR }),
+            ]}
           />
         )}
         {guides?.y != null && (
-          <line
+          <GuideLine
             data-testid="snap-guide-y"
-            x1={toCss({ x: 0, y: guides.y }).x}
-            y1={toCss({ x: 0, y: guides.y }).y}
-            x2={toCss({ x: snapshot.width, y: guides.y }).x}
-            y2={toCss({ x: snapshot.width, y: guides.y }).y}
-            className={SNAP_STROKE}
-            strokeWidth={1}
+            ends={[
+              toCss({ x: -FAR, y: guides.y }),
+              toCss({ x: FAR, y: guides.y }),
+            ]}
           />
         )}
         <polygon
           points={outline}
-          className={`fill-ink/5 ${BOX_STROKE}`}
-          strokeWidth={1.5}
+          className="fill-transparent stroke-ink"
           style={{ pointerEvents: "fill", cursor: "move" }}
           onPointerDown={(event) =>
             begin(event, {
@@ -532,13 +533,13 @@ function TransformBox({
             })
           }
         />
-        <line
-          x1={handleAt("top").x}
-          y1={handleAt("top").y}
-          x2={handleAt("rotate").x}
-          y2={handleAt("rotate").y}
-          className={BOX_STROKE}
-          strokeWidth={1.5}
+        <path d={stem} className="stroke-ink" />
+        <circle
+          cx={at.centre.x}
+          cy={at.centre.y}
+          r={4.5}
+          data-testid="transform-pivot"
+          className="fill-none stroke-ink"
         />
         {/* Past the painting's edge the box lies on the surround, which is the
             theme's: ink against the paper would be lost on it in dark. */}
@@ -548,200 +549,209 @@ function TransformBox({
             d={`M-1e5,-1e5H1e5V1e5H-1e5ZM${paperEdge.join("L")}Z`}
           />
         </clipPath>
-        <path
+        <g
           data-testid="transform-box-off-paper"
           clipPath={`url(#${offPaper})`}
           className="fill-none stroke-(--surround-ink)"
-          strokeWidth={1.5}
-          d={`M${outline}ZM${handleAt("top").x},${handleAt("top").y}L${handleAt("rotate").x},${handleAt("rotate").y}`}
-        />
-        {scaleHandles.map((name) => {
-          const point = handleAt(name)
-          return (
-            <rect
-              key={name}
-              data-testid={`transform-handle-${name}`}
-              x={point.x - 5}
-              y={point.y - 5}
-              width={10}
-              height={10}
-              className={`fill-studio-surface ${BOX_STROKE}`}
-              strokeWidth={1.5}
-              style={{ pointerEvents: "all", cursor: "pointer" }}
-              onPointerDown={(event) =>
-                begin(event, {
-                  kind: "scale",
-                  handle: name,
-                })
-              }
-            />
-          )
-        })}
-        <circle
+        >
+          <path d={`M${outline}Z${stem}`} />
+          <circle cx={at.centre.x} cy={at.centre.y} r={4.5} />
+        </g>
+        <Handle
           data-testid="transform-handle-rotate"
-          cx={handleAt("rotate").x}
-          cy={handleAt("rotate").y}
-          r={6}
-          className={`fill-studio-surface ${BOX_STROKE}`}
-          strokeWidth={1.5}
-          style={{ pointerEvents: "all", cursor: "grab" }}
-          onPointerDown={(event) =>
+          at={grip}
+          cursor="grab"
+          onPointerDown={(event) => {
+            setTurningAt(pointerAt(event))
             begin(event, {
               kind: "rotate",
               start: placement,
               fromAngle: angleTo(pointerIn(event)),
             })
-          }
-        />
+          }}
+        >
+          <circle r={5} />
+        </Handle>
+        {SCALE_HANDLES.map((name) => {
+          // A whole edge on a line is marked at its ends, as drawn; the middle
+          // of one only while it is what the hand has hold of.
+          const snapped =
+            (name.includes("-") || holding === name) && onLine(handles[name])
+          return (
+            <Handle
+              key={name}
+              data-testid={`transform-handle-${name}`}
+              data-snapped={snapped || undefined}
+              at={at[name]}
+              angle={angle}
+              cursor="pointer"
+              onPointerDown={(event) => {
+                setHolding(name)
+                begin(event, { kind: "scale", handle: name })
+              }}
+            >
+              <rect x={-3.5} y={-3.5} width={7} height={7} />
+              {snapped && (
+                <path
+                  d="M0-4.24L4.24 0L0 4.24L-4.24 0Z"
+                  className="fill-vermilion stroke-none"
+                />
+              )}
+            </Handle>
+          )
+        })}
       </svg>
 
-      <div className="absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full raised px-3 py-1.5 text-xs max-[940px]:bottom-32">
-        {status && (
-          <span data-testid="transform-resolution" className="tabular-nums">
-            {status}
-          </span>
+      {turningAt && (
+        <output
+          data-testid="transform-angle"
+          className="pointer-events-none absolute flex h-6 items-center rounded-full bg-ink/90 px-2.5 text-meta text-paper tabular-nums"
+          style={{ left: turningAt.x + 19, top: turningAt.y - 46 }}
+        >
+          {writeNumber(degreesOf(placement.rotation), 0)}°
+        </output>
+      )}
+
+      {barSlot &&
+        createPortal(
+          <TransformBar
+            placement={placement}
+            detail={detail}
+            turning={!!turningAt}
+            snapping={snapshot.snapping}
+            cancelRef={cancelButton}
+            onChange={adjust}
+            onSnapping={() =>
+              void engine.dispatch({
+                type: "setSnapping",
+                enabled: !snapshot.snapping,
+              })
+            }
+            onCancel={cancel}
+            onApply={commit}
+          />,
+          barSlot
         )}
-        <PlacementFields placement={placement} onChange={adjust} />
-        <IconButton
-          label="Flip horizontally"
-          variant="ghost"
-          size="sm"
-          aria-label={`Flip the ${subject} horizontally`}
-          onClick={() => adjust(flippedPlacement(placement, "horizontal"))}
-        >
-          <FlipHorizontalIcon />
-        </IconButton>
-        <IconButton
-          label="Flip vertically"
-          variant="ghost"
-          size="sm"
-          aria-label={`Flip the ${subject} vertically`}
-          onClick={() => adjust(flippedPlacement(placement, "vertical"))}
-        >
-          <FlipVerticalIcon />
-        </IconButton>
-        <IconButton
-          label="Rotate 90°"
-          variant="ghost"
-          size="sm"
-          aria-label={`Turn the ${subject} a quarter turn`}
-          onClick={() =>
-            adjust(
-              rotatedPlacement(placement, placement.rotation + Math.PI / 2)
-            )
-          }
-        >
-          <ArrowsCounterClockwiseIcon />
-        </IconButton>
-        <IconButton label="Cancel" variant="ghost" size="sm" onClick={cancel}>
-          <XIcon />
-        </IconButton>
-        <IconButton label="Done" variant="default" size="sm" onClick={commit}>
-          <CheckIcon />
-        </IconButton>
-      </div>
     </div>
   )
 }
 
-function resized(
-  placement: ImagePlacement,
-  width: number | null,
-  height: number | null
-): ImagePlacement {
-  const dx = ((width ?? placement.width) - placement.width) / 2
-  const dy = ((height ?? placement.height) - placement.height) / 2
-  const cos = Math.cos(placement.rotation)
-  const sin = Math.sin(placement.rotation)
+const SCALE_HANDLES: readonly PlacementHandle[] = [
+  "top-left",
+  "top",
+  "top-right",
+  "right",
+  "bottom-right",
+  "bottom",
+  "bottom-left",
+  "left",
+]
+
+/** As near a line as counts as on it, in document pixels. */
+const ON_LINE = 0.01
+
+/**
+ * Where the box's marks go on the screen, in CSS pixels: its 1 px line inside
+ * its edges, and what stands off them at one size whatever the zoom. Square
+ * with the screen it is drawn on whole pixels, or every line of it would blur
+ * over two.
+ */
+function boxMarks(placement: ImagePlacement, toCss: (point: Point) => Point) {
+  const at = { ...handlePoints(placement), centre: placement as Point }
+  const [topLeft, topRight, , bottomLeft] =
+    placementCorners(placement).map(toCss)
+  const across = unit(topLeft, topRight)
+  const down = unit(topLeft, bottomLeft)
+  const square = Math.abs(across.x * across.y) < 1e-6
+  const marks = Object.fromEntries(
+    Object.entries(at).map(([name, point]) => {
+      const { x, y } = toCss(point)
+      return [name, square ? { x: Math.round(x), y: Math.round(y) } : { x, y }]
+    })
+  ) as Record<keyof typeof at, Point>
+  /** So far along the box's top edge, and so far down from it. */
+  const off = (from: Point, right: number, below: number): Point => ({
+    x: from.x + across.x * right + down.x * below,
+    y: from.y + across.y * right + down.y * below,
+  })
+  const outline = [
+    off(marks["top-left"], 0.5, 0.5),
+    off(marks["top-right"], -0.5, 0.5),
+    off(marks["bottom-right"], -0.5, -0.5),
+    off(marks["bottom-left"], 0.5, -0.5),
+  ]
+    .map(({ x, y }) => `${x},${y}`)
+    .join(" ")
+  const foot = off(marks.top, 0.5, 0)
+  const head = off(foot, 0, -GRIP_STEM)
   return {
-    ...placement,
-    x: placement.x + dx * cos - dy * sin,
-    y: placement.y + dx * sin + dy * cos,
-    width: width ?? placement.width,
-    height: height ?? placement.height,
+    at: marks,
+    outline,
+    stem: `M${foot.x},${foot.y}L${head.x},${head.y}`,
+    grip: off(foot, 0, -GRIP_GAP),
+    angle: (Math.atan2(across.y, across.x) * 180) / Math.PI,
   }
 }
 
-/**
- * Numeric entry (13): the box's top-left corner as it stands unturned, its
- * size, and its angle in degrees. Committed on Enter or blur, so a
- * half-typed number is never sent.
- */
-function PlacementFields({
-  placement,
-  onChange,
-}: {
-  placement: ImagePlacement
-  onChange: (placement: ImagePlacement) => void
+/** One pixel's step from one point towards another, or none if they meet. */
+function unit(from: Point, to: Point): Point {
+  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
+  return { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+}
+
+/** A handle, drawn about its middle and easier to take hold of than to see. */
+function Handle({
+  at,
+  angle = 0,
+  cursor,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"g">, "transform"> & {
+  at: Point
+  /** How far the box is turned on the screen, in degrees. */
+  angle?: number
+  cursor: string
 }) {
-  const fields: {
-    key: string
-    label: string
-    value: number
-    apply: (value: number) => ImagePlacement | null
-  }[] = [
-    {
-      key: "x",
-      label: "X",
-      value: placement.x - placement.width / 2,
-      apply: (value) => ({ ...placement, x: value + placement.width / 2 }),
-    },
-    {
-      key: "y",
-      label: "Y",
-      value: placement.y - placement.height / 2,
-      apply: (value) => ({ ...placement, y: value + placement.height / 2 }),
-    },
-    {
-      key: "w",
-      label: "W",
-      value: placement.width,
-      // Resized about the box's own top-left corner, along its own edges,
-      // so a turned box grows the way its handles would drag it.
-      apply: (value) => (value > 0 ? resized(placement, value, null) : null),
-    },
-    {
-      key: "h",
-      label: "H",
-      value: placement.height,
-      apply: (value) => (value > 0 ? resized(placement, null, value) : null),
-    },
-    {
-      key: "angle",
-      label: "°",
-      value: (placement.rotation * 180) / Math.PI,
-      apply: (value) => ({ ...placement, rotation: (value * Math.PI) / 180 }),
-    },
-  ]
   return (
-    <div className="flex items-center gap-1">
-      {fields.map((field) => (
-        <label key={field.key} className="flex items-center gap-0.5">
-          <span className="text-muted-foreground">{field.label}</span>
-          <input
-            // Re-keyed on the value, so a drag shows through and an entry
-            // the engine refused snaps back.
-            key={Math.round(field.value * 100)}
-            data-testid={`transform-field-${field.key}`}
-            aria-label={field.label === "°" ? "Angle" : field.label}
-            type="number"
-            defaultValue={Math.round(field.value * 100) / 100}
-            className="w-14 rounded border border-studio-edge bg-transparent px-1 py-0.5 tabular-nums"
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur()
-            }}
-            onBlur={(event) => {
-              const value = Number(event.currentTarget.value)
-              if (!Number.isFinite(value) || event.currentTarget.value === "")
-                return
-              if (Math.abs(value - field.value) < 0.005) return
-              const next = field.apply(value)
-              if (next) onChange(next)
-            }}
-          />
-        </label>
-      ))}
-    </div>
+    <g
+      transform={`translate(${at.x} ${at.y}) rotate(${angle})`}
+      className="fill-paper-raised stroke-ink"
+      style={{ pointerEvents: "all", cursor }}
+      {...props}
+    >
+      <rect
+        x={-8}
+        y={-8}
+        width={16}
+        height={16}
+        className="fill-none stroke-none"
+      />
+      {children}
+    </g>
+  )
+}
+
+/**
+ * The line a drag has snapped to, right across the window, and on whole pixels
+ * like the box when it runs straight up or along.
+ */
+function GuideLine({
+  ends: [from, to],
+  ...props
+}: React.ComponentProps<"line"> & { ends: readonly [Point, Point] }) {
+  const upright = Math.abs(from.x - to.x) < 1e-3
+  const level = Math.abs(from.y - to.y) < 1e-3
+  const x = (at: number) => (upright ? Math.round(at) + 0.5 : at)
+  const y = (at: number) => (level ? Math.round(at) + 0.5 : at)
+  return (
+    <line
+      x1={x(from.x)}
+      y1={y(from.y)}
+      x2={x(to.x)}
+      y2={y(to.y)}
+      className="stroke-vermilion"
+      {...props}
+    />
   )
 }
 

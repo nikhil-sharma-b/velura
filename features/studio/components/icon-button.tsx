@@ -11,12 +11,14 @@ import { studioCommands } from "../lib/studio-commands"
 /**
  * An icon button that runs a studio command, or could: it names the command,
  * and its tooltip shows the keybind as the registry has it. One that goes with
- * two keys, as a size does with its down and up, names both commands.
+ * two keys, as a size does with its down and up, names both commands. What no
+ * command's key says goes in `shortcut` instead.
  */
 export function IconButton({
   command,
+  shortcut,
   ...props
-}: Omit<ComponentProps<typeof SharedIconButton>, "shortcut"> & {
+}: ComponentProps<typeof SharedIconButton> & {
   command?: string | readonly string[]
 }) {
   const commands = useBoundRegistry(studioCommands)
@@ -26,14 +28,14 @@ export function IconButton({
       shortcut={
         typeof command === "string" ? (
           <KeybindHint registry={commands} id={command} />
+        ) : command ? (
+          <span className="flex gap-1 empty:hidden">
+            {command.map((id) => (
+              <KeybindHint key={id} registry={commands} id={id} />
+            ))}
+          </span>
         ) : (
-          command && (
-            <span className="flex gap-1 empty:hidden">
-              {command.map((id) => (
-                <KeybindHint key={id} registry={commands} id={id} />
-              ))}
-            </span>
-          )
+          shortcut
         )
       }
     />

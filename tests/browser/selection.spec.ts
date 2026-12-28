@@ -83,6 +83,7 @@ test("rectangle, ellipse and inverted masks match their goldens", async ({
   )
   expect(await selection(page)).toEqual({
     bounds: { x: 20, y: 15, width: 90, height: 60 },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot("rect-mask.png")
 
@@ -98,12 +99,14 @@ test("rectangle, ellipse and inverted masks match their goldens", async ({
   )
   expect(await selection(page)).toEqual({
     bounds: { x: 50, y: 20, width: 120, height: 80 },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot("ellipse-mask.png")
 
   await page.evaluate(() => window.engine.dispatch({ type: "invertSelection" }))
   expect(await selection(page)).toEqual({
     bounds: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
+    feather: 0,
   })
   expect(maskImage((await readMask(page))!)).toMatchSnapshot(
     "inverted-ellipse-mask.png"
@@ -117,6 +120,7 @@ test("select all, deselect and invert", async ({ page }) => {
   expect(all.data.every((value) => value === 255)).toBe(true)
   expect(await selection(page)).toEqual({
     bounds: { x: 0, y: 0, width: WIDTH, height: HEIGHT },
+    feather: 0,
   })
 
   // Everything inverted is nothing.
@@ -415,4 +419,73 @@ test("a new artwork starts with nothing selected", async ({ page }) => {
   expect(await page.evaluate(() => window.engine.getSnapshot().status)).toBe(
     "ready"
   )
+})
+
+/** Holds back every frame, as a slow one would, until the test is over. */
+const holdFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const real = window.requestAnimationFrame.bind(window)
+        // The one already asked for still comes; none after it does.
+        window.requestAnimationFrame = () => 0
+        real(() => resolve())
+      })
+  )
+
+test("a filter opened as the pen lifts keeps to the selection just drawn", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await page.mouse.move(origin.x + 30, origin.y + 30)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 90, origin.y + 30, { steps: 6 })
+  await page.mouse.up()
+  await page.waitForFunction(() => window.engine.historyUsage().steps === 1)
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setTool", tool: "rectSelect" })
+  )
+
+  // Well clear of the stroke, so the filter has nothing to work on.
+  await page.mouse.move(origin.x + 20, origin.y + 60)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 80, origin.y + 100, { steps: 4 })
+  await holdFrames(page)
+  await page.mouse.up()
+  expect(await selection(page)).toBeNull()
+  await page.evaluate(() =>
+    window.engine.dispatch({
+      type: "beginFilter",
+      id: window.engine.getSnapshot().activeLayerId,
+      kind: "brightnessContrast",
+    })
+  )
+  expect(await selection(page)).toEqual({
+    bounds: { x: 20, y: 60, width: 60, height: 40 },
+    feather: 0,
+  })
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().filter?.reach)
+  ).toBe("nothing")
+})
+
+test("a second drag begun before the first has landed does not lose it", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setTool", tool: "rectSelect" })
+  )
+  await page.mouse.move(origin.x + 20, origin.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 60, origin.y + 60, { steps: 4 })
+  await holdFrames(page)
+  await page.mouse.up()
+  await page.mouse.move(origin.x + 100, origin.y + 20)
+  await page.mouse.down()
+  expect(await selection(page)).toEqual({
+    bounds: { x: 20, y: 20, width: 40, height: 40 },
+    feather: 0,
+  })
+  await page.mouse.up()
 })

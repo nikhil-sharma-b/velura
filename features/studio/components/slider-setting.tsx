@@ -33,6 +33,7 @@ export function NumberField({
   disabled,
   signed = false,
   inTabOrder = true,
+  fitted = false,
   onCommit,
 }: {
   /** In display units, already scaled. */
@@ -51,6 +52,8 @@ export function NumberField({
   signed?: boolean
   /** Whether Tab stops here, or only at the slider that sets the same. */
   inTabOrder?: boolean
+  /** As wide as its number, which starts where a label beside it leaves off. */
+  fitted?: boolean
   /** Called with a finite value clamped to [min, max], in display units. */
   onCommit(value: number): void
 }) {
@@ -111,11 +114,13 @@ export function NumberField({
     return () => window.removeEventListener("keydown", abandon, true)
   }, [typing])
 
+  const text = draft ?? writeNumber(value, decimals, signed)
   return (
     // A label, so that a press on the unit is one on the number.
     <label
       className={cn(
-        "-mr-[5px] flex h-6 items-center rounded-sm border border-transparent px-1 text-label text-ink tabular-nums focus-ring-within transition-colors duration-tooltip has-enabled:hover:border-hairline has-disabled:text-ink-3",
+        fitted ? "-mx-[5px]" : "-mr-[5px]",
+        "flex h-6 items-center rounded-sm border border-transparent px-1 text-label text-ink tabular-nums focus-ring-within transition-colors duration-tooltip has-enabled:hover:border-hairline has-disabled:text-ink-3",
         // As they are written: "32 px", but "80%" and "45°".
         unit && unit.length > 1 && "gap-1",
         className
@@ -130,7 +135,7 @@ export function NumberField({
         aria-labelledby={labelledBy}
         disabled={disabled}
         tabIndex={inTabOrder ? undefined : -1}
-        value={draft ?? writeNumber(value, decimals, signed)}
+        value={text}
         // A click is for typing another number, not for editing this one.
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => edit(event.target.value)}
@@ -151,7 +156,11 @@ export function NumberField({
           // meant to zoom or pick a tool.
           event.stopPropagation()
         }}
-        className="h-full w-12 rounded-none border-0 bg-transparent p-0 text-right text-[length:inherit] text-inherit outline-none disabled:text-inherit"
+        style={fitted ? { width: `${Math.max(1, text.length)}ch` } : undefined}
+        className={cn(
+          "h-full rounded-none border-0 bg-transparent p-0 text-[length:inherit] text-inherit outline-none disabled:text-inherit",
+          !fitted && "w-12 text-right"
+        )}
       />
       {unit}
     </label>

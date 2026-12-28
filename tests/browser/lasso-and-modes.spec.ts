@@ -126,6 +126,7 @@ test("each combine is one undo step back to the selection before it", async ({
   await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
   expect(await selection(page)).toEqual({
     bounds: { x: 20, y: 20, width: 100, height: 80 },
+    feather: 0,
   })
   await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
   expect(await readMask(page)).toEqual(subtracted)
@@ -282,35 +283,24 @@ test("Select takes up the last selection tool, and brings the others with it", a
   )
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true })
+  const tool = (name: string) => page.getByRole("radio", { name, exact: true })
   const others = page.getByRole("group", { name: "Selection tools" })
   await expect(others).toHaveCount(0)
 
   await button("Select").click()
   await expect(button("Select")).toHaveAttribute("aria-pressed", "true")
-  await expect(button("Lasso selection tool")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  )
-  await expect(others.getByRole("button")).toHaveCount(5)
-  await button("Polygonal lasso selection tool").click()
-  await expect(button("Lasso selection tool")).toHaveAttribute(
-    "aria-pressed",
-    "false"
-  )
+  await expect(tool("Lasso")).toBeChecked()
+  await expect(others.getByRole("radio")).toHaveCount(5)
+  await tool("Polygonal lasso").click()
+  await expect(tool("Lasso")).not.toBeChecked()
 
   // It remembers, and follows the keys as well as the pointer.
   await button("Brush tool").click()
   await expect(others).toHaveCount(0)
   await button("Select").click()
-  await expect(button("Polygonal lasso selection tool")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  )
+  await expect(tool("Polygonal lasso")).toBeChecked()
   await page.keyboard.press("Shift+M")
   await page.keyboard.press("b")
   await button("Select").click()
-  await expect(button("Ellipse selection tool")).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  )
+  await expect(tool("Ellipse selection")).toBeChecked()
 })

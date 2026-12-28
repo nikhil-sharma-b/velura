@@ -25,9 +25,10 @@ export function StudioNotices({
   imageProblem: string | null
 }) {
   return (
-    // Below the top edge's controls where the window is too narrow for the bar
-    // to sit between them.
-    <div className="pointer-events-none absolute top-19 left-1/2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2 min-[1440px]:top-7">
+    // Below the top edge's controls where the window is too narrow to sit
+    // between them. The selection tools' bar and the box's fit from 1280 up,
+    // as the top edge makes room for them.
+    <div className="pointer-events-none absolute top-19 left-1/2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2 min-[1280px]:has-data-studio-bar:top-7 min-[1440px]:top-7">
       {bar}
       {snapshot.loading && (
         <span

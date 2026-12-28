@@ -384,8 +384,8 @@ test("what is on the keys alone has no button, and still runs", async ({
   await page.keyboard.press("`")
   await page.getByRole("button", { name: "Select", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "Lasso selection tool", exact: true })
-  ).toHaveAttribute("aria-pressed", "true")
+    page.getByRole("radio", { name: "Lasso", exact: true })
+  ).toBeChecked()
   for (const name of [
     /^Zoom (in|out)/,
     /^Rotate/,
@@ -420,15 +420,15 @@ test("the studio opens as an empty sheet", async ({ page }) => {
   expect(coloured).toBe(0)
 })
 
-test("a tool's settings come up beside its bar, which stays under the pointer", async ({
+test("a tool's settings come up in its bar, which stays under the pointer", async ({
   page,
 }) => {
   await openStudio(page)
   await page.keyboard.press("m")
-  const wand = page.getByRole("button", { name: "Magic wand tool" })
+  const wand = page.getByRole("radio", { name: "Magic wand" })
   const before = await wand.boundingBox()
   await wand.click()
-  await expect(page.getByRole("button", { name: /^Tolerance:/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Tolerance/ })).toBeVisible()
   expect(await wand.boundingBox()).toEqual(before)
 })
 
@@ -445,12 +445,13 @@ test("a finger held by an edge leaves a selection as it was", async ({
 }) => {
   await openStudio(page)
   await page.keyboard.press("ControlOrMeta+a")
-  await page.keyboard.press("w")
-  const feather = page.getByRole("button", { name: /^Feather:/ })
-  await expect(feather).toBeVisible()
+  await page.keyboard.press("m")
+  // Feathering is there to do for as long as there is a selection.
+  const feather = page.getByRole("button", { name: /^Feather/ })
+  await expect(feather).toBeEnabled()
   await holdByLeftEdge(page)
   await page.waitForTimeout(300)
-  await expect(feather).toBeVisible()
+  await expect(feather).toBeEnabled()
 })
 
 test("a finger held by an edge leaves an unfinished path as it was", async ({
@@ -515,8 +516,8 @@ test("Select never takes up Move selection outline, which has no button", async 
   await page.keyboard.press("b")
   await page.getByRole("button", { name: "Select", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "Rectangle selection tool" })
-  ).toHaveAttribute("aria-pressed", "true")
+    page.getByRole("radio", { name: "Rectangle selection" })
+  ).toBeChecked()
 })
 
 test("a pen lifted away after a stroke that ended by an edge can come back to it", async ({

@@ -208,8 +208,10 @@ export const VECTOR_CHUNK = 1024
 
 /** What is said about the selection on the screen, and only there. */
 export type ScreenOverlay = {
-  /** How far its marching ants have marched, in screen pixels. */
+  /** How far its marching ants have marched, in CSS pixels. */
   ants: number
+  /** Screen pixels to a CSS pixel, which its outline is as wide as. */
+  density: number
   /** Where a feather of this many pixels would fade its edge, if asked. */
   feather: number | null
 }
@@ -2611,6 +2613,7 @@ export function createRenderer(
       pass.draw(3)
       if (overlay && selection) {
         antsValues[0] = overlay.ants
+        antsValues[1] = Math.max(1, Math.round(overlay.density))
         device.queue.writeBuffer(antsUniform, 0, antsValues)
         pass.setPipeline(antsPipeline)
         pass.setBindGroup(0, selection.bindGroup)

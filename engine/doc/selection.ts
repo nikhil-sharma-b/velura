@@ -471,7 +471,13 @@ export function lassoSelection(
 }
 
 /** How a new shape meets the selection already there (09). */
-export type SelectionMode = "replace" | "add" | "subtract" | "intersect"
+export const SELECTION_MODES = [
+  "replace",
+  "add",
+  "subtract",
+  "intersect",
+] as const
+export type SelectionMode = (typeof SELECTION_MODES)[number]
 
 /**
  * The selection `mode` makes of `base` and a newly drawn `shape`, by

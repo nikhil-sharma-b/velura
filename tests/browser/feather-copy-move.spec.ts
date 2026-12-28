@@ -202,11 +202,11 @@ test("the move-outline tool shifts the mask and leaves the pixels", async ({
   )
   expect(
     await page.evaluate(() => window.engine.getSnapshot().selection)
-  ).toEqual({ bounds: { ...BOX, x: BOX.x + 30, y: BOX.y + 10 } })
+  ).toEqual({ bounds: { ...BOX, x: BOX.x + 30, y: BOX.y + 10 }, feather: 0 })
   expect(await painted(page)).toEqual(marked)
 
   await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
   expect(
     await page.evaluate(() => window.engine.getSnapshot().selection)
-  ).toEqual({ bounds: BOX })
+  ).toEqual({ bounds: BOX, feather: 0 })
 })

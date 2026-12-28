@@ -285,7 +285,6 @@ describe("the handles a transform box offers", () => {
         "bottom-right",
         "left",
         "right",
-        "rotate",
         "top",
         "top-left",
         "top-right",
@@ -293,16 +292,12 @@ describe("the handles a transform box offers", () => {
     )
     expect(points.top).toEqual({ x: 200, y: 125 })
     expect(points["bottom-left"]).toEqual({ x: 150, y: 175 })
-    // The grip sits off the top edge, outside the picture, where it cannot be
-    // confused with the corner next to it.
-    expect(points.rotate.y).toBeLessThan(125)
-    expect(points.rotate.x).toBe(200)
   })
 
   test("turn with the box", () => {
     const turned = { ...plain, rotation: Math.PI / 2 }
     const points = handlePoints(turned)
-    expect(points.rotate.x).toBeGreaterThan(200)
-    expect(points.rotate.y).toBeCloseTo(150, 6)
+    expect(points.top.x).toBeGreaterThan(200)
+    expect(points.top.y).toBeCloseTo(150, 6)
   })
 })
