@@ -31,6 +31,7 @@ Decided while building it:
 - The avatar goes under the veil with the rest of the page; 12e and 28l draw it on top.
 - 28k's toast is drawn 13 px left of the middle. The app's is in the middle.
 - Small keycaps everywhere are 2 px wider, for the drawn 4 inside the border (12c). Key symbols are still not Inter's (51), so "Esc" is 1 px narrower than drawn and the More actions tooltip 1 or 2 px wider.
+- That width pushed the vector bar's tip past its limit with a long side count and a wide outline. The space before a bar's tip can now go down to 4 px, from 7, where the bar is overfull; no drawn state is.
 - `components/ui/table.tsx`, which nothing used, is gone.
 - The avatar's tooltip "Account" is built here (12f), from 02. The storage line and its loading bar are 37's, the New document dialog 36's.
 
