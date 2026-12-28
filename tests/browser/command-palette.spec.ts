@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 
+import { addShortcut } from "./open-settings"
 import { expect, test } from "./studio-test"
 
 /**
@@ -85,9 +86,7 @@ test("the sheet hangs 120 from the top at 560 wide and only its foot moves", asy
   const sheet = page.getByRole("dialog", { name: "Command palette" })
   const { width } = page.viewportSize()!
   // Still once it has risen into place.
-  await expect
-    .poll(async () => (await sheet.boundingBox())!.y)
-    .toBeCloseTo(120, 1)
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(120)
   const heights: number[] = []
   for (const query of ["watercolour", "re", "nodes"]) {
     await search.fill(query)
@@ -201,20 +200,20 @@ test("keys pressed right after Escape reach the canvas", async ({ page }) => {
   await expect(eraser).toHaveAttribute("aria-pressed", "true")
 })
 
-test("the palette takes typing again after preferences opened from it closes", async ({
+test("the palette takes typing again after Settings opened from it closes", async ({
   page,
 }) => {
   await openStudio(page)
   const search = await openPalette(page)
-  await search.fill("preferences")
+  await search.fill("settings")
   await page.keyboard.press("Enter")
-  const preferences = page.getByRole("dialog", { name: "Preferences" })
-  await expect(preferences).toBeVisible()
-  // Straight on, while preferences is still animating out: an artist does
+  const settings = page.getByRole("dialog", { name: "Settings" })
+  await expect(settings).toBeVisible()
+  // Straight on, while Settings is still animating out: an artist does
   // not wait for a fade before reaching for the next key.
   await page.keyboard.press("Escape")
   const again = await openPalette(page)
-  await expect(preferences).toBeHidden()
+  await expect(settings).toBeHidden()
   await page.keyboard.type("clear layer")
   await expect(again).toHaveValue("clear layer")
   await page.keyboard.press("Escape")
@@ -225,17 +224,15 @@ test("a palette key that is a plain letter is typed into the search, not a close
   page,
 }) => {
   await openStudio(page)
-  // Bound to Q as well as its default, from preferences.
+  // Bound to Q as well as its default, from Settings.
   const search = await openPalette(page)
-  await search.fill("preferences")
+  await search.fill("keyboard shortcuts")
   await page.keyboard.press("Enter")
-  const preferences = page.getByRole("dialog", { name: "Preferences" })
-  await preferences
-    .getByRole("button", { name: "Add a shortcut for Command palette" })
-    .click()
+  const settings = page.getByRole("dialog", { name: "Settings" })
+  await addShortcut(settings, "palette.toggle")
   await page.keyboard.press("q")
   await page.keyboard.press("Escape")
-  await expect(preferences).toBeHidden()
+  await expect(settings).toBeHidden()
 
   // Q opens it from the canvas, and is then a letter like any other.
   await page.keyboard.press("q")

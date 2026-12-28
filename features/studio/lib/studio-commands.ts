@@ -16,6 +16,8 @@ import {
 } from "@/engine"
 import { createRegistry, type Command } from "@/features/commands/lib/registry"
 
+import type { SettingsSection } from "@/features/settings/lib/sections"
+
 import { findSummary, leafCount } from "./layer-tree"
 import { writeRulersVisible } from "./ruler-preference"
 import { markTarget, steppedSize, toolSize } from "./tool-settings"
@@ -49,8 +51,8 @@ export interface StudioContext {
   setSampling: (sampling: boolean) => void
   /** Opens the command palette, or closes it when it is open. */
   togglePalette: () => void
-  /** Opens the preferences panel. */
-  openPreferences: () => void
+  /** Opens the Settings dialog at one of its sections. */
+  openSettings: (section: SettingsSection) => void
   /** Hides every control so only the canvas is left, or brings them back. */
   toggleZen: () => void
   /** Shows the tools on every edge, or hides them all when all are showing. */
@@ -477,22 +479,32 @@ export const studioCommands = createRegistry<StudioContext>(
       run: ({ togglePalette }) => togglePalette(),
     },
     {
+      // Its id is what a key given to it is stored under, from when it was
+      // called Preferences.
       id: "preferences.open",
-      label: "Preferences",
+      label: "Settings",
       category: "General",
       keybinds: ["mod+,"],
       repeat: false,
-      run: ({ openPreferences }) => openPreferences(),
+      run: ({ openSettings }) => openSettings("general"),
     },
     {
-      // The shortcuts live in Preferences, where they are rebound too; this is
-      // the name someone looking for them types into the palette.
+      // Sections of Settings, by the names someone looking for them types into
+      // the palette.
       id: "preferences.shortcuts",
       label: "Keyboard shortcuts",
       category: "General",
       keybinds: [],
       repeat: false,
-      run: ({ openPreferences }) => openPreferences(),
+      run: ({ openSettings }) => openSettings("shortcuts"),
+    },
+    {
+      id: "preferences.pen",
+      label: "Pen settings",
+      category: "General",
+      keybinds: [],
+      repeat: false,
+      run: ({ openSettings }) => openSettings("pen"),
     },
     {
       // F, where Photoshop cycles its screen modes. Not Tab: in a browser Tab

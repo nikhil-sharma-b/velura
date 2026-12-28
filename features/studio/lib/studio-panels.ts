@@ -17,7 +17,6 @@ const OPEN_AT_FIRST = {
   shareExport: false,
   brushPicker: false,
   brushCard: false,
-  penSettings: false,
 }
 
 export type StudioPanel = keyof typeof OPEN_AT_FIRST

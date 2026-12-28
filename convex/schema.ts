@@ -2,6 +2,8 @@ import { authTables } from "@convex-dev/auth/server"
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
 
+import { edgeValidator } from "./lib/preferences"
+
 // `authTables` owns identity: accounts, sessions, verification codes. Only the
 // `users` row is ours to extend, and D40 says the plan and quota fields land in
 // the first migration even though nothing reads them yet — retrofitting quota
@@ -264,6 +266,8 @@ export default defineSchema({
     keybinds: v.record(v.string(), v.array(v.string())),
     // Absent until the artist first shows or hides them (08).
     rulersVisible: v.optional(v.boolean()),
+    // The studio edges whose tools stay visible. Absent until first chosen.
+    pinnedEdges: v.optional(v.array(edgeValidator)),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),
 

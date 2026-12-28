@@ -1,92 +1,49 @@
 "use client"
 
-import { useSyncExternalStore } from "react"
+import { createAccountPreference } from "@/features/commands/lib/account-preference"
 
 /**
  * The studio's four edges, where its tools live (app redesign 02). Each is out
- * of sight until the pen rests by it, unless it is pinned open, which is kept
- * on this device: how much screen the tools may take depends on the screen.
+ * of sight until the pen rests by it, unless it is pinned open: by its pin, or
+ * by its switch in Settings, which are one setting (32). It is kept on this
+ * device and with the account.
  */
 
 export const EDGES = ["left", "top", "right", "bottom"] as const
 
 export type Edge = (typeof EDGES)[number]
 
-const STORAGE_KEY = "velura.edges"
+/** The edges among whatever is given, each once and in their own order. */
+export const edgesAmong = (list: readonly unknown[]): readonly Edge[] =>
+  EDGES.filter((edge) => list.includes(edge))
 
-const listeners = new Set<() => void>()
+export const edgePreference = createAccountPreference<readonly Edge[]>({
+  key: "velura.edges",
+  parse(stored) {
+    try {
+      const edges: unknown = JSON.parse(stored ?? "[]")
+      return Array.isArray(edges) ? edgesAmong(edges) : []
+    } catch {
+      return []
+    }
+  },
+  // None is a choice too, where another device has some.
+  format: (edges) => JSON.stringify(edges),
+})
 
-const NONE: readonly Edge[] = []
+/** The edges pinned open. */
+export const readPinnedEdges = edgePreference.read
 
-/**
- * What was last read, beside the text it was read from: the same list for the
- * same text, as a store's snapshot has to be. Where storage refuses a pin,
- * the list alone changes, so the pin still holds until the page goes.
- */
-let last: { stored: string | null; pinned: readonly Edge[] } = {
-  stored: null,
-  pinned: NONE,
-}
-
-function readStored(): string | null {
-  try {
-    return localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return last.stored
-  }
-}
-
-function parse(stored: string | null): readonly Edge[] {
-  try {
-    const edges: unknown = JSON.parse(stored ?? "[]")
-    if (!Array.isArray(edges)) return NONE
-    return EDGES.filter((edge) => edges.includes(edge))
-  } catch {
-    return NONE
-  }
-}
-
-/** The edges pinned open on this device. */
-export function readPinnedEdges(): readonly Edge[] {
-  const stored = readStored()
-  if (stored !== last.stored) last = { stored, pinned: parse(stored) }
-  return last.pinned
-}
-
-/** Pins an edge open, or lets it hide again, on this device. */
+/** Pins an edge open, or lets it hide again. */
 export function pinEdge(edge: Edge, pinned: boolean) {
   const before = readPinnedEdges()
-  const next = EDGES.filter((each) =>
-    each === edge ? pinned : before.includes(each)
+  edgePreference.write(
+    EDGES.filter((each) => (each === edge ? pinned : before.includes(each)))
   )
-  const stored = JSON.stringify(next)
-  try {
-    localStorage.setItem(STORAGE_KEY, stored)
-    last = { stored, pinned: next }
-  } catch {
-    last = { stored: last.stored, pinned: next }
-  }
-  for (const listener of listeners) listener()
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  // Another tab's pin arrives as a storage event; this tab's own notify
-  // directly, since the event never fires in the tab that wrote.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) listener()
-  }
-  window.addEventListener("storage", onStorage)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener("storage", onStorage)
-  }
 }
 
 /** The pinned edges, kept current as they change here or in another tab. */
-export function usePinnedEdges(): readonly Edge[] {
-  return useSyncExternalStore(subscribe, readPinnedEdges, () => NONE)
-}
+export const usePinnedEdges = edgePreference.use
 
 /** How deep the strip is where the pen rests to reveal an edge, in CSS px. */
 const STRIP = 24

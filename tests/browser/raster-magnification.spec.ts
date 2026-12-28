@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 
+import { openSettings } from "./open-settings"
 import { expect, test } from "./studio-test"
 import { PNG } from "pngjs"
 
@@ -155,7 +156,7 @@ test("export ignores the preference", async ({ page }) => {
   expect(await read()).toEqual(pixels)
 })
 
-test("the choice is made in preferences and survives a reload", async ({
+test("the choice is made in Settings and survives a reload", async ({
   page,
 }) => {
   const openStudio = async () => {
@@ -165,27 +166,22 @@ test("the choice is made in preferences and survives a reload", async ({
       "ready"
     )
   }
-  const openPreferences = async () => {
-    await page.keyboard.press("ControlOrMeta+k")
-    await page
-      .getByRole("combobox", { name: "Search commands" })
-      .fill("preferences")
-    await page.keyboard.press("Enter")
-    const dialog = page.getByRole("dialog", { name: "Preferences" })
-    await expect(dialog).toBeVisible()
-    return dialog.getByRole("combobox", {
+  const openChoice = async () =>
+    (await openSettings(page, "Canvas")).getByRole("radiogroup", {
       name: "Raster layers when magnified",
     })
-  }
   await openStudio()
-  const setting = await openPreferences()
-  await expect(setting).toHaveText("Pixels when zoomed in")
-  await setting.click()
-  await page.getByRole("option", { name: "Smooth" }).click()
-  await expect(setting).toHaveText("Smooth")
+  const choice = await openChoice()
+  await expect(
+    choice.getByRole("radio", { name: "Pixels when zoomed in" })
+  ).toBeChecked()
+  await choice.getByRole("radio", { name: "Smooth" }).click()
+  await expect(choice.getByRole("radio", { name: "Smooth" })).toBeChecked()
 
   await openStudio()
-  await expect(await openPreferences()).toHaveText("Smooth")
+  await expect(
+    (await openChoice()).getByRole("radio", { name: "Smooth" })
+  ).toBeChecked()
 })
 
 test("the threshold sits at 200%", async ({ page }) => {

@@ -129,6 +129,7 @@ describe("preferences", () => {
     expect(await artist.query(api.preferences.get, {})).toEqual({
       keybinds: {},
       rulersVisible: true,
+      pinnedEdges: null,
     })
     await artist.mutation(api.preferences.setKeybinds, {
       keybinds: { "tool.brush": ["q"] },
@@ -137,6 +138,7 @@ describe("preferences", () => {
     expect(await artist.query(api.preferences.get, {})).toEqual({
       keybinds: { "tool.brush": ["q"] },
       rulersVisible: false,
+      pinnedEdges: null,
     })
   })
 
@@ -144,6 +146,42 @@ describe("preferences", () => {
     const t = setup()
     await expect(
       t.mutation(api.preferences.setRulersVisible, { visible: true })
+    ).rejects.toThrow()
+  })
+
+  test("pinned edges are unset until chosen, then read back as a set", async () => {
+    const t = setup()
+    const userId = await createUser(t, "artist@example.com")
+    const artist = asUser(t, userId)
+    await artist.mutation(api.preferences.setRulersVisible, { visible: true })
+    expect(
+      (await artist.query(api.preferences.get, {}))?.pinnedEdges
+    ).toBeNull()
+    await artist.mutation(api.preferences.setPinnedEdges, {
+      edges: ["left", "right", "left"],
+    })
+    expect(await asUser(t, userId).query(api.preferences.get, {})).toEqual({
+      keybinds: {},
+      rulersVisible: true,
+      pinnedEdges: ["left", "right"],
+    })
+    // None is a choice, and not the same as never having chosen.
+    await artist.mutation(api.preferences.setPinnedEdges, { edges: [] })
+    expect((await artist.query(api.preferences.get, {}))?.pinnedEdges).toEqual(
+      []
+    )
+  })
+
+  test("only the studio's four edges can be pinned, and only signed in", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    await expect(
+      artist.mutation(api.preferences.setPinnedEdges, {
+        edges: ["middle" as "left"],
+      })
+    ).rejects.toThrow()
+    await expect(
+      t.mutation(api.preferences.setPinnedEdges, { edges: ["left"] })
     ).rejects.toThrow()
   })
 })

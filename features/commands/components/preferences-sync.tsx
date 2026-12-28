@@ -1,23 +1,20 @@
 "use client"
 
 import { useConvex, useQuery } from "convex/react"
-import { useEffect } from "react"
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 
 import { api } from "@/convex/_generated/api"
-import { toast } from "@/lib/toast"
+import { rulerPreference } from "@/features/studio/lib/ruler-preference"
+import { edgePreference, edgesAmong } from "@/features/studio/lib/studio-edges"
 
-import {
-  cacheAccountKeybinds,
-  readAnonymousKeybinds,
-  setKeybindSink,
-} from "../hooks/use-keybind-overrides"
-import {
-  cacheAccountRulers,
-  readAnonymousRulers,
-  setRulersSink,
-} from "@/features/studio/lib/ruler-preference"
-
+import { keybindPreference } from "../hooks/use-keybind-overrides"
 import { parseOverrides, type KeybindOverrides } from "../lib/overrides"
+import { reportSettingsSync, settingsSync } from "../lib/settings-sync"
+
+/** How long a change may wait for a connection before Settings says so. */
+const PATIENCE_MS = 4_000
+
+const PREFERENCES = [keybindPreference, rulerPreference, edgePreference]
 
 /** The overrides in the plain shape a Convex argument takes. */
 function mutable(overrides: KeybindOverrides): Record<string, string[]> {
@@ -27,85 +24,99 @@ function mutable(overrides: KeybindOverrides): Record<string, string[]> {
 }
 
 /**
- * Keeps this device's keybind and ruler caches and the account's preferences
- * in step.
- * Mounted only while signed in. The cache is what shortcuts read, so they
- * answer from the first keystroke; the account's copy replaces it when the
- * live query resolves, and again whenever another session changes it.
+ * Keeps this device's shortcuts, rulers and pinned edges in step with the
+ * account's, and says in Settings how that is going. Mounted only while signed
+ * in. The device's copy is what the app reads, so it answers from the first
+ * keystroke; the account's replaces it when the live query resolves, and again
+ * whenever another session changes it.
  */
 export function PreferencesSync() {
   const convex = useConvex()
   const remote = useQuery(api.preferences.get)
-
-  // Overrides made signed out go up before anything comes down: the claim
-  // answers with the merged set, and only then does the cache become a mirror.
-  // A failed claim leaves them unmirrored and claimable on the next mount.
-  useEffect(() => {
-    const local = readAnonymousKeybinds()
-    if (Object.keys(local).length === 0) return
-    convex
-      .mutation(api.preferences.claimKeybinds, { keybinds: mutable(local) })
-      .then((merged) => cacheAccountKeybinds(parseOverrides(merged)))
-      .catch(() =>
-        toast.error(
-          "Your shortcuts could not be saved to your account. They remain on this device."
-        )
-      )
-  }, [convex])
+  const arrived = remote !== undefined
 
   useEffect(() => {
-    setKeybindSink((overrides) =>
-      convex
-        .mutation(api.preferences.setKeybinds, { keybinds: mutable(overrides) })
-        .catch(() =>
-          toast.error(
-            "That shortcut could not be saved to your account. It works on this device."
-          )
-        )
-    )
-    return () => setKeybindSink(null)
-  }, [convex])
-
-  useEffect(() => {
-    setRulersSink((visible) =>
-      convex
-        .mutation(api.preferences.setRulersVisible, { visible })
-        .catch(() =>
-          toast.error(
-            "Your ruler setting could not be saved to your account. It is kept on this device."
-          )
-        )
-    )
-    return () => setRulersSink(null)
-  }, [convex])
-
-  // Undefined while loading, null for an account with no choice made; read
-  // on its own so a keybind edit coming back does not rewrite the rulers.
-  const accountRulers =
-    remote === undefined ? undefined : (remote?.rulersVisible ?? null)
-  useEffect(() => {
-    // Rulers (08): a choice made signed out goes up while the account has
-    // none of its own; otherwise the account's choice, once it has one, is
-    // mirrored here. With neither, what this device shows stands.
-    if (accountRulers === undefined) return
-    const local = readAnonymousRulers()
-    if (accountRulers === null && local !== null)
-      void convex
-        .mutation(api.preferences.setRulersVisible, { visible: local })
-        .then(() => cacheAccountRulers(local))
-        .catch(() => {
-          // Kept on this device, and offered to the account again next time.
+    // A change made before the account's own settings are known goes up only
+    // from a copy of them: from anything else it would wipe out the rest.
+    if (arrived || keybindPreference.ofAccount())
+      keybindPreference.connect((overrides) =>
+        convex.mutation(api.preferences.setKeybinds, {
+          keybinds: mutable(overrides),
         })
-    else if (accountRulers !== null) cacheAccountRulers(accountRulers)
-  }, [accountRulers, convex])
+      )
+    if (arrived || rulerPreference.ofAccount())
+      rulerPreference.connect((visible) =>
+        convex.mutation(api.preferences.setRulersVisible, { visible })
+      )
+    if (arrived || edgePreference.ofAccount())
+      edgePreference.connect((edges) =>
+        convex.mutation(api.preferences.setPinnedEdges, { edges: [...edges] })
+      )
+    return () => {
+      for (const preference of PREFERENCES) preference.connect(null)
+    }
+  }, [convex, arrived])
 
+  const keybinds = keybindPreference.usePhase()
+  const rulers = rulerPreference.usePhase()
+  const edges = edgePreference.usePhase()
+
+  // Again as each one settles: what came down while a change was on its way up
+  // was passed over.
   useEffect(() => {
-    // Undefined is still loading and null is an account with nothing stored:
-    // either way, what this device has stands. So do unclaimed overrides,
-    // which the claim above mirrors once they are safely in the account.
-    if (remote && Object.keys(readAnonymousKeybinds()).length === 0)
-      cacheAccountKeybinds(parseOverrides(remote.keybinds))
-  }, [remote])
+    // Undefined is still loading, and null an account with nothing stored.
+    if (remote === undefined) return
+    keybindPreference.settle(
+      remote && parseOverrides(remote.keybinds),
+      // Shortcuts made signed out join the account's, which win.
+      async (local) =>
+        parseOverrides(
+          await convex.mutation(api.preferences.claimKeybinds, {
+            keybinds: mutable(local),
+          })
+        )
+    )
+    rulerPreference.settle(remote?.rulersVisible ?? null)
+    edgePreference.settle(
+      remote?.pinnedEdges ? edgesAmong(remote.pinnedEdges) : null
+    )
+  }, [remote, convex, keybinds, rulers, edges])
 
+  const connected = useSyncExternalStore(
+    useCallback((tell) => convex.subscribeToConnectionState(tell), [convex]),
+    () => convex.connectionState().isWebSocketConnected,
+    () => true
+  )
+  const phases = [keybinds, rulers, edges]
+  const waiting = !connected && phases.includes("sending")
+  /** Which wait has gone on too long, by the tries there had been. */
+  const [stalledAt, setStalledAt] = useState<number | null>(null)
+  const [tries, setTries] = useState(0)
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => setStalledAt(tries), PATIENCE_MS)
+    return () => {
+      clearTimeout(timer)
+      setStalledAt(null)
+    }
+  }, [waiting, tries])
+
+  const sync = settingsSync({
+    arrived,
+    phases,
+    stalled: waiting && stalledAt === tries,
+  })
+  const tryAgain = useCallback(() => {
+    for (const preference of PREFERENCES) preference.retry()
+    setTries((count) => count + 1)
+  }, [setTries])
+
+  // What was turned away goes again once the connection is back.
+  useEffect(() => {
+    if (connected) for (const preference of PREFERENCES) preference.retry()
+  }, [connected])
+
+  useEffect(() => reportSettingsSync({ sync, tryAgain }), [sync, tryAgain])
+  useEffect(() => () => reportSettingsSync(null), [])
   return null
 }

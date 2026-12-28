@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushCard } from "./studio-test"
+import { expect, test, openBrushCard, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
 
 /**
@@ -83,19 +83,13 @@ test("with reduced motion a menu fades in and does not travel", async ({
   /** The first frame of a menu's entrance, held by stopping the clock. */
   async function entrance() {
     await openStudio(page)
-    await page.keyboard.press("ControlOrMeta+k")
-    await page
-      .getByRole("combobox", { name: "Search commands" })
-      .fill("preferences")
-    await page.keyboard.press("Enter")
-    const theme = page
-      .getByRole("dialog", { name: "Preferences" })
-      .getByRole("combobox", { name: "Theme" })
-    await expect(theme).toBeVisible()
+    await showLayers(page)
+    const mode = page.getByRole("combobox", { name: "Blend mode" })
+    await expect(mode).toBeVisible()
     const clock = await page.context().newCDPSession(page)
     await clock.send("Animation.enable")
     await clock.send("Animation.setPlaybackRate", { playbackRate: 0 })
-    await theme.focus()
+    await mode.focus()
     await page.keyboard.press("Enter")
     return page.locator('[data-slot="select-content"]').evaluate((element) => {
       const { opacity, transform } = getComputedStyle(element)

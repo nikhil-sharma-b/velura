@@ -5,10 +5,20 @@
  * as `Mod+U` on one machine is the same `mod+u` on the next.
  */
 
+import { v } from "convex/values"
+
 import {
   parseOverrides,
   type KeybindOverrides,
 } from "../../features/commands/lib/overrides"
+
+/** An edge of the studio, as `EDGES` in `studio-edges.ts` names them. */
+export const edgeValidator = v.union(
+  v.literal("left"),
+  v.literal("top"),
+  v.literal("right"),
+  v.literal("bottom")
+)
 
 export function normaliseKeybinds(
   keybinds: Record<string, readonly string[]>

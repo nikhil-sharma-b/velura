@@ -26,12 +26,13 @@ import { ColorPanel } from "@/features/color/components/color-panel"
 import { createLocalPaletteStore } from "@/features/color/lib/local-palette-store"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
 import { CommandPalette } from "@/features/commands/components/command-palette"
-import { PreferencesPanel } from "@/features/commands/components/preferences-panel"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import {
   useKeybindLabel,
   useKeybinds,
 } from "@/features/commands/hooks/use-keybinds"
+import { SettingsDialog } from "@/features/settings/components/settings-dialog"
+import type { SettingsSection } from "@/features/settings/lib/sections"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { useOnline } from "@/hooks/use-online"
 import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
@@ -119,7 +120,6 @@ const PAINTING_PANELS = [
   ...BOTTOM_EDGE_PANELS,
   "brushEditor",
   "layers",
-  "penSettings",
 ] as const
 
 const getInitialSnapshot = () => INITIAL_SNAPSHOT
@@ -327,7 +327,8 @@ export function CanvasHost({
   /** An image is over the canvas and would land if let go of. */
   const [imageOverCanvas, setImageOverCanvas] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  /** The section Settings is open at, or null while it is closed. */
+  const [settings, setSettings] = useState<SettingsSection | null>(null)
   // Zen hides the controls rather than unmounting them, so the panels the
   // artist had open are open again when they come back.
   const [zen, setZen] = useState(false)
@@ -528,22 +529,15 @@ export function CanvasHost({
   // mutation call. That is not data loss: local storage already has the
   // stroke, the flush is replication, and the next session's own flush (idle,
   // its own tab-hide, or a future open) picks up whatever this one missed.
-  // The stored calibration is put back the moment there is an engine to take
-  // it, rather than being read into the panel and waiting for the artist to
-  // touch a control: a pressure curve that has to be re-set to take effect is
-  // one that was not really saved.
+  // The stored calibration is there from the moment there is an engine to take
+  // it, and what Settings changes reaches the next stroke.
+  const { pressureCurve, tiltEnabled } = pen
   useEffect(() => {
-    if (!engine) return
-    void engine.dispatch({
-      type: "setPressureCurve",
-      curve: pen.pressureCurve,
-    })
-    void engine.dispatch({ type: "setTiltEnabled", enabled: pen.tiltEnabled })
-    // Deliberately keyed on the engine alone. This restores what was stored;
-    // the pen settings write to the store and dispatch themselves, and
-    // re-running here on every change would fight the artist's own edit.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine])
+    void engine?.dispatch({ type: "setPressureCurve", curve: pressureCurve })
+  }, [engine, pressureCurve])
+  useEffect(() => {
+    void engine?.dispatch({ type: "setTiltEnabled", enabled: tiltEnabled })
+  }, [engine, tiltEnabled])
 
   useEffect(() => {
     if (!engine) return
@@ -737,7 +731,7 @@ export function CanvasHost({
     occludedRight,
     setSampling: eyedropper.hold,
     togglePalette: () => setPaletteOpen((open) => !open),
-    openPreferences: () => setPreferencesOpen(true),
+    openSettings: setSettings,
     toggleZen: () => setZen((on) => !on),
     toggleEdges: () => edges.toggleAll(),
     toggleShareExport: () => openShareExport(!openPanels.shareExport),
@@ -775,11 +769,11 @@ export function CanvasHost({
   const vectorBarUp =
     !isSelectionTool(snapshot.tool) &&
     (onVectorLayer || isVectorTool(snapshot.tool))
-  // The artist's own keybinds over the defaults. While preferences are open
-  // the keys are being rebound, not used.
+  // The artist's own keybinds over the defaults. While Settings is open the
+  // keys are being rebound, not used.
   const commands = useBoundRegistry(studioCommands)
   const brushKey = useKeybindLabel(commands, "tool.brush")
-  useKeybinds(commands, commandContext, !preferencesOpen)
+  useKeybinds(commands, commandContext, settings === null)
 
   /**
    * Frames the document the first time it is ready to be looked at.
@@ -1233,7 +1227,6 @@ export function CanvasHost({
             onPickBrush={pickUp}
             vectorBrushLibrary={vectorBrushLibrary}
             vectorBrushStore={vectorBrushStore}
-            penStore={penStore}
             onSizing={setSizing}
             onEditBrush={openBrushEditor}
             brushDotRef={brushDot}
@@ -1424,10 +1417,11 @@ export function CanvasHost({
           )
         }
       />
-      <PreferencesPanel
-        defaults={studioCommands}
-        open={preferencesOpen}
-        onOpenChange={setPreferencesOpen}
+      <SettingsDialog
+        section={settings}
+        onSectionChange={setSettings}
+        commands={studioCommands}
+        pen={penStore}
       />
       <CommandPalette
         registry={commands}

@@ -327,8 +327,8 @@ test("the edge's row stays where it is, whatever is in the hand", async ({
         })
       )
   const brush = await places()
-  // Pin, brush, five swatches, dot; the pen's settings; fit to screen.
-  expect(brush).toHaveLength(10)
+  // Pin, brush, five swatches, dot; fit to screen.
+  expect(brush).toHaveLength(9)
   for (const [role, tool] of [
     ["button", "Eraser tool"],
     ["button", "Smudge tool"],

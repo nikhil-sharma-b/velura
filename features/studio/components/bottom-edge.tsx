@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentProps, ReactNode, Ref } from "react"
+import type { ReactNode, Ref } from "react"
 
 import type { EngineSnapshot } from "@/engine"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
@@ -11,7 +11,6 @@ import type { StudioEdges } from "../lib/use-studio-edges"
 import { BrushDot, type BrushDotProps } from "./brush-dot"
 import { CurrentBrush, type CurrentBrushProps } from "./current-brush"
 import { ColourSwatches } from "./colour-swatches"
-import { QuickSettings } from "./quick-settings"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { ViewControls } from "./view-controls"
 
@@ -36,13 +35,11 @@ export function BottomEdge({
   onSizing,
   onEditBrush,
   brushDotRef,
-  penStore,
   covered,
   off,
   ...brushes
 }: Omit<CurrentBrushProps, "open" | "setOpen" | "snapshot"> &
-  Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> &
-  Pick<ComponentProps<typeof QuickSettings>, "penStore"> & {
+  Omit<BrushDotProps, "open" | "ref" | "setOpen" | "snapshot"> & {
     snapshot: EngineSnapshot
     palettes: PaletteStore
     open: OpenPanels
@@ -62,22 +59,6 @@ export function BottomEdge({
   }) {
   return (
     <StudioEdge edge="bottom" edges={edges}>
-      {/* Clear of the corner, where Next puts its badge in development. */}
-      <div
-        inert={off}
-        className={cn(
-          "absolute bottom-9 left-18 flex h-8 items-center motion-safe:transition-opacity",
-          off && "opacity-30"
-        )}
-      >
-        <QuickSettings
-          engine={engine}
-          snapshot={snapshot}
-          open={open}
-          setOpen={setOpen}
-          penStore={penStore}
-        />
-      </div>
       <div
         inert={off}
         className={cn(
