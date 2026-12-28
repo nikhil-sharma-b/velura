@@ -63,7 +63,9 @@ describe("share links", () => {
       documentId,
     })
 
+    const label = { name: "Sea study", width: 1200, height: 800 }
     expect(await t.query(api.shareLinks.publicView, { token })).toEqual({
+      ...label,
       previewVersion: 1,
     })
 
@@ -71,6 +73,7 @@ describe("share links", () => {
       ctx.db.patch(documentId, { previewVersion: 2 })
     )
     expect(await t.query(api.shareLinks.publicView, { token })).toEqual({
+      ...label,
       previewVersion: 2,
     })
   })

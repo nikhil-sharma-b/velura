@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 
+import { SharedView } from "@/features/library/components/shared-view"
 import { APP_NAME } from "@/lib/constants"
 import { getPublicShare } from "@/lib/public-share"
 
@@ -42,21 +43,14 @@ export default async function SharePage({ params }: SharePageProps) {
   const share = await getPublicShare(token)
   if (share === null) notFound()
 
+  // The image endpoint proxies only the flattened PNG. This page deliberately
+  // does not mount the studio, Convex auth, WebGPU, or document loaders.
   return (
-    <main className="flex min-h-svh flex-col bg-background text-foreground">
-      <header className="border-b border-border px-5 py-4">
-        <h1 className="font-heading text-2xl">Shared from {APP_NAME}</h1>
-      </header>
-      <div className="flex flex-1 items-center justify-center p-4 sm:p-8">
-        {/* This endpoint proxies only the flattened PNG. It deliberately does
-            not mount the studio, Convex auth, WebGPU, or document loaders. */}
-        {/* oxlint-disable-next-line next/no-img-element */}
-        <img
-          src={`/s/${encodeURIComponent(token)}/image?v=${share.previewVersion}`}
-          alt="Shared artwork"
-          className="max-h-[calc(100svh-7rem)] max-w-full rounded-lg object-contain shadow-2xl dark:shadow-black/60"
-        />
-      </div>
-    </main>
+    <SharedView
+      name={share.name}
+      width={share.width}
+      height={share.height}
+      src={`/s/${encodeURIComponent(token)}/image?v=${share.previewVersion}`}
+    />
   )
 }
