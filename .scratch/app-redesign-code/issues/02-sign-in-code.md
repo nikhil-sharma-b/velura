@@ -12,4 +12,4 @@
 - [ ] Sign-in body copy becomes "Your drawings follow you to every device you sign in on." and the code-sent helper "New code sent to <email>."
 - [ ] Sign out in the avatar's menu, landing on sign-in with "You are signed out. Your documents stay in your account." and the address kept
 - [ ] Email and code fields swap the hairline for ink-2 on hover, and the caret and vermilion ring appear on focus (29a–b); Send a new code shows the ring on keyboard focus and does not change on hover while it counts down (29c–d)
-- [ ] Account menu: keyboard focus moves from the avatar to Sign out (29e); the avatar's hover adds ink 6% (29f); hover and focus show the tooltip "Account"
+- [ ] Account menu: keyboard focus moves from the avatar to Sign out (29e); the avatar's hover adds ink 6% (29f); hover and focus show the tooltip "Account" (the tooltip is done in 35)

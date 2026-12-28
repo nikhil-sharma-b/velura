@@ -112,7 +112,7 @@ export function BarEnd({ children }: { children: ReactNode }) {
   return (
     <div className="ml-auto flex min-w-0 shrink! items-center *:shrink-0 max-[684px]:hidden">
       <BarDivider />
-      <span className="w-2.5 min-w-1.75 shrink!" />
+      <span className="w-2.5 min-w-1 shrink!" />
       {children}
     </div>
   )

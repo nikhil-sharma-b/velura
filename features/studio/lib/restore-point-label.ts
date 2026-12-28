@@ -93,7 +93,7 @@ export function groupRestorePointsByDay<T extends { createdAt: number }>(
   return groups
 }
 
-function calendarDaysBetween(from: number, to: number): number {
+export function calendarDaysBetween(from: number, to: number): number {
   return Math.round((startOfDay(to) - startOfDay(from)) / DAY_MS)
 }
 

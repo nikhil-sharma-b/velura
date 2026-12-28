@@ -141,15 +141,20 @@ export async function fakeAccount(
       version = { ...version, ...to, ts: timestamp(++clock) }
       const endVersion = version
       const answered = await Promise.all(
-        [...queries].map(async ([queryId, { name, args }]) => ({
-          type: "QueryUpdated",
-          queryId,
-          value: await answer(name, args),
-          logLines: [],
-          journal: null,
-        }))
+        [...queries].map(async ([queryId, { name, args }]) => {
+          const said = { queryId, logLines: [], journal: null }
+          try {
+            const value = await answer(name, args)
+            return { ...said, type: "QueryUpdated", value }
+          } catch (error) {
+            const errorMessage = String(error)
+            return { ...said, type: "QueryFailed", errorMessage }
+          }
+        })
       )
-      const modifications = answered.filter(({ value }) => value !== LATER)
+      const modifications = answered.filter(
+        (said) => !("value" in said && said.value === LATER)
+      )
       send({ type: "Transition", startVersion, endVersion, modifications })
     }
     // One message at a time, as the account takes them.
