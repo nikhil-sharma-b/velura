@@ -24,6 +24,9 @@ beforeEach(() => {
   globalThis.localStorage = storage
   edgePreference.connect(null)
   edgePreference.forget()
+  // The files share one process, and a choice made in another with no storage
+  // is still held in memory: writing one over it and clearing that forgets it.
+  edgePreference.write([])
   entries.clear()
 })
 

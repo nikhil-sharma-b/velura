@@ -22,6 +22,9 @@ globalThis.localStorage = {
 beforeEach(() => {
   connect(null)
   forget()
+  // The files share one process, and a choice made in another with no storage
+  // is still held in memory: writing one over it and clearing that forgets it.
+  writeKeybindOverrides({})
   entries.clear()
 })
 
