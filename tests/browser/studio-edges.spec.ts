@@ -484,11 +484,11 @@ test("a finger held by an edge leaves an unfinished path as it was", async ({
   await page.keyboard.press("p")
   await page.mouse.click(600, 400)
   await page.mouse.click(700, 450)
-  const finish = page.getByRole("button", { name: "Finish open path" })
-  await expect(finish).toBeEnabled()
+  const last = page.getByTestId("pen-current")
+  await expect(last).toHaveAttribute("d", /\S/)
   await holdByLeftEdge(page)
   await page.waitForTimeout(300)
-  await expect(finish).toBeEnabled()
+  await expect(last).toHaveAttribute("d", /\S/)
 })
 
 test("a finger that moves off from an edge paints from where it landed", async ({

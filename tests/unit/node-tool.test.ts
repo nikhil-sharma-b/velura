@@ -6,6 +6,7 @@ import {
   dragNode,
   editNode,
   handlesShown,
+  insertPoint,
   nodeCommand,
   pressNode,
   pruneNodes,
@@ -518,4 +519,41 @@ test("Shift+click on a segment or fill adds its path and keeps the nodes", () =>
   expect(
     press(s, { x: 350, y: 40 }, { selection: ["a"], nodes, shift: true })
   ).toMatchObject({ kind: "select", selection: ["a", "b"], nodes })
+})
+
+test("a double-click would add a node on the segment under it, not on what can be taken hold of", () => {
+  const path = triangle("a", 10)
+  const at = (x: number, y: number, nodes: VectorNode[] = []) =>
+    insertPoint([path], nodes, { x, y }, 6)
+
+  // On the top side, 4 px off it, in the path's own place.
+  const point = at(60, 4)!
+  expect(point.x).toBeCloseTo(60)
+  expect(point.y).toBeCloseTo(0)
+  expect(at(60, 20)).toBeNull()
+  // The anchor at its end is dragged instead.
+  expect(at(12, 1)).toBeNull()
+
+  // So is a handle, while its node's are shown.
+  const bent = structuredClone(path) as VectorObject
+  if (bent.geometry.kind !== "path") throw new Error("a path")
+  const [first, ...rest] = bent.geometry.nodes
+  const withHandle: VectorObject = {
+    ...bent,
+    geometry: {
+      ...bent.geometry,
+      nodes: [{ ...first, out: { x: 40, y: 0 } }, ...rest],
+    },
+  }
+  expect(insertPoint([withHandle], [], { x: 50, y: 0 }, 6)).not.toBeNull()
+  expect(
+    insertPoint([withHandle], [node("a", 0)], { x: 50, y: 0 }, 6)
+  ).toBeNull()
+})
+
+test("the path on top is the one a node would be added to", () => {
+  const under = triangle("under")
+  const over = triangle("over", 0)
+  const raised: VectorObject = { ...over, transform: [1, 0, 0, 1, 0, 3] }
+  expect(insertPoint([under, raised], [], { x: 50, y: 1 }, 6)?.y).toBeCloseTo(3)
 })

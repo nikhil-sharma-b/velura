@@ -18,7 +18,7 @@ const DRAG_PER_STEP = 8
 const TIP = { min: 1, max: 400, step: 1 } as const
 export const LARGEST_TIP = TIP.max
 /** An outline's width, in document pixels. */
-const OUTLINE = { min: 1, max: 64, step: 1 } as const
+export const OUTLINE_WIDTH = { min: 1, max: 64, step: 1 } as const
 
 type Range = Readonly<{ value: number; min: number; max: number; step: number }>
 
@@ -49,6 +49,13 @@ export const shapeStyleOf = (
 ): ShapeStyle =>
   snapshot.selectionStyle ?? toolShapeStyle(snapshot.tool, snapshot.shapeStyle)
 
+/**
+ * What the next shape is given, as the vector bar shows it. A line takes no
+ * fill, but is always outlined; the fill set stays set for the shapes after.
+ */
+export const nextShapeStyle = (tool: Tool, style: ShapeStyle): ShapeStyle =>
+  tool === "line" && !style.stroke ? { ...style, stroke: true } : style
+
 /** What a mark lands in: the active layer's mask, its shapes, or its paint. */
 export function markTarget({
   activeLayerId,
@@ -72,7 +79,7 @@ export function toolSize(snapshot: HandSettings): ToolNumber {
   if (isVectorTool(snapshot.tool)) {
     const { stroke, strokeWidth } = shapeStyleOf(snapshot)
     return {
-      ...OUTLINE,
+      ...OUTLINE_WIDTH,
       // The vector brush draws nothing else, so there it is simply its size.
       label: snapshot.tool === "pressure" ? "Size" : "Outline width",
       value: strokeWidth,

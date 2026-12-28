@@ -1,6 +1,14 @@
 "use client"
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { createPortal } from "react-dom"
 
 import type {
@@ -11,9 +19,7 @@ import type {
   SnapTargets,
 } from "@/engine"
 import {
-  canJoin,
   docToScreen,
-  handlesShown,
   placementExtent,
   resolveSnap,
   handlePoints,
@@ -26,19 +32,10 @@ import {
   type PlacementHandle,
   type ViewMatrix,
 } from "@/engine"
-import { Button } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { KeybindHint } from "@/features/commands/components/keybind-hint"
-import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
-import { cn } from "@/lib/utils"
 
+import { boxCorners, grownCorners, svgPoints, unit } from "../lib/box-corners"
 import { writeNumber } from "../lib/number-text"
 import { degreesOf } from "../lib/placement-readout"
-import { studioCommands } from "../lib/studio-commands"
 import { CanvasPill } from "./canvas-pill"
 import { GuideLine } from "./guide-line"
 import { TransformBar } from "./transform-bar"
@@ -63,8 +60,8 @@ const COARSE_NUDGE = 10
 const SNAP_STEP = Math.PI / 12
 /** How near an edge or centre a drag is pulled onto it, in CSS pixels (15). */
 const SNAP_REACH = 6
-/** Behind every path control, whatever colour the artwork under it. */
-const NODE_HALO = "#fff"
+/** How far off what it is round a selection's box is. */
+const SELECTION_GAP = 4
 /** How far off the top edge the middle of the grip that turns the box is. */
 const GRIP_GAP = 28.5
 /** The line up to it, which stops short of the middle. */
@@ -195,62 +192,86 @@ export function LayerTransform(props: TransformProps) {
   )
 }
 
-/** The selected objects stay visible before their transform is opened. */
-export function VectorSelection({
+/** A corner taken hold of while there was no box yet to scale by it. */
+type Taken = { handle: PlacementHandle; pointerId: number }
+
+/** The corners of a selection's box, in the order `boxCorners` has them. */
+const CORNERS = [
+  "top-left",
+  "top-right",
+  "bottom-right",
+  "bottom-left",
+] as const satisfies readonly PlacementHandle[]
+
+/**
+ * The selected objects, boxed a little way off. Taking hold of a corner is how
+ * the box they are moved, scaled and turned by is brought up.
+ */
+function VectorSelection({
   engine,
   snapshot,
   canvas,
-}: {
-  engine: Engine
-  snapshot: EngineSnapshot
-  canvas: HTMLCanvasElement | null
-}) {
+  onTake,
+}: Omit<TransformProps, "barSlot"> & { onTake(taken: Taken): void }) {
   const { toCss } = useDocumentToCss(canvas, snapshot)
   const box = snapshot.vectorSelectionBounds
-  if (!box || snapshot.vectorTransform || snapshot.tool !== "objectSelect")
-    return null
-  const points = [
-    toCss({ x: box.x, y: box.y }),
-    toCss({ x: box.x + box.width, y: box.y }),
-    toCss({ x: box.x + box.width, y: box.y + box.height }),
-    toCss({ x: box.x, y: box.y + box.height }),
-  ]
+  if (!box || snapshot.tool !== "objectSelect") return null
+  const corners = boxCorners(box).map(toCss)
+  const outline = svgPoints(grownCorners(corners, SELECTION_GAP - 0.5))
+  const across = unit(corners[0], corners[1])
   return (
     <svg
-      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      data-testid="vector-selection"
       aria-label="Selected vector objects"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
     >
-      <polygon
-        points={points.map((p) => `${p.x},${p.y}`).join(" ")}
-        fill="none"
-        stroke="var(--primary)"
-        strokeWidth={1}
-        strokeDasharray="4 3"
-      />
-      <circle
-        cx={points[0].x}
-        cy={points[0].y}
-        r={5}
-        fill="var(--primary)"
-        className="pointer-events-auto cursor-move"
-        aria-label="Transform selected objects"
-        onPointerDown={() =>
-          void engine.dispatch({ type: "beginVectorTransform" })
-        }
-      />
+      <polygon points={outline} className="fill-none stroke-ink" />
+      <OffPaper snapshot={snapshot} toCss={toCss}>
+        <polygon points={outline} />
+      </OffPaper>
+      {grownCorners(corners, SELECTION_GAP).map((at, index) => (
+        <Handle
+          key={CORNERS[index]}
+          data-testid={`selection-handle-${CORNERS[index]}`}
+          at={at}
+          angle={(Math.atan2(across.y, across.x) * 180) / Math.PI}
+          cursor="pointer"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            onTake({ handle: CORNERS[index], pointerId: event.pointerId })
+            void engine.dispatch({ type: "beginVectorTransform" })
+          }}
+        >
+          <SquareMark />
+        </Handle>
+      ))}
     </svg>
   )
 }
 
+/** The selected objects' own box, and once it is up the one that moves them. */
 export function VectorTransform(props: TransformProps) {
+  const [taken, setTaken] = useState<Taken | null>(null)
   const transform = props.snapshot.vectorTransform
-  if (!transform) return null
+  // Let go before the box came up, the press only brings it up.
+  useEffect(() => {
+    const letGo = () => setTaken(null)
+    window.addEventListener("pointerup", letGo)
+    window.addEventListener("pointercancel", letGo)
+    return () => {
+      window.removeEventListener("pointerup", letGo)
+      window.removeEventListener("pointercancel", letGo)
+    }
+  }, [])
+  if (!transform) return <VectorSelection {...props} onTake={setTaken} />
   return (
     <TransformBox
       {...props}
       placement={transform.placement}
       snapTargets={transform.snapTargets}
       subject="objects"
+      taken={taken}
       commands={{
         adjust: "adjustVectorPlacement",
         commit: "commitVectorTransform",
@@ -268,12 +289,15 @@ function TransformBox({
   placement,
   snapTargets,
   subject,
+  taken,
   commands,
   detail,
 }: TransformProps & {
   placement: ImagePlacement
   snapTargets: SnapTargets
   subject: "image" | "layer" | "selection" | "objects"
+  /** The corner the hand already has hold of as the box comes up, if any. */
+  taken?: Taken | null
   commands: {
     adjust:
       | "adjustImageTransform"
@@ -294,13 +318,12 @@ function TransformBox({
   const drag = useRef<Drag | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
-  const offPaper = useId()
   /** The lines a drag is snapped onto right now, drawn as guides. */
   const [guides, setGuides] = useState<Snap["guides"] | null>(null)
   /** Those it last was, which mark the corners that lie on them after it. */
   const [landed, setLanded] = useState<Snap["guides"] | null>(null)
   /** The handle the hand has hold of, if it is scaling the box. */
-  const [holding, setHolding] = useState<PlacementHandle | null>(null)
+  const [holding, setHolding] = useState(taken?.handle ?? null)
   /** Where the pointer is while it turns the box, for the angle beside it. */
   const [turningAt, setTurningAt] = useState<Point | null>(null)
 
@@ -319,9 +342,14 @@ function TransformBox({
   // The box takes the keyboard as soon as it appears: the arrow keys are how
   // a placement is put exactly where it belongs, and hunting for something to
   // click first would be in the way of that.
+  useEffect(() => box.current?.focus(), [])
+
+  // A press that began on a selection's handle, gone now, goes on in here.
   useEffect(() => {
-    box.current?.focus()
-  }, [])
+    if (!taken) return
+    box.current?.setPointerCapture(taken.pointerId)
+    drag.current = { kind: "scale", handle: taken.handle }
+  }, [taken])
 
   /** Where the pointer is over the canvas, in CSS pixels. */
   const pointerAt = (event: { clientX: number; clientY: number }): Point => {
@@ -424,15 +452,6 @@ function TransformBox({
   const commit = () => void engine.dispatch({ type: commands.commit })
   const cancel = () => void engine.dispatch({ type: commands.cancel })
 
-  const paperEdge = [
-    { x: 0, y: 0 },
-    { x: snapshot.width, y: 0 },
-    { x: snapshot.width, y: snapshot.height },
-    { x: 0, y: snapshot.height },
-  ].map((corner) => {
-    const { x, y } = toCss(corner)
-    return `${x},${y}`
-  })
   const handles = handlePoints(placement)
   const { at, outline, stem, grip, angle } = boxMarks(placement, toCss)
   /** On a line the box was snapped to, whichever way it runs. */
@@ -543,22 +562,14 @@ function TransformBox({
           data-testid="transform-pivot"
           className="fill-none stroke-ink"
         />
-        {/* Past the painting's edge the box lies on the surround, which is the
-            theme's: ink against the paper would be lost on it in dark. */}
-        <clipPath id={offPaper}>
-          <path
-            clipRule="evenodd"
-            d={`M-1e5,-1e5H1e5V1e5H-1e5ZM${paperEdge.join("L")}Z`}
-          />
-        </clipPath>
-        <g
+        <OffPaper
+          snapshot={snapshot}
+          toCss={toCss}
           data-testid="transform-box-off-paper"
-          clipPath={`url(#${offPaper})`}
-          className="fill-none stroke-(--surround-ink)"
         >
           <path d={`M${outline}Z${stem}`} />
           <circle cx={at.centre.x} cy={at.centre.y} r={4.5} />
-        </g>
+        </OffPaper>
         <Handle
           data-testid="transform-handle-rotate"
           at={grip}
@@ -592,7 +603,7 @@ function TransformBox({
                 begin(event, { kind: "scale", handle: name })
               }}
             >
-              <rect x={-3.5} y={-3.5} width={7} height={7} />
+              <SquareMark />
               {snapped && (
                 <path
                   d="M0-4.24L4.24 0L0 4.24L-4.24 0Z"
@@ -694,10 +705,44 @@ function boxMarks(placement: ImagePlacement, toCss: (point: Point) => Point) {
   }
 }
 
-/** One pixel's step from one point towards another, or none if they meet. */
-function unit(from: Point, to: Point): Point {
-  const length = Math.hypot(to.x - from.x, to.y - from.y) || 1
-  return { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+/** The 8 px square a box is taken hold of by, about its middle. */
+const SquareMark = () => <rect x={-3.5} y={-3.5} width={7} height={7} />
+
+/**
+ * What of a box is past the painting's edge, drawn again: there it lies on the
+ * surround, which is the theme's, and ink against the paper would be lost on
+ * that in dark.
+ */
+function OffPaper({
+  snapshot,
+  toCss,
+  children,
+  ...props
+}: React.ComponentProps<"g"> & {
+  snapshot: Pick<EngineSnapshot, "width" | "height">
+  toCss(point: Point): Point
+  children: ReactNode
+}) {
+  const id = useId()
+  const { width, height } = snapshot
+  const paper = boxCorners({ x: 0, y: 0, width, height }).map(toCss)
+  return (
+    <>
+      <clipPath id={id}>
+        <path
+          clipRule="evenodd"
+          d={`M-1e5,-1e5H1e5V1e5H-1e5ZM${svgPoints(paper)}Z`}
+        />
+      </clipPath>
+      <g
+        clipPath={`url(#${id})`}
+        className="fill-none stroke-(--surround-ink)"
+        {...props}
+      >
+        {children}
+      </g>
+    </>
+  )
 }
 
 /** A handle, drawn about its middle and easier to take hold of than to see. */
@@ -729,285 +774,5 @@ function Handle({
       />
       {children}
     </g>
-  )
-}
-
-/** The engine owns pointer input; this overlay only displays editable nodes. */
-export function VectorNodes({
-  engine,
-  snapshot,
-  canvas,
-}: {
-  engine: Engine
-  snapshot: EngineSnapshot
-  canvas: HTMLCanvasElement | null
-}) {
-  const { toCss } = useDocumentToCss(canvas, snapshot)
-  const overlay = useRef<SVGSVGElement>(null)
-  useEffect(() => {
-    return engine.observeVectorControls((objects, penNodes) => {
-      const svg = overlay.current
-      if (!svg) return
-      const paths =
-        snapshot.tool === "pen"
-          ? [
-              {
-                id: "draft",
-                transform: [1, 0, 0, 1, 0, 0] as const,
-                nodes: penNodes,
-                object: null,
-              },
-            ]
-          : objects.flatMap((o) =>
-              o.geometry.kind === "path"
-                ? [
-                    {
-                      id: o.id,
-                      transform: o.transform,
-                      nodes: o.geometry.nodes,
-                      object: o,
-                    },
-                  ]
-                : []
-            )
-      const fragment = document.createDocumentFragment()
-      const element = (
-        tag: "line" | "circle" | "rect" | "polygon",
-        attributes: Record<string, string | number>
-      ) => {
-        const node = document.createElementNS("http://www.w3.org/2000/svg", tag)
-        for (const [key, value] of Object.entries(attributes))
-          node.setAttribute(key, String(value))
-        fragment.appendChild(node)
-      }
-      // Each control is drawn over a white halo, so it reads on dark ink
-      // as well as light: the artwork can be any colour, the halo cannot.
-      const haloed = (
-        tag: "line" | "circle" | "rect" | "polygon",
-        attributes: Record<string, string | number>
-      ) => {
-        element(tag, {
-          ...attributes,
-          fill: tag === "line" ? "none" : NODE_HALO,
-          stroke: NODE_HALO,
-          "stroke-width": 3,
-        })
-        element(tag, attributes)
-      }
-      for (const path of paths) {
-        const [a, b, c, d, e, f] = path.transform
-        const screen = (p: { x: number; y: number }) =>
-          toCss({ x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f })
-        path.nodes.forEach((node, index) => {
-          const anchor = screen(node)
-          // The pen shows every handle it is drawing; the node tool only
-          // those of the selected nodes and their neighbours, as Inkscape.
-          const handles =
-            !path.object ||
-            handlesShown(path.object, index, snapshot.vectorNodes)
-          for (const handle of handles ? [node.in, node.out] : []) {
-            if (!handle) continue
-            const point = screen(handle)
-            haloed("line", {
-              x1: anchor.x,
-              y1: anchor.y,
-              x2: point.x,
-              y2: point.y,
-              stroke: "var(--primary)",
-              "stroke-width": 1,
-            })
-            haloed("circle", {
-              cx: point.x,
-              cy: point.y,
-              r: 3,
-              fill: NODE_HALO,
-              stroke: "var(--primary)",
-            })
-          }
-          const selected = snapshot.vectorNodes.some(
-            (n) => n.objectId === path.id && n.index === index
-          )
-          // Each type its own marker, as Inkscape: a cusp a diamond, a
-          // smooth node a square, a symmetric one a square with a dot, an
-          // auto node a circle.
-          const paint = {
-            fill: selected ? "var(--primary)" : NODE_HALO,
-            stroke: "var(--primary)",
-          }
-          const { x, y } = anchor
-          if (node.type === "cusp")
-            haloed("polygon", {
-              points: `${x},${y - 5} ${x + 5},${y} ${x},${y + 5} ${x - 5},${y}`,
-              ...paint,
-            })
-          else if (node.type === "auto")
-            haloed("circle", { cx: x, cy: y, r: 4, ...paint })
-          else
-            haloed("rect", {
-              x: x - 4,
-              y: y - 4,
-              width: 8,
-              height: 8,
-              ...paint,
-            })
-          if (node.type === "symmetric")
-            element("circle", {
-              cx: x,
-              cy: y,
-              r: 1.5,
-              fill: selected ? NODE_HALO : "var(--primary)",
-            })
-        })
-      }
-      svg.replaceChildren(fragment)
-    })
-  }, [engine, snapshot.tool, snapshot.vectorNodes, toCss])
-  if (snapshot.tool !== "node" && snapshot.tool !== "pen") return null
-  return (
-    <>
-      <svg
-        ref={overlay}
-        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-        aria-label="Path anchors and handles"
-      />
-      <ToolHint>
-        {snapshot.tool === "pen" ? (
-          <>
-            <span>Click anchors · drag handles · click first to close</span>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={snapshot.penNodes.length < 2}
-              onClick={() => void engine.dispatch({ type: "finishPenPath" })}
-            >
-              Finish open path
-            </Button>
-          </>
-        ) : (
-          <>
-            <span>
-              {snapshot.vectorHandleHeld
-                ? "Ctrl snaps to 15° · Alt keeps the length · Shift mirrors a cusp · Ctrl+click retracts"
-                : "Click or drag to select nodes · Shift adds · double-click a segment to add · Shift+drag a bare anchor pulls a handle"}
-            </span>
-            <span className="text-muted-foreground tabular-nums">
-              {nodeCount(snapshot)}
-            </span>
-            <JoinButtons engine={engine} snapshot={snapshot} />
-          </>
-        )}
-      </ToolHint>
-    </>
-  )
-}
-
-/**
- * Join and join-with-segment, shown while the selection has ends to join:
- * two open curves, one to close, or two end nodes (Shift+J, Alt+J).
- */
-function JoinButtons({
-  engine,
-  snapshot,
-}: {
-  engine: Engine
-  snapshot: EngineSnapshot
-}) {
-  const commands = useBoundRegistry(studioCommands)
-  const able = (mode: "merge" | "segment") =>
-    canJoin(
-      snapshot.vectorPaths,
-      snapshot.vectorNodes,
-      mode,
-      snapshot.vectorSelection
-    )
-  const merge = able("merge"),
-    segment = able("segment")
-  if (!merge && !segment) return null
-  return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            size="sm"
-            variant="outline"
-            aria-disabled={!merge}
-            onClick={() => void engine.dispatch({ type: "joinVectorNodes" })}
-          >
-            Join
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {merge ? (
-            <KeybindHint registry={commands} id="node.join" />
-          ) : (
-            "Select two path ends"
-          )}
-        </TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            size="sm"
-            variant="outline"
-            aria-disabled={!segment}
-            onClick={() =>
-              void engine.dispatch({ type: "joinVectorNodes", segment: true })
-            }
-          >
-            Join with segment
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {segment ? (
-            <KeybindHint registry={commands} id="node.joinWithSegment" />
-          ) : (
-            "Select two path ends"
-          )}
-        </TooltipContent>
-      </Tooltip>
-    </>
-  )
-}
-
-/** "3 of 12 nodes selected", over the paths being edited. */
-function nodeCount(snapshot: EngineSnapshot) {
-  const total = snapshot.vectorPaths.reduce(
-    (sum, o) =>
-      sum + (o.geometry.kind === "path" ? o.geometry.nodes.length : 0),
-    0
-  )
-  return total
-    ? `${snapshot.vectorNodes.length} of ${total} nodes selected`
-    : "No path selected"
-}
-
-/** How a polygon is closed, shown while the tool is in the hand. */
-export function PolygonHint({ snapshot }: { snapshot: EngineSnapshot }) {
-  if (snapshot.tool !== "polygon") return null
-  return (
-    <ToolHint inert>
-      Click corners · click the first, double-click or press Enter to close
-    </ToolHint>
-  )
-}
-
-/** The bar above the bottom edge that says how the tool in the hand is used. */
-function ToolHint({
-  children,
-  inert = false,
-}: {
-  children: React.ReactNode
-  /** Words only, so clicks pass through it to the canvas. */
-  inert?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        "absolute bottom-20 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg raised p-2 text-xs max-[940px]:bottom-32",
-        inert && "pointer-events-none"
-      )}
-    >
-      {children}
-    </div>
   )
 }

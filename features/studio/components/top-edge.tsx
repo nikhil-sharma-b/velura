@@ -64,7 +64,7 @@ export function TopEdge({
   onSyncFailureSeen(): void
   /** The brush editor lies over the controls at the right. */
   covered: boolean
-  /** The selection tools' bar, or a box's, is at the middle of the top. */
+  /** A tool's bar, or a box's, is at the middle of the top. */
   barUp: boolean
   historyOpen: boolean
   /** A version is being opened or taken back, so the document must hold still. */

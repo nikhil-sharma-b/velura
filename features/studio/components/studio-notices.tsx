@@ -26,8 +26,8 @@ export function StudioNotices({
 }) {
   return (
     // Below the top edge's controls where the window is too narrow to sit
-    // between them. The selection tools' bar and the box's fit from 1280 up,
-    // as the top edge makes room for them.
+    // between them. A tool's bar and the box's fit from 1280 up, as the top
+    // edge makes room for them.
     <div className="pointer-events-none absolute top-[calc(--spacing(19)+var(--rulers))] left-1/2 flex w-max max-w-[calc(100vw-3rem)] -translate-x-1/2 flex-col items-center gap-2 min-[1280px]:has-data-studio-bar:top-[calc(--spacing(7)+var(--rulers))] min-[1440px]:top-[calc(--spacing(7)+var(--rulers))]">
       {bar}
       {snapshot.loading && (

@@ -246,6 +246,12 @@ function onSelectedSegments(command: EngineCommand): Rule {
   }
 }
 
+/** The pen has a path under way with enough of it to be left open. */
+function penPathOpen(engine: Engine | null) {
+  const snapshot = engine?.getSnapshot()
+  return snapshot?.tool === "pen" && snapshot.penNodes.length >= 2
+}
+
 /** `command` with nodes selected, else what `otherwise` does. */
 function nodesOr(command: EngineCommand | Rule, otherwise: Rule): Rule {
   const nodes = "type" in command ? onSelectedNodes(command) : command
@@ -668,19 +674,19 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Tools",
       ...dispatching({ type: "finishPenPath" }),
       unavailable: ({ engine }) =>
-        engine?.getSnapshot().tool === "pen" &&
-        engine.getSnapshot().penNodes.length >= 2
-          ? undefined
-          : "Needs the pen tool and an open path",
+        penPathOpen(engine) ? undefined : "Needs the pen tool and an open path",
     },
     {
       id: "path.closePolygon",
       label: "Close polygon",
       category: "Tools",
       keybinds: ["enter"],
-      ...dispatching({ type: "closePolygon" }),
+      // Enter ends what is being drawn: with the pen, a path left open.
+      ...dispatching(({ engine }) => ({
+        type: penPathOpen(engine) ? "finishPenPath" : "closePolygon",
+      })),
       unavailable: ({ engine }) =>
-        engine?.getSnapshot().tool === "polygon"
+        engine?.getSnapshot().tool === "polygon" || penPathOpen(engine)
           ? undefined
           : "Needs the polygon tool",
     },

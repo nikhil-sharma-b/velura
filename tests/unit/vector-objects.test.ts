@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import {
+  keepingPaints,
+  paintsOf,
   selectionStyle,
   selectObjects,
   transformObjects,
@@ -128,5 +130,49 @@ describe("selectionStyle", () => {
     expect(
       selectionStyle(outlined, ["outlined", "ellipse"], fallback)?.fillColor
     ).toBe("#ff0000")
+  })
+})
+
+describe("a paint that is turned off", () => {
+  const painted = scene.objects[0].style
+  const off = keepingPaints(painted, { ...painted, fill: null })
+
+  test("is remembered with the style, not written in it", () => {
+    expect(off).toEqual({ fill: null, stroke: null })
+    expect(paintsOf(off).fill).toEqual(painted.fill)
+    expect(paintsOf({ fill: null, stroke: null }).fill).toBeNull()
+  })
+
+  test("is still remembered after the other is changed", () => {
+    const stroke = {
+      color: "#0000ff",
+      opacity: 1,
+      width: 3,
+      cap: "round" as const,
+      join: "round" as const,
+      miterLimit: 4,
+    }
+    const outlined = keepingPaints(off, { fill: null, stroke })
+    const neither = keepingPaints(outlined, { fill: null, stroke: null })
+    expect(paintsOf(neither)).toEqual({ fill: painted.fill, stroke })
+  })
+
+  test("is what the style panel shows, as off", () => {
+    const style = selectionStyle(
+      { objects: [{ ...scene.objects[0], style: off }] },
+      ["ellipse"],
+      {
+        fill: true,
+        stroke: true,
+        strokeWidth: 4,
+        strokeCap: "butt",
+        strokeJoin: "miter",
+        fillColor: "#00ff00",
+        strokeColor: null,
+        opacity: 1,
+      }
+    )
+    expect(style?.fill).toBe(false)
+    expect(style?.fillColor).toBe("#ff0000")
   })
 })

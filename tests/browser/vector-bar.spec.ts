@@ -1,0 +1,497 @@
+import type { Locator, Page } from "@playwright/test"
+
+import { expect, hideLayers, showLayers, test } from "./studio-test"
+
+/**
+ * The bar at the top of the painting on a vector layer, what it opens, and
+ * what its tools draw over the painting (8a to 8e, 24f to 24j, 24l).
+ */
+
+test.use({ viewport: { width: 1440, height: 900 } })
+
+const TOOLS = [
+  "Object selection",
+  "Rectangle",
+  "Ellipse",
+  "Line",
+  "Polygon",
+  "Pen",
+  "Node",
+  "Vector brush",
+] as const
+
+const bar = (page: Page) =>
+  page.getByRole("toolbar", { name: "Vector", exact: true })
+const tool = (page: Page, name: (typeof TOOLS)[number]) =>
+  bar(page).getByRole("radio", { name, exact: true })
+// By attribute, as an open panel hides the bar from what goes by role.
+const chip = (page: Page, name: "Fill" | "Outline") =>
+  page.locator(`[data-studio-bar] button[aria-label^="${name}: "]`)
+const widthField = (page: Page) =>
+  page.locator("[data-studio-bar] button", { hasText: /^Width/ })
+const typeField = (page: Page) =>
+  page.locator('[data-studio-bar] button[aria-label^="Node type"]')
+const panel = (page: Page) =>
+  page.getByRole("dialog", { name: "Fill and outline" })
+const tip = (page: Page) => bar(page).getByTestId("bar-tip")
+
+async function openVectorLayer(page: Page) {
+  await page.goto("/")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  await showLayers(page)
+  await page
+    .getByRole("region", { name: "Layers" })
+    .getByRole("button", { name: "Add vector layer" })
+    .click()
+  await hideLayers(page)
+  await expect(bar(page)).toBeVisible()
+}
+
+type Spot = readonly [x: number, y: number]
+
+async function drag(page: Page, from: Spot, to: Spot, lift = true) {
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move(...to, { steps: 8 })
+  if (lift) await page.mouse.up()
+}
+
+/** How wide the dashed box is, by its corners. */
+const across = (box: Locator) =>
+  box.evaluate((el) => {
+    const { points } = el as unknown as SVGPolygonElement
+    return points.length ? points[1].x - points[0].x : 0
+  })
+
+/** An open path of cusps, still selected with the node tool in the hand. */
+async function drawPath(page: Page, spots: readonly Spot[]) {
+  await tool(page, "Pen").click()
+  for (const spot of spots) await page.mouse.click(...spot)
+  await page.keyboard.press("Enter")
+  await tool(page, "Node").click()
+}
+
+const PATH: readonly [Spot, Spot, Spot] = [
+  [500, 400],
+  [700, 300],
+  [900, 400],
+]
+
+for (const width of [1440, 1280])
+  test(`every vector tool has the same bar in the same place at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await openVectorLayer(page)
+    await expect(bar(page).getByRole("radio")).toHaveCount(TOOLS.length)
+    const names = await bar(page)
+      .getByRole("radio")
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")))
+    expect(names).toEqual([...TOOLS])
+    for (const name of TOOLS) {
+      await tool(page, name).click()
+      await expect(tool(page, name)).toBeChecked()
+      await expect(bar(page).getByRole("radio", { checked: true })).toHaveCount(
+        1
+      )
+      expect(await bar(page).boundingBox(), name).toEqual({
+        x: (width - 636) / 2,
+        y: 28,
+        width: 636,
+        height: 46,
+      })
+      // Nothing it holds is pushed out of it.
+      expect(
+        await bar(page).evaluate((el) => el.scrollWidth - el.clientWidth),
+        name
+      ).toBeLessThanOrEqual(0)
+    }
+  })
+
+test("the tools are one Tab stop, moved through by the arrow keys", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Object selection").focus()
+  await page.keyboard.press("ArrowRight")
+  await expect(tool(page, "Rectangle")).toBeFocused()
+  await expect(page.getByRole("tooltip")).toHaveText(/^Rectangle\s*U$/)
+  await page.keyboard.press("Enter")
+  await expect(tool(page, "Rectangle")).toBeChecked()
+  await page.keyboard.press("Tab")
+  await expect(chip(page, "Fill")).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(chip(page, "Outline")).toBeFocused()
+})
+
+test("the style panel is gone through by Tab, a choice being one stop", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  await drag(page, [500, 300], [700, 420])
+  await tool(page, "Object selection").click()
+  await page.mouse.click(600, 360)
+  await chip(page, "Outline").focus()
+  await page.keyboard.press("Enter")
+  await panel(page).getByRole("switch", { name: "Outline" }).click()
+  await panel(page).getByLabel("Fill colour").focus()
+  const styles = panel(page)
+  for (const stop of [
+    styles.getByRole("switch", { name: "Fill" }),
+    styles.getByLabel("Outline colour"),
+    styles.getByRole("switch", { name: "Outline" }),
+    styles.getByRole("textbox", { name: "Opacity" }),
+    styles.getByRole("slider", { name: "Opacity" }),
+    styles.getByRole("radio", { name: "Butt" }),
+    styles.getByRole("radio", { name: "Miter" }),
+    styles.getByRole("button", { name: "Transform objects" }),
+    styles.getByRole("button", { name: "Duplicate objects" }),
+  ]) {
+    await page.keyboard.press("Tab")
+    await expect(stop).toBeFocused()
+  }
+  // ← and → pick within one, as the focus lands, while the key is still down.
+  const round = styles.getByRole("radio", { name: "Round" }).first()
+  await styles.getByRole("radio", { name: "Butt" }).focus()
+  await page.keyboard.down("ArrowRight")
+  await expect(round).toBeFocused()
+  await page.keyboard.up("ArrowRight")
+  await expect(round).toBeChecked()
+})
+
+test("the bar ends in what the tool's key does", async ({ page }) => {
+  await openVectorLayer(page)
+  // Nothing on the layer yet, and nothing in the hand to draw with.
+  await tool(page, "Object selection").click()
+  await expect(tip(page)).toHaveText(["Empty layer", /U\s*Draw/])
+  for (const [name, text] of [
+    ["Rectangle", /Square$/],
+    ["Ellipse", /Circle$/],
+    ["Line", /No snapping$/],
+    ["Polygon", /Close$/],
+    ["Pen", "Click start to close"],
+    ["Node", /Multi-select$/],
+  ] as const) {
+    await tool(page, name).click()
+    await expect(tip(page)).toHaveText([text])
+  }
+  await tool(page, "Vector brush").click()
+  await expect(tip(page)).toHaveCount(0)
+  await expect(bar(page)).toContainText(
+    "Brush, colour and size from the bottom edge"
+  )
+  await expect(chip(page, "Fill")).toHaveCount(0)
+
+  await tool(page, "Rectangle").click()
+  await drag(page, [500, 300], [700, 400])
+  await tool(page, "Object selection").click()
+  await expect(tip(page)).toHaveText([/Click to add$/])
+})
+
+test("a rectangle or an ellipse is drawn in a dashed box, with its size by the pointer", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  const box = page.getByTestId("draw-box")
+  const size = page.getByTestId("draw-size")
+  const scale = await page
+    .getByRole("textbox", { name: "Zoom level" })
+    .inputValue()
+    .then((zoom) => parseFloat(zoom) / 100)
+  for (const name of ["Rectangle", "Ellipse"] as const) {
+    await tool(page, name).click()
+    await expect(size).toBeHidden()
+    await drag(page, [500, 300], [700, 420], false)
+    await expect(size).toBeVisible()
+    const [width, height] = (await size.innerText()).split(" × ").map(Number)
+    // The zoom is written in whole percents, so this is as near as it says.
+    expect(Math.abs(width - 200 / scale)).toBeLessThan(3)
+    expect(Math.abs(height - 120 / scale)).toBeLessThan(3)
+    // Half a pixel out on every side, so that its line is just outside.
+    expect(await across(box)).toBeCloseTo(201, 1)
+    const pill = (await size.boundingBox())!
+    expect(pill.y).toBeCloseTo(432, 0)
+    expect(pill.height).toBe(24)
+    // It goes with the hand, and is gone once the shape is there.
+    await page.mouse.move(600, 420)
+    await expect.poll(() => across(box)).toBeCloseTo(101, 1)
+    await page.mouse.up()
+    await expect(size).toBeHidden()
+    await expect(box).toHaveAttribute("points", "")
+    await page.keyboard.press("ControlOrMeta+z")
+  }
+})
+
+test("fill, outline and width set in the bar are the next shape's, and are kept while off", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  await chip(page, "Fill").click()
+  const place = await panel(page).boundingBox()
+  // Nothing is selected, so there is nothing to act on.
+  await expect(
+    panel(page).getByRole("group", { name: "Object actions" })
+  ).toHaveCount(0)
+  await panel(page).getByLabel("Fill colour").fill("#9aa38e")
+  await expect(chip(page, "Fill")).toHaveAttribute(
+    "aria-label",
+    "Fill: #9aa38e"
+  )
+
+  // The outline starts off, and with it what is about its line.
+  const outline = panel(page).getByRole("switch", { name: "Outline" })
+  await expect(outline).not.toBeChecked()
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: off"
+  )
+  await expect(widthField(page)).toBeDisabled()
+  for (const name of ["Line ends", "Corners"])
+    await expect(
+      panel(page)
+        .getByRole("group", { name })
+        .or(panel(page).getByRole("radiogroup", { name }))
+        .getByRole("radio")
+        .first()
+    ).toBeDisabled()
+  await outline.click()
+  await panel(page).getByLabel("Outline colour").fill("#c02000")
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #c02000"
+  )
+  await expect(widthField(page)).toBeEnabled()
+  await page.keyboard.press("Escape")
+  await expect(chip(page, "Fill")).toBeFocused()
+
+  // The same panel, in the same place, from the other chip.
+  await chip(page, "Outline").click()
+  expect(await panel(page).boundingBox()).toEqual(place)
+  await page.keyboard.press("Escape")
+  await expect(chip(page, "Outline")).toBeFocused()
+
+  await widthField(page).click()
+  const width = page
+    .getByRole("dialog", { name: "Outline width" })
+    .getByRole("textbox", { name: "Width" })
+  await width.fill("6")
+  await width.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect(widthField(page)).toHaveText(/6 px/)
+
+  // Drawn with all of it, and the drawn one selected shows it as its own.
+  await drag(page, [500, 300], [700, 420])
+  await tool(page, "Object selection").click()
+  await page.mouse.click(600, 360)
+  await expect(chip(page, "Fill")).toHaveAttribute(
+    "aria-label",
+    "Fill: #9aa38e"
+  )
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #c02000"
+  )
+  await expect(widthField(page)).toHaveText(/6 px/)
+
+  // Off and on again, it is the outline it was.
+  await chip(page, "Outline").click()
+  await expect(
+    panel(page).getByRole("group", { name: "Object actions" })
+  ).toBeVisible()
+  await outline.click()
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: off"
+  )
+  await expect(panel(page).getByLabel("Outline colour")).toHaveValue("#c02000")
+  await outline.click()
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #c02000"
+  )
+  await expect(widthField(page)).toHaveText(/6 px/)
+})
+
+test("a line is always outlined", async ({ page }) => {
+  await openVectorLayer(page)
+  await tool(page, "Line").click()
+  await expect(widthField(page)).toBeEnabled()
+  await chip(page, "Outline").click()
+  const outline = panel(page).getByRole("switch", { name: "Outline" })
+  await expect(outline).toBeChecked()
+  await expect(outline).toBeDisabled()
+})
+
+test("a corner of the selection's box scales it", async ({ page }) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  await drag(page, [500, 300], [700, 400])
+  await tool(page, "Object selection").click()
+  await page.mouse.click(600, 350)
+  const selected = page.getByTestId("vector-selection")
+  await expect(selected.getByTestId(/^selection-handle-/)).toHaveCount(4)
+  const corner = (await page
+    .getByTestId("selection-handle-bottom-right")
+    .boundingBox())!
+  const at = [
+    corner.x + corner.width / 2,
+    corner.y + corner.height / 2,
+  ] as const
+  // One press takes hold of it and scales by it, 4 px out from the shape.
+  expect(Math.round(at[0])).toBe(704)
+  expect(Math.round(at[1])).toBe(404)
+  await drag(page, at, [at[0] + 100, at[1] + 50])
+  await expect(page.getByTestId("transform-handle-rotate")).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(selected).toBeVisible()
+  await expect
+    .poll(async () =>
+      Math.round(
+        (await page.getByTestId("selection-handle-bottom-right").boundingBox())!
+          .x - corner.x
+      )
+    )
+    .toBeGreaterThan(80)
+})
+
+test("the pen marks the nodes placed, reaches for the pointer, and closes on the first", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Pen").click()
+  const next = page.getByTestId("pen-next")
+  const current = page.getByTestId("pen-current")
+  const closes = page.getByTestId("pen-closes")
+  for (const spot of PATH) await page.mouse.click(...spot)
+  await page.mouse.move(800, 500, { steps: 4 })
+  await expect(next).toHaveAttribute("d", /\S/)
+  const last = (await current.boundingBox())!
+  expect(Math.round(last.x + last.width / 2)).toBe(900)
+  expect(Math.round(last.y + last.height / 2)).toBe(400)
+  await expect(closes).toBeHidden()
+  await page.mouse.move(501, 401, { steps: 4 })
+  await expect(closes).toBeVisible()
+  await page.mouse.click(501, 401)
+  await expect(closes).toBeHidden()
+  await expect(current).not.toHaveAttribute("d", /\S/)
+
+  // Enter ends one it does not close.
+  await page.mouse.click(500, 600)
+  await page.mouse.click(700, 600)
+  await expect(current).toHaveAttribute("d", /\S/)
+  await page.keyboard.press("Enter")
+  await expect(current).not.toHaveAttribute("d", /\S/)
+})
+
+test("the node tool's bar says what type the nodes are and changes it", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await drawPath(page, PATH)
+  const type = typeField(page)
+  const button = (name: string) =>
+    bar(page).getByRole("button", { name, exact: true })
+  await expect(type).toBeDisabled()
+  await expect(button("Break path at nodes")).toBeDisabled()
+  await expect(button("Delete nodes")).toBeDisabled()
+
+  await page.mouse.click(...PATH[1])
+  await expect(type).toHaveText("Cusp")
+  await expect(button("Break path at nodes")).toBeEnabled()
+  await expect(button("Join curves")).toBeDisabled()
+  await type.click()
+  const menu = page.getByRole("menu")
+  await expect(menu.getByRole("menuitemradio")).toHaveText([
+    /^Cusp⇧C$|^CuspShift\+C$/,
+    /^Smooth/,
+    /^Symmetric/,
+    /^Auto/,
+  ])
+  await expect(menu.getByRole("menuitemradio", { name: /^Cusp/ })).toBeChecked()
+  await menu.getByRole("menuitemradio", { name: /^Smooth/ }).click()
+  await expect(type).toHaveText("Smooth")
+  await expect(tip(page)).toHaveText([/Multi-select$/])
+
+  // Two of them, of two types.
+  await page.keyboard.down("Shift")
+  await page.mouse.click(...PATH[0])
+  await page.keyboard.up("Shift")
+  await expect(type).toHaveText("Mixed")
+  await expect(tip(page)).toHaveText(["2 of 3 nodes"])
+  await expect(button("Join curves")).toBeDisabled()
+
+  // The two ends are what a join is for.
+  await page.mouse.click(...PATH[2])
+  await page.keyboard.down("Shift")
+  await page.mouse.click(...PATH[0])
+  await page.keyboard.up("Shift")
+  await expect(type).toHaveText("Cusp")
+  await expect(button("Join curves")).toBeEnabled()
+
+  await page.mouse.click(...PATH[1])
+  await button("Delete nodes").click()
+  await expect(type).toBeDisabled()
+})
+
+test("over a segment the node tool shows where a double-click adds a node", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await drawPath(page, PATH)
+  await page.mouse.click(...PATH[1])
+  const insert = page.getByTestId("node-insert")
+  await expect(insert).toBeHidden()
+  // Half way along the first side, and a little off it.
+  await page.mouse.move(600, 353, { steps: 4 })
+  await expect(insert).toBeVisible()
+  const mark = (await insert.boundingBox())!
+  expect(Math.abs(mark.y + mark.height / 2 - 351)).toBeLessThan(2)
+  await expect(page.getByRole("img", { name: "Drawing canvas" })).toHaveCSS(
+    "cursor",
+    /url/
+  )
+  await page.mouse.dblclick(600, 350)
+  await page.mouse.move(600, 600)
+  await expect(insert).toBeHidden()
+  await page.mouse.click(...PATH[1])
+  await page.keyboard.down("Shift")
+  await page.mouse.click(600, 350)
+  await page.keyboard.up("Shift")
+  await page.mouse.move(600, 600)
+  await typeField(page).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemradio", { name: /^Cusp/ })
+    .click()
+  await page.keyboard.press("ControlOrMeta+a")
+  await expect(typeField(page)).toHaveText("Cusp")
+})
+
+test("off a vector layer a vector tool keeps its bar, dimmed, and offers a layer", async ({
+  page,
+}) => {
+  await page.goto("/")
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
+  await expect(bar(page)).toHaveCount(0)
+  await page.keyboard.press("u")
+  await expect(tool(page, "Rectangle")).toBeChecked()
+  await expect(
+    bar(page).getByRole("group", { name: "Vector tools" })
+  ).toHaveCSS("opacity", "0.55")
+  await page.mouse.click(720, 450)
+  await expect(
+    page.getByText("Shapes are drawn on a vector layer.")
+  ).toBeVisible()
+  await page.getByRole("button", { name: "Add vector layer" }).click()
+  await expect(
+    bar(page).getByRole("group", { name: "Vector tools" })
+  ).toHaveCSS("opacity", "1")
+})

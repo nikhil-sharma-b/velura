@@ -174,7 +174,7 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await openStudio(page)
   await showLayers(page)
   await button(page, "Add vector layer").click()
-  await button(page, "Vector brush tool").click()
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushLibrary(page)
   // A brush that cannot be saved is an error the studio says in a toast.
   await fromBrushMenu(page, "Solid", "Duplicate")

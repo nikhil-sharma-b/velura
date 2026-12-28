@@ -65,6 +65,8 @@ import {
 import { svgPngImage } from "./store/svg-images"
 import {
   objectEraser,
+  keepingPaints,
+  paintsOf,
   selectionStyle,
   selectObjects,
   type ShapeStyle,
@@ -534,11 +536,18 @@ export {
   canBreak,
   canJoin,
   handlesShown,
+  insertPoint,
+  joinPicked,
   selectedSegments,
   type NodeTransform,
   type VectorNode,
 } from "./doc/node-tool"
-export type { JoinMode, NodeType, SegmentShape } from "./doc/vector-path"
+export type {
+  JoinMode,
+  NodeType,
+  PathNode,
+  SegmentShape,
+} from "./doc/vector-path"
 export { MAX_TAPER, type Taper } from "./doc/vector-path"
 export {
   DEFAULT_PRESSURE_CURVE,
@@ -1452,6 +1461,24 @@ export type LassoPath = Readonly<{
  */
 export const LASSO_CLOSE_REACH = 8
 
+/** How near a node or a segment the node tool takes hold, in canvas pixels. */
+export const NODE_REACH = 6
+/** How near the pen's first node a click closes the path, in the same. */
+export const PEN_CLOSE_REACH = 6
+
+/** A shape being dragged out, in document pixels: its box, and the pointer. */
+export type DrawnBox = Readonly<{ box: Extent; at: Point }>
+
+/**
+ * Hears of the paths being edited and the pen's nodes as they change, and
+ * whether the pen is still down on the last of those, pulling its handle.
+ */
+export type VectorControlObserver = (
+  objects: readonly VectorObject[],
+  penNodes: readonly PathNode[],
+  placing: boolean
+) => void
+
 export type ImageTransformState = Readonly<{
   layerId: string
   placement: ImagePlacement
@@ -1672,12 +1699,12 @@ export interface Engine {
    * and never on in the product.
    */
   /** Live path controls bypass React snapshots during gestures. */
-  observeVectorControls(
-    observer: (
-      objects: readonly VectorObject[],
-      penNodes: readonly PathNode[]
-    ) => void
-  ): () => void
+  observeVectorControls(observer: VectorControlObserver): () => void
+  /**
+   * Called with the box a rectangle or an ellipse is being dragged out in, for
+   * the host to show with its size, and with null once it is drawn or let go.
+   */
+  observeDrawBox(observer: (drawn: DrawnBox | null) => void): () => void
   /**
    * Called with the lasso's or polygonal lasso's path as it is drawn, for the
    * host to show, and with null once it is closed or let go of. The points are
@@ -1896,9 +1923,8 @@ export function createEngine(
   } = {}
 ): Engine {
   let snapshot: EngineSnapshot = INITIAL_SNAPSHOT
-  const vectorControlObservers = new Set<
-    (objects: readonly VectorObject[], penNodes: readonly PathNode[]) => void
-  >()
+  const vectorControlObservers = new Set<VectorControlObserver>()
+  const drawBoxObservers = new Set<(drawn: DrawnBox | null) => void>()
   const lassoObservers = new Set<(path: LassoPath | null) => void>()
   const listeners = new Set<() => void>()
   let device: GPUDevice | undefined
@@ -3516,6 +3542,20 @@ export function createEngine(
       }
     | undefined
 
+  /** The box a shape is being dragged out in, once there is one to see. */
+  function drawnBox(): DrawnBox | null {
+    const drag = shapeDrag
+    if (drag?.tool !== "rectangle" && drag?.tool !== "ellipse") return null
+    const box = dragRect(drag.anchor, drag.point, constrained())
+    return box.width < 1 && box.height < 1 ? null : { box, at: drag.point }
+  }
+
+  function notifyDrawBox() {
+    if (!drawBoxObservers.size) return
+    const drawn = drawnBox()
+    drawBoxObservers.forEach((observer) => observer(drawn))
+  }
+
   function notifyVectorControls() {
     if (!vectorControlObservers.size) return
     const objects =
@@ -3526,7 +3566,10 @@ export function createEngine(
         : snapshot.vectorPaths
     const nodes =
       shapeDrag?.tool === "pen" ? shapeDrag.nodes! : snapshot.penNodes
-    vectorControlObservers.forEach((observer) => observer(objects, nodes))
+    const placing = shapeDrag?.tool === "pen" && !!shapeDrag.placing
+    vectorControlObservers.forEach((observer) =>
+      observer(objects, nodes, placing)
+    )
   }
 
   /** Frees a surface's texture, and forgets what was drawn into it. */
@@ -3882,64 +3925,56 @@ export function createEngine(
       change?.opacity ??
       o.style[part]?.opacity ??
       o.style[part === "fill" ? "stroke" : "fill"]?.opacity ??
+      paintsOf(o.style)[part]?.opacity ??
       paint.opacity
     const commands: SceneCommand[] = layer.scene.objects
       .filter((o) => snapshot.vectorSelection.includes(o.id))
-      .map((o) => ({
-        type: "update",
-        id: o.id,
-        patch: {
-          ...widthScaled(o, change?.strokeWidth),
-          style: color
-            ? {
-                fill: o.style.fill ? { ...o.style.fill, color } : null,
-                stroke: o.style.stroke ? { ...o.style.stroke, color } : null,
-              }
-            : {
-                fill:
-                  change?.fill === false
-                    ? null
-                    : o.style.fill || change?.fill === true
-                      ? {
-                          ...(o.style.fill ?? {
-                            ...paint,
-                            rule: "nonzero" as const,
-                          }),
-                          color:
-                            change?.fillColor ??
-                            o.style.fill?.color ??
-                            paint.color,
-                          opacity: opacityOf(o, "fill"),
-                        }
-                      : null,
-                stroke:
-                  change?.stroke === false
-                    ? null
-                    : o.style.stroke || change?.stroke === true
-                      ? {
-                          ...(o.style.stroke ?? paint),
-                          color:
-                            change?.strokeColor ??
-                            o.style.stroke?.color ??
-                            paint.color,
-                          opacity: opacityOf(o, "stroke"),
-                          width:
-                            change?.strokeWidth ??
-                            o.style.stroke?.width ??
-                            style.strokeWidth,
-                          cap:
-                            change?.strokeCap ??
-                            o.style.stroke?.cap ??
-                            style.strokeCap,
-                          join:
-                            change?.strokeJoin ??
-                            o.style.stroke?.join ??
-                            style.strokeJoin,
-                        }
-                      : null,
-              },
-        },
-      }))
+      .map((o) => {
+        const was = paintsOf(o.style)
+        const next: VectorStyle = color
+          ? {
+              fill: o.style.fill ? { ...o.style.fill, color } : null,
+              stroke: o.style.stroke ? { ...o.style.stroke, color } : null,
+            }
+          : {
+              fill:
+                (change?.fill ?? !!o.style.fill)
+                  ? {
+                      ...(was.fill ?? { ...paint, rule: "nonzero" as const }),
+                      color:
+                        change?.fillColor ?? was.fill?.color ?? paint.color,
+                      opacity: opacityOf(o, "fill"),
+                    }
+                  : null,
+              stroke:
+                (change?.stroke ?? !!o.style.stroke)
+                  ? {
+                      ...(was.stroke ?? paint),
+                      color:
+                        change?.strokeColor ?? was.stroke?.color ?? paint.color,
+                      opacity: opacityOf(o, "stroke"),
+                      width:
+                        change?.strokeWidth ??
+                        was.stroke?.width ??
+                        style.strokeWidth,
+                      cap:
+                        change?.strokeCap ?? was.stroke?.cap ?? style.strokeCap,
+                      join:
+                        change?.strokeJoin ??
+                        was.stroke?.join ??
+                        style.strokeJoin,
+                    }
+                  : null,
+            }
+        return {
+          type: "update",
+          id: o.id,
+          patch: {
+            ...widthScaled(o, change?.strokeWidth),
+            style: keepingPaints(o.style, next),
+          },
+        }
+      })
     // What a new shape is given is left as it was: the selection's own
     // style is read back from the scene as it is published.
     // A colour dragged across the picker is one act, however many commands
@@ -4595,6 +4630,7 @@ export function createEngine(
     if (drag.ended) {
       shapeDrag = undefined
       forgetGestureInput()
+      notifyDrawBox()
       publish({ penNodes: [] })
       if (isBand(drag)) {
         if (drag.nodeBox) endNodeBox(drag)
@@ -4663,6 +4699,7 @@ export function createEngine(
           : layer.scene
     drawScene(layer.id, drag.preview)
     notifyVectorControls()
+    notifyDrawBox()
     if (isBand(drag)) {
       const band = boxSelection(drag.anchor, drag.point)
       holdSelection(Array.isArray(band) ? lassoSelection(document, band) : null)
@@ -4709,6 +4746,7 @@ export function createEngine(
     if (!drag) return
     shapeDrag = undefined
     forgetGestureInput()
+    notifyDrawBox()
     publish({
       penNodes: [],
       vectorSelection: snapshot.vectorSelection,
@@ -6280,7 +6318,7 @@ export function createEngine(
       nodes: snapshot.vectorNodes,
       shift: shiftHeld,
       point,
-      reach: 6 / snapshot.view.zoom,
+      reach: NODE_REACH / snapshot.view.zoom,
       time,
       lastClick: lastNodeClick,
     })
@@ -6434,7 +6472,7 @@ export function createEngine(
           if (
             shapeDrag.nodes!.length >= 2 &&
             Math.hypot(anchor.x - first.x, anchor.y - first.y) <
-              6 / snapshot.view.zoom
+              PEN_CLOSE_REACH / snapshot.view.zoom
           ) {
             shapeDrag.closed = true
             shapeDrag.ended = true
@@ -9101,6 +9139,13 @@ export function createEngine(
         vectorControlObservers.delete(observer)
       }
     },
+    observeDrawBox(observer) {
+      drawBoxObservers.add(observer)
+      observer(drawnBox())
+      return () => {
+        drawBoxObservers.delete(observer)
+      }
+    },
     observeLasso(observer) {
       lassoObservers.add(observer)
       observer(lassoPath())
@@ -9545,6 +9590,7 @@ export function createEngine(
       } else release()
       publish({ status: "disposed" })
       vectorControlObservers.clear()
+      drawBoxObservers.clear()
       lassoObservers.clear()
       listeners.clear()
     },
