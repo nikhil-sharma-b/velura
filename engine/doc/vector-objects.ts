@@ -62,35 +62,67 @@ export function keepingPaints(
   return next
 }
 
+/** The selected objects' style, and which parts of it they do not share. */
+export type SelectionStyle = ShapeStyle &
+  Readonly<{ mixed: readonly (keyof ShapeStyle)[] }>
+
 /**
  * The style the selected objects have, as the shape options show it, or
- * null with none selected. Of several, the lowest one's speaks for them; a
- * part an object lacks — the outline of a fill-only shape — has what it was
- * turned off with, else `fallback`'s settings, for when it is turned on. The
- * opacity is the fill's, or the outline's of an object with no fill: the
+ * null with none selected. A paint is on if any of them has it, and is
+ * described by those that do, the lowest speaking for them where they differ.
+ * One that all of them lack — the outline of fill-only shapes — has what it
+ * was turned off with, else `fallback`'s settings, for when it is turned on.
+ * An object's opacity is its fill's, or its outline's with no fill: the
  * options set both as one.
  */
 export function selectionStyle(
   scene: VectorScene,
   ids: readonly string[],
   fallback: ShapeStyle
-): ShapeStyle | null {
-  const object = scene.objects.find((o) => ids.includes(o.id))
-  if (!object) return null
-  const { fill, stroke } = paintsOf(object.style)
-  return {
-    fill: object.style.fill !== null,
-    stroke: object.style.stroke !== null,
-    strokeWidth: stroke?.width ?? fallback.strokeWidth,
-    strokeCap: stroke?.cap ?? fallback.strokeCap,
-    strokeJoin: stroke?.join ?? fallback.strokeJoin,
-    fillColor: fill?.color ?? null,
-    strokeColor: stroke?.color ?? null,
-    opacity:
-      object.style.fill?.opacity ??
-      object.style.stroke?.opacity ??
-      fallback.opacity,
+): SelectionStyle | null {
+  const selected = new Set(ids)
+  const styles = scene.objects
+    .filter((o) => selected.has(o.id))
+    .map((o) => o.style)
+  if (!styles.length) return null
+  const fills = paintsShown(styles, "fill")
+  const strokes = paintsShown(styles, "stroke")
+  const has: {
+    [K in keyof ShapeStyle]: readonly (ShapeStyle[K] | undefined)[]
+  } = {
+    fill: styles.map((style) => style.fill !== null),
+    stroke: styles.map((style) => style.stroke !== null),
+    strokeWidth: strokes.map((stroke) => stroke?.width),
+    strokeCap: strokes.map((stroke) => stroke?.cap),
+    strokeJoin: strokes.map((stroke) => stroke?.join),
+    fillColor: fills.map((fill) => fill?.color.toLowerCase()),
+    strokeColor: strokes.map((stroke) => stroke?.color.toLowerCase()),
+    opacity: styles
+      .map((style) => (style.fill ?? style.stroke)?.opacity)
+      .filter((opacity) => opacity !== undefined),
   }
+  return {
+    fill: has.fill.includes(true),
+    stroke: has.stroke.includes(true),
+    strokeWidth: has.strokeWidth[0] ?? fallback.strokeWidth,
+    strokeCap: has.strokeCap[0] ?? fallback.strokeCap,
+    strokeJoin: has.strokeJoin[0] ?? fallback.strokeJoin,
+    fillColor: fills[0]?.color ?? null,
+    strokeColor: strokes[0]?.color ?? null,
+    opacity: has.opacity[0] ?? fallback.opacity,
+    mixed: (Object.keys(has) as (keyof ShapeStyle)[]).filter((key) =>
+      has[key].some((value) => value !== has[key][0])
+    ),
+  }
+}
+
+/** The paint of each style that has it on, or if none has, as each kept it. */
+function paintsShown<P extends keyof Paints>(
+  styles: readonly VectorStyle[],
+  part: P
+): readonly Paints[P][] {
+  const on = styles.filter((style) => style[part] !== null)
+  return (on.length ? on : styles).map((style) => paintsOf(style)[part])
 }
 
 export function objectBounds(object: VectorObject): Extent | null {

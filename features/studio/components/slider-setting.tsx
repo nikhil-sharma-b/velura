@@ -34,6 +34,7 @@ export function NumberField({
   signed = false,
   inTabOrder = true,
   fitted = false,
+  mixed = false,
   onCommit,
 }: {
   /** In display units, already scaled. */
@@ -54,6 +55,8 @@ export function NumberField({
   inTabOrder?: boolean
   /** As wide as its number, which starts where a label beside it leaves off. */
   fitted?: boolean
+  /** Several selected things differ in it, until a number is given them all. */
+  mixed?: boolean
   /** Called with a finite value clamped to [min, max], in display units. */
   onCommit(value: number): void
 }) {
@@ -84,7 +87,7 @@ export function NumberField({
     // Rounded to what the field can show, so reading it back gives the same
     // number the artist typed rather than a long tail they cannot see.
     const rounded = Number(clamped.toFixed(decimals))
-    if (rounded !== value) onCommit(rounded)
+    if (mixed || rounded !== value) onCommit(rounded)
   }
 
   /**
@@ -97,7 +100,7 @@ export function NumberField({
     const next = from + direction * step * (coarse ? 10 : 1)
     edit(null)
     const clamped = Number(Math.min(max, Math.max(min, next)).toFixed(decimals))
-    if (clamped !== value) onCommit(clamped)
+    if (mixed || clamped !== value) onCommit(clamped)
   }
 
   // Escape abandons the entry before anything else hears of it: what the field
@@ -114,7 +117,8 @@ export function NumberField({
     return () => window.removeEventListener("keydown", abandon, true)
   }, [typing])
 
-  const text = draft ?? writeNumber(value, decimals, signed)
+  const unset = mixed && draft === null
+  const text = draft ?? (mixed ? "Mixed" : writeNumber(value, decimals, signed))
   return (
     // A label, so that a press on the unit is one on the number.
     <label
@@ -123,6 +127,7 @@ export function NumberField({
         "flex h-6 items-center rounded-sm border border-transparent px-1 text-label text-ink tabular-nums focus-ring-within transition-colors duration-tooltip has-enabled:hover:border-hairline has-disabled:text-ink-3",
         // As they are written: "32 px", but "80%" and "45°".
         unit && unit.length > 1 && "gap-1",
+        unset && "text-ink-2",
         className
       )}
     >
@@ -162,7 +167,7 @@ export function NumberField({
           !fitted && "w-12 text-right"
         )}
       />
-      {unit}
+      {!unset && unit}
     </label>
   )
 }
@@ -187,6 +192,7 @@ export function SliderSetting({
   disabled,
   changed = false,
   signed,
+  mixed,
   fieldInTabOrder,
   onChange,
 }: {
@@ -208,6 +214,8 @@ export function SliderSetting({
   /** Not what was saved, which a dot beside the label says. */
   changed?: boolean
   signed?: boolean
+  /** Several selected things differ in it, and `value` is one of theirs. */
+  mixed?: boolean
   /** Off, Tab goes from slider to slider, past the fields. */
   fieldInTabOrder?: boolean
   onChange(value: number): void
@@ -234,6 +242,7 @@ export function SliderSetting({
           label={label}
           disabled={disabled}
           signed={signed}
+          mixed={mixed}
           inTabOrder={fieldInTabOrder}
           onCommit={(next) => onChange(next / scale)}
         />
@@ -244,6 +253,7 @@ export function SliderSetting({
         max={max}
         step={step}
         disabled={disabled}
+        mixed={mixed}
         value={[value]}
         onValueChange={([next]) => onChange(next)}
       />

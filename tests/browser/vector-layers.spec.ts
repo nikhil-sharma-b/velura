@@ -182,6 +182,41 @@ test("the rectangle tool draws a filled rectangle, and an outlined one", async (
   await expect(page.locator("canvas")).toHaveScreenshot("rectangle-tool.png")
 })
 
+test("of several objects, one with its outline off is given it back as they all were changed", async ({
+  page,
+}) => {
+  await openCanvas(page)
+  const id = await addVectorLayer(page)
+  await edit(page, id, [
+    { type: "add", object: rect("a", { x: 20, y: 20, width: 40, height: 40 }) },
+    {
+      type: "add",
+      object: rect("b", { x: 100, y: 20, width: 40, height: 40 }),
+    },
+  ])
+  const styled = (ids: string[], style: Record<string, unknown>) =>
+    page.evaluate(
+      async ({ ids, style }) => {
+        await window.engine.dispatch({ type: "selectVectorObjects", ids })
+        await window.engine.dispatch({ type: "setShapeStyle", ...style })
+        return window.engine.getSnapshot().selectionStyle
+      },
+      { ids, style }
+    )
+  await styled(["a", "b"], { stroke: true, strokeWidth: 6 })
+  await styled(["a"], { stroke: false })
+  // Only the one that has an outline says how wide they are.
+  expect(await styled(["a", "b"], { strokeWidth: 12 })).toMatchObject({
+    stroke: true,
+    strokeWidth: 12,
+    mixed: ["stroke"],
+  })
+  expect(await styled(["a", "b"], { stroke: true })).toMatchObject({
+    strokeWidth: 12,
+    mixed: [],
+  })
+})
+
 test("the shape opacity goes on new shapes and strokes, and on the selected objects as one step", async ({
   page,
 }) => {
@@ -1174,6 +1209,15 @@ test("a polygon is closed by leaving the tool, by Enter, or by a double-click, a
   ])
   await page.mouse.dblclick(origin.x + 150, origin.y + 40)
   await expect.poll(objects).toMatchObject({ objects: 3 })
+
+  // Each has the corners clicked and no other.
+  const { svg } = await page.evaluate(() =>
+    window.engine.exportSvg({ raster: "omit" })
+  )
+  const points = [...svg.matchAll(/<polygon points="([^"]+)"/g)].map(
+    ([, run]) => run.split(" ").length
+  )
+  expect(points).toEqual([3, 3, 3])
 
   // Two corners are no shape: leaving drops them.
   await corners([

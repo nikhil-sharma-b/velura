@@ -85,6 +85,7 @@ describe("selectionStyle", () => {
       fill: true,
       stroke: false,
       fillColor: "#ff0000",
+      mixed: [],
     })
     expect(selectionStyle(outlined, ["outlined"], fallback)).toEqual({
       fill: false,
@@ -95,6 +96,7 @@ describe("selectionStyle", () => {
       fillColor: null,
       strokeColor: "#00ff00",
       opacity: 1,
+      mixed: [],
     })
   })
 
@@ -130,6 +132,60 @@ describe("selectionStyle", () => {
     expect(
       selectionStyle(outlined, ["outlined", "ellipse"], fallback)?.fillColor
     ).toBe("#ff0000")
+  })
+
+  test("of several, says what they differ in, and only that", () => {
+    const [, rect] = outlined.objects
+    const stroke = rect.style.stroke!
+    const several = (...styles: VectorScene["objects"][number]["style"][]) =>
+      selectionStyle(
+        {
+          objects: styles.map((style, i) => ({ ...rect, id: `${i}`, style })),
+        },
+        styles.map((_, i) => `${i}`),
+        fallback
+      )
+    expect(several(rect.style, rect.style)?.mixed).toEqual([])
+    // The same colour, however it is written.
+    expect(
+      several(rect.style, {
+        fill: null,
+        stroke: { ...stroke, color: "#00FF00" },
+      })?.mixed
+    ).toEqual([])
+    expect(
+      several(rect.style, {
+        fill: null,
+        stroke: {
+          color: "#0000ff",
+          opacity: 0.5,
+          width: 2,
+          cap: "butt",
+          join: "miter",
+        },
+      })?.mixed.toSorted()
+    ).toEqual([
+      "opacity",
+      "strokeCap",
+      "strokeColor",
+      "strokeJoin",
+      "strokeWidth",
+    ])
+  })
+
+  test("a paint some objects lack is on, and read off those that have it", () => {
+    const style = selectionStyle(outlined, ["ellipse", "outlined"], fallback)
+    expect(style).toEqual({
+      fill: true,
+      stroke: true,
+      strokeWidth: 9,
+      strokeCap: "round",
+      strokeJoin: "bevel",
+      fillColor: "#ff0000",
+      strokeColor: "#00ff00",
+      opacity: 1,
+      mixed: ["fill", "stroke"],
+    })
   })
 })
 

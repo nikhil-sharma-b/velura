@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils"
  * The knob's centre runs from one end of the rail to the other, so the knob
  * itself never hangs over what is beside the slider.
  *
- * `mixed` is for several selected things that differ: there is no knob to see
- * until the hand or a key sets them all.
+ * `mixed` is for several selected things that differ: a plain rail with no knob
+ * to see until the hand or a key sets them all, the keys from `value`.
  */
 function Slider({
   className,
@@ -28,18 +28,16 @@ function Slider({
   ticks?: boolean
   mixed?: boolean
 }) {
-  const _values = React.useMemo(
-    () =>
-      // Short of the least value, so that setting even that one is a change.
-      mixed
-        ? [min - step]
-        : Array.isArray(value)
-          ? value
-          : Array.isArray(defaultValue)
-            ? defaultValue
-            : [min, max],
-    [mixed, value, defaultValue, min, max, step]
-  )
+  const _values = React.useMemo(() => {
+    const values = Array.isArray(value)
+      ? value
+      : Array.isArray(defaultValue)
+        ? defaultValue
+        : [min, max]
+    // Off the steps, so that setting even the value one of them has is a
+    // change.
+    return mixed ? values.map((one) => one - step / 2) : values
+  }, [mixed, value, defaultValue, min, max, step])
 
   const tickPositions = React.useMemo(() => {
     if (!ticks || step <= 0 || max <= min) return []
@@ -66,7 +64,7 @@ function Slider({
     >
       <SliderPrimitive.Track
         data-slot="slider-track"
-        className="relative grow rounded-full bg-hairline data-horizontal:mx-[7px] data-horizontal:h-0.5 data-vertical:my-[7px] data-vertical:w-0.5"
+        className="relative grow rounded-full bg-hairline group-data-[mixed]/slider:bg-ink group-data-[mixed]/slider:data-disabled:bg-ink-3 data-horizontal:mx-[7px] data-horizontal:h-0.5 data-vertical:my-[7px] data-vertical:w-0.5"
       >
         <SliderPrimitive.Range
           data-slot="slider-range"

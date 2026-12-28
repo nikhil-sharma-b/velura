@@ -63,8 +63,10 @@ export function BrushDot({
   // In equal steps for equal ratios, as the size is dragged and stepped, so
   // the small sizes a hand uses most are told apart.
   const share = Math.max(0, Math.log(size.value) / Math.log(LARGEST_TIP))
-  const px = Number(size.value.toFixed(1))
-  const percent = Math.round(opacity.value * 100)
+  const px = size.mixed ? "mixed" : `${Number(size.value.toFixed(1))} px`
+  const percent = opacity.mixed
+    ? "mixed"
+    : `${Math.round(opacity.value * 100)}%`
 
   return (
     <Popover.Root
@@ -75,7 +77,7 @@ export function BrushDot({
         <IconButton
           ref={ref}
           label="Brush settings"
-          aria-label={`Brush settings: ${size.label.toLowerCase()} ${px} px, ${opacity.label.toLowerCase()} ${percent}%`}
+          aria-label={`Brush settings: ${size.label.toLowerCase()} ${px}, ${opacity.label.toLowerCase()} ${percent}`}
           command={["brush.sizeDown", "brush.sizeUp"]}
           onPointerDown={(event) => {
             dragged.current = false
