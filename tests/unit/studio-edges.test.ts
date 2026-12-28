@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test"
 
 import {
+  edgePreference,
   edgesWithin,
   pinEdge,
   readPinnedEdges,
@@ -20,8 +21,13 @@ const storage = {
 globalThis.localStorage = storage
 
 beforeEach(() => {
-  entries.clear()
   globalThis.localStorage = storage
+  edgePreference.connect(null)
+  edgePreference.forget()
+  // The files share one process, and a choice made in another with no storage
+  // is still held in memory: writing one over it and clearing that forgets it.
+  edgePreference.write([])
+  entries.clear()
 })
 
 describe("pinned edges", () => {
@@ -50,6 +56,34 @@ describe("pinned edges", () => {
     expect(readPinnedEdges()).toEqual([])
     entries.set("velura.edges", JSON.stringify({ left: true }))
     expect(readPinnedEdges()).toEqual([])
+  })
+
+  test("signed in, a pin goes to the account as the whole set", () => {
+    const sent: (readonly string[])[] = []
+    edgePreference.settle(["left"])
+    edgePreference.connect((edges) => sent.push(edges))
+    pinEdge("top", true)
+    pinEdge("left", false)
+    pinEdge("top", false)
+    expect(sent).toEqual([["left", "top"], ["top"], []])
+  })
+
+  test("pins made signed out go to an account that has none, and give way to one that has", async () => {
+    pinEdge("top", true)
+    const sent: (readonly string[])[] = []
+    edgePreference.connect((edges) => sent.push(edges))
+    edgePreference.settle(null)
+    expect(sent).toEqual([["top"]])
+    await Bun.sleep(0)
+
+    edgePreference.connect(null)
+    edgePreference.forget()
+    expect(readPinnedEdges()).toEqual([])
+    pinEdge("bottom", true)
+    edgePreference.connect((edges) => sent.push(edges))
+    edgePreference.settle([])
+    expect(readPinnedEdges()).toEqual([])
+    expect(sent).toHaveLength(1)
   })
 
   test("with no storage a pin still holds until the page goes", () => {

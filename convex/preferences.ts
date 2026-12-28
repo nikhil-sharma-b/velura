@@ -8,7 +8,11 @@ import {
   mutation,
   query,
 } from "./_generated/server"
-import { mergeKeybinds, normaliseKeybinds } from "./lib/preferences"
+import {
+  edgeValidator,
+  mergeKeybinds,
+  normaliseKeybinds,
+} from "./lib/preferences"
 
 const keybindsValidator = v.record(v.string(), v.array(v.string()))
 
@@ -31,16 +35,24 @@ async function ownRow(
     .unique()
 }
 
-async function writeKeybinds(
+/** Changes some of the artist's preferences, creating their row if need be. */
+async function writeOwnRow(
   ctx: MutationCtx,
   userId: Id<"users">,
   row: Doc<"preferences"> | null,
-  keybinds: Record<string, string[]>
+  changes: Partial<
+    Pick<Doc<"preferences">, "keybinds" | "rulersVisible" | "pinnedEdges">
+  >
 ) {
   const updatedAt = Date.now()
-  if (row) await ctx.db.patch(row._id, { keybinds, updatedAt })
+  if (row) await ctx.db.patch(row._id, { ...changes, updatedAt })
   else
-    await ctx.db.insert("preferences", { ownerId: userId, keybinds, updatedAt })
+    await ctx.db.insert("preferences", {
+      ownerId: userId,
+      keybinds: {},
+      ...changes,
+      updatedAt,
+    })
 }
 
 /**
@@ -55,7 +67,11 @@ export const get = query({
     if (userId === null) return null
     const row = await ownRow(ctx, userId)
     return row
-      ? { keybinds: row.keybinds, rulersVisible: row.rulersVisible ?? null }
+      ? {
+          keybinds: row.keybinds,
+          rulersVisible: row.rulersVisible ?? null,
+          pinnedEdges: row.pinnedEdges ?? null,
+        }
       : null
   },
 })
@@ -66,7 +82,9 @@ export const setKeybinds = mutation({
   handler: async (ctx, { keybinds }) => {
     const userId = await requireUserId(ctx)
     const row = await ownRow(ctx, userId)
-    await writeKeybinds(ctx, userId, row, normaliseKeybinds(keybinds))
+    await writeOwnRow(ctx, userId, row, {
+      keybinds: normaliseKeybinds(keybinds),
+    })
   },
 })
 
@@ -80,7 +98,7 @@ export const claimKeybinds = mutation({
       normaliseKeybinds(keybinds),
       row?.keybinds ?? {}
     )
-    await writeKeybinds(ctx, userId, row, merged)
+    await writeOwnRow(ctx, userId, row, { keybinds: merged })
     return merged
   },
 })
@@ -95,14 +113,16 @@ export const setRulersVisible = mutation({
   handler: async (ctx, { visible }) => {
     const userId = await requireUserId(ctx)
     const row = await ownRow(ctx, userId)
-    const updatedAt = Date.now()
-    if (row) await ctx.db.patch(row._id, { rulersVisible: visible, updatedAt })
-    else
-      await ctx.db.insert("preferences", {
-        ownerId: userId,
-        keybinds: {},
-        rulersVisible: visible,
-        updatedAt,
-      })
+    await writeOwnRow(ctx, userId, row, { rulersVisible: visible })
+  },
+})
+
+/** The studio edges whose tools stay visible, the whole set at once (32). */
+export const setPinnedEdges = mutation({
+  args: { edges: v.array(edgeValidator) },
+  handler: async (ctx, { edges }) => {
+    const userId = await requireUserId(ctx)
+    const row = await ownRow(ctx, userId)
+    await writeOwnRow(ctx, userId, row, { pinnedEdges: [...new Set(edges)] })
   },
 })

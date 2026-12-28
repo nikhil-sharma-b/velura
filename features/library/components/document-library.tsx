@@ -65,8 +65,10 @@ import { api } from "@/convex/_generated/api"
 import type { Doc } from "@/convex/_generated/dataModel"
 import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
-import { forgetAccountKeybinds } from "@/features/commands/hooks/use-keybind-overrides"
-import { forgetAccountRulers } from "@/features/studio/lib/ruler-preference"
+import { keybindPreference } from "@/features/commands/hooks/use-keybind-overrides"
+import type { SettingsSection } from "@/features/settings/lib/sections"
+import { rulerPreference } from "@/features/studio/lib/ruler-preference"
+import { edgePreference } from "@/features/studio/lib/studio-edges"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
 import {
   cachedSignedUrl,
@@ -82,8 +84,8 @@ import { lastInputWasPointer } from "@/lib/input-modality"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
-const LibraryPreferences = dynamic(
-  () => import("@/features/library/components/library-preferences"),
+const LibrarySettings = dynamic(
+  () => import("@/features/library/components/library-settings"),
   { ssr: false }
 )
 
@@ -151,15 +153,15 @@ function initial(viewer: { name: string | null; email: string | null }) {
 
 /**
  * Who is signed in, and what belongs to the account rather than a document:
- * its preferences, which follow it to every device, and signing out.
+ * its settings, which follow it to every device, and signing out.
  */
 function ProfileMenu() {
   const viewer = useQuery(api.users.viewer)
   const { signOut } = useAuthActions()
   const router = useRouter()
-  const [preferencesOpen, setPreferencesOpen] = useState(false)
+  const [settings, setSettings] = useState<SettingsSection | null>(null)
   // Loaded on first opening: it brings the studio's command list with it.
-  const [preferencesWanted, setPreferencesWanted] = useState(false)
+  const [settingsWanted, setSettingsWanted] = useState(false)
 
   if (!viewer) return <Skeleton className="size-8 rounded-full" />
   const shown = viewer.name ?? viewer.email ?? "Your account"
@@ -187,12 +189,12 @@ function ProfileMenu() {
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() => {
-              setPreferencesWanted(true)
-              setPreferencesOpen(true)
+              setSettingsWanted(true)
+              setSettings("general")
             }}
           >
             <GearIcon />
-            Preferences…
+            Settings…
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={async () => {
@@ -200,8 +202,9 @@ function ProfileMenu() {
               // refresh token — goes with the server session, so a shared
               // machine is left with nothing to reopen.
               await signOut()
-              forgetAccountKeybinds()
-              forgetAccountRulers()
+              keybindPreference.forget()
+              rulerPreference.forget()
+              edgePreference.forget()
               router.replace("/signin")
             }}
           >
@@ -210,11 +213,8 @@ function ProfileMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {preferencesWanted && (
-        <LibraryPreferences
-          open={preferencesOpen}
-          onOpenChange={setPreferencesOpen}
-        />
+      {settingsWanted && (
+        <LibrarySettings section={settings} onSectionChange={setSettings} />
       )}
     </>
   )

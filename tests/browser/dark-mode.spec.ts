@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { PNG } from "pngjs"
 
+import { openSettings } from "./open-settings"
 import {
   expect,
   openBrushCard,
@@ -122,10 +123,10 @@ test("a tooltip follows what it lies on: the painting, or a card", async ({
 
 test("a tooltip in a dialog is the theme's", async ({ page }) => {
   await openStudio(page)
-  await page.keyboard.press("ControlOrMeta+,")
-  const dialog = page.getByRole("dialog", { name: "Preferences" })
-  await dialog.getByRole("button", { name: "Close", exact: true }).hover()
-  await expect(pill(page)).toHaveText(/^Close/)
+  const dialog = await openSettings(page, "Keyboard shortcuts")
+  // Not Close, whose tooltip stands half out of the dialog, on the painting.
+  await dialog.getByRole("button", { name: "Reset all" }).hover()
+  await expect(pill(page)).toHaveText(/^Nothing to reset/)
   expectRgb((await colourOf(pill(page), "backgroundColor")).rgb, INK.dark)
 })
 

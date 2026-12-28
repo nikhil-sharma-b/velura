@@ -23,6 +23,7 @@ function Slider({
   mixed = false,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-valuetext": ariaValueText,
   ...props
 }: React.ComponentProps<typeof SliderPrimitive.Root> & {
   ticks?: boolean
@@ -62,6 +63,24 @@ function Slider({
       )}
       {...props}
     >
+      {/* Under the rail, which they stand a pixel out of either way. */}
+      {tickPositions.map((position) => (
+        <span
+          key={position}
+          data-slot="slider-tick"
+          className={cn(
+            "pointer-events-none absolute rounded-[1px] bg-hairline",
+            props.orientation === "vertical"
+              ? "h-0.5 w-1 translate-y-1/2"
+              : "h-1 w-0.5 -translate-x-1/2"
+          )}
+          style={
+            props.orientation === "vertical"
+              ? { bottom: alongRail(position) }
+              : { left: alongRail(position) }
+          }
+        />
+      ))}
       <SliderPrimitive.Track
         data-slot="slider-track"
         className="relative grow rounded-full bg-hairline group-data-[mixed]/slider:bg-ink group-data-[mixed]/slider:data-disabled:bg-ink-3 data-horizontal:mx-[7px] data-horizontal:h-0.5 data-vertical:my-[7px] data-vertical:w-0.5"
@@ -71,23 +90,6 @@ function Slider({
           className="absolute rounded-full bg-ink select-none group-data-[mixed]/slider:hidden data-disabled:bg-ink-3 data-horizontal:h-full data-vertical:w-full"
         />
       </SliderPrimitive.Track>
-      {tickPositions.map((position) => (
-        <span
-          key={position}
-          data-slot="slider-tick"
-          className={cn(
-            "pointer-events-none absolute bg-ink/24",
-            props.orientation === "vertical"
-              ? "h-px w-2.5 translate-y-1/2"
-              : "h-2.5 w-px -translate-x-1/2"
-          )}
-          style={
-            props.orientation === "vertical"
-              ? { bottom: alongRail(position) }
-              : { left: alongRail(position) }
-          }
-        />
-      ))}
       {Array.from({ length: _values.length }, (_, index) => (
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
@@ -96,6 +98,7 @@ function Slider({
           // here rather than on the wrapper Radix puts the props on.
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
+          aria-valuetext={ariaValueText}
           {...(mixed && {
             "aria-valuenow": undefined,
             "aria-valuetext": "Mixed",

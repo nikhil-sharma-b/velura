@@ -121,7 +121,7 @@ export function StudioEdge({
   )
 }
 
-/** Keeps an edge open, on this device, or lets it hide again. */
+/** Keeps an edge open, or lets it hide again. */
 export function EdgePin({
   edge,
   edges,
