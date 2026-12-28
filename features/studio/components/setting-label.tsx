@@ -34,4 +34,4 @@ export function SettingLabel({
 
 /** A select as wide as the sheet, over the sheet's own paper. */
 export const SHEET_SELECT =
-  "w-full rounded-md bg-transparent data-[size=default]:h-10"
+  "w-full rounded-md bg-transparent pr-2.5 pl-3 data-[size=default]:h-10 [&>svg]:size-5"

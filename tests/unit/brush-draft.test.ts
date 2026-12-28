@@ -22,7 +22,11 @@ import {
   legacyScatterMappings,
   MAX_FEATHER,
   newModulator,
+  type Paint,
+  paintEdit,
+  paintOf,
 } from "../../features/studio/lib/brush-draft"
+import { texturesOf } from "../../features/studio/lib/use-brush-in-hand"
 
 function saved(): Brush {
   return structuredClone(DEFAULT_BRUSH)
@@ -475,7 +479,7 @@ describe("the settings that differ from the saved brush", () => {
       [grained, { grain: { ...grain, movement: 1 } }, "grain.movement"],
       [saved(), { rendering: { flow: 0.3 } }, "flow"],
       [saved(), { rendering: { opacity: 0.3 } }, "opacity"],
-      [saved(), { rendering: { wet: { pickup: 0.5 } } }, "wet"],
+      [saved(), { rendering: { wet: { pickup: 0.5 } } }, "paint"],
       [
         fluid,
         { rendering: { fluid: { ...DEFAULT_FLUID, bleed: 0.9 } } },
@@ -543,4 +547,44 @@ describe("the mappings that differ from the saved brush", () => {
       )
     ).toBe(false)
   })
+})
+
+describe("what a brush paints with", () => {
+  const PAINTS: Paint[] = ["dry", "wet", "fluid", "blot"]
+
+  test("each choice makes it that and nothing else, whatever it was", () => {
+    for (const from of PAINTS)
+      for (const to of PAINTS) {
+        const before = editBrush(saved(), paintEdit(from))
+        const after = editBrush(before, paintEdit(to))
+        expect(paintOf(after)).toBe(to)
+        const { wet, fluid, blot } = after.rendering
+        const on = [wet, fluid, blot].filter(Boolean)
+        expect(on).toHaveLength(to === "dry" ? 0 : 1)
+        expect(() => validateBrushMedium(after.rendering)).not.toThrow()
+      }
+  })
+
+  test("wet takes the pickup it is given, and half without one", () => {
+    const wet = (edit: BrushEdit) => editBrush(saved(), edit).rendering.wet
+    expect(wet(paintEdit("wet", { pickup: 0.8 }))).toEqual({ pickup: 0.8 })
+    expect(wet(paintEdit("wet"))).toEqual({ pickup: 0.5 })
+  })
+
+  test("a brush dried again is the brush that was saved", () => {
+    const wet = editBrush(saved(), paintEdit("wet"))
+    expect(isBrushEdited(editBrush(wet, paintEdit("dry")), saved())).toBe(false)
+  })
+})
+
+test("a brush names its tip and its paper, and neither where it has none", () => {
+  const plain = editBrush(saved(), {
+    shape: { tipTextureId: null },
+    grain: null,
+  })
+  expect(texturesOf(plain)).toEqual([])
+  const grain = { textureId: "paper", scale: 1, depth: 0.5, movement: 0 }
+  expect(
+    texturesOf(editBrush(plain, { shape: { tipTextureId: "bristle" }, grain }))
+  ).toEqual(["bristle", "paper"])
 })

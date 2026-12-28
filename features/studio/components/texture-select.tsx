@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 
 import {
   Select,
@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Spinner } from "@/components/ui/spinner"
 import { builtinTextures, type GrayscaleTexture } from "@/engine/brush/texture"
 import { usePageTheme } from "@/hooks/use-page-theme"
 import { cn } from "@/lib/utils"
@@ -153,6 +154,8 @@ export function TextureSelect({
   noneThumb,
   changed,
   problem,
+  arriving,
+  reading,
   onChange,
   onImport,
   accept = "image/*",
@@ -171,6 +174,10 @@ export function TextureSelect({
   changed: boolean
   /** Why the last file did not come in, if it did not. */
   problem: string | null
+  /** The one it has was asked for and is still on its way. */
+  arriving: boolean
+  /** The file being read into it, by name. It takes no choice until then. */
+  reading: string | null
   onChange(id: string | null): void
   /** Brings a texture in from files and selects it (24/25). */
   onImport?(files: File[]): void
@@ -181,24 +188,38 @@ export function TextureSelect({
 }) {
   const picker = useRef<HTMLInputElement>(null)
   const krita = shipped.ofKind(kind)
+  const [open, setOpen] = useState(false)
+  // Held back rather than disabled, which would drop the focus the list has
+  // just handed back to it, and Escape with that.
+  const held = reading !== null
   return (
     <div className="space-y-2">
       <SettingLabel label={label} changed={changed} problem={problem} />
       <Select
+        open={open && !held}
+        onOpenChange={(next) => setOpen(next && !held)}
         value={value ?? NONE}
         onValueChange={(next) => {
+          // A letter typed on the closed select chooses too.
+          if (held) return
           // Not a texture but a way to one: the select stays on what it had.
           if (next === IMPORT) picker.current?.click()
           else onChange(next === NONE ? null : next)
         }}
       >
         <SelectTrigger
-          className={cn(SHEET_SELECT, "pl-2")}
+          className={cn(SHEET_SELECT, "pl-2 aria-disabled:[&>svg]:text-ink-3")}
           aria-label={label}
           aria-invalid={!!problem}
+          aria-disabled={held || undefined}
+          aria-busy={held || arriving || undefined}
         >
           <span className="flex min-w-0 items-center gap-2.5 *:data-[slot=select-value]:truncate">
-            {value ? (
+            {held || arriving ? (
+              <span className="grid size-6 shrink-0 place-items-center text-ink-2">
+                <Spinner aria-hidden />
+              </span>
+            ) : value ? (
               <TextureThumb
                 id={value}
                 kind={kind}
@@ -208,7 +229,13 @@ export function TextureSelect({
             ) : (
               noneThumb
             )}
-            <SelectValue />
+            {held ? (
+              <span role="status" className="truncate text-ink-2">
+                Reading {reading}…
+              </span>
+            ) : (
+              <SelectValue />
+            )}
           </span>
         </SelectTrigger>
         <SelectContent>

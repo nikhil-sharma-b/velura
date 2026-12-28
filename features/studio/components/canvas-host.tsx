@@ -19,7 +19,6 @@ import {
   isVectorTool,
   type RemoteIndex,
 } from "@/engine"
-import type { Brush } from "@/engine/brush/brush"
 import { DEFAULT_LIBRARY_BRUSH_ID } from "@/engine/brush/presets"
 import { isViewPanButton } from "@/engine/input/view-gestures"
 import { ColorPanel } from "@/features/color/components/color-panel"
@@ -37,7 +36,6 @@ import { useOnline } from "@/hooks/use-online"
 import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
 import { toast } from "@/lib/toast"
 
-import { brushCommand } from "../lib/brush-draft"
 import { resolveLibraryBrush } from "../lib/brush-shelf"
 import type { BrushStore } from "../lib/brush-store"
 import { canvasTheme, DOCUMENT_PAPER } from "../lib/canvas-theme"
@@ -73,6 +71,7 @@ import {
   VECTOR_CURSORS,
 } from "../lib/tool-cursor"
 import { editorRefusal, markTarget, toolSize } from "../lib/tool-settings"
+import { useBrushInHand } from "../lib/use-brush-in-hand"
 import { useEyedropper } from "../lib/use-eyedropper"
 import { useHeldMode } from "../lib/use-held-mode"
 import { backingPoint, usePointerAt } from "../lib/use-pointer-at"
@@ -313,14 +312,8 @@ export function CanvasHost({
   const [featherRadius, setFeatherRadius] = useState(10)
   const [featherOpen, setFeatherOpen] = useState(false)
   const [confirming, setConfirming] = useState<LayerConfirmation | null>(null)
-  /**
-   * The brush as it was last saved. The engine holds the *working* brush — so
-   * an edit paints immediately, which is the whole point of a live editor —
-   * and this is what it is measured against, so nothing the artist tries is
-   * kept until they say so. The brush library (D25) is what will make this
-   * outlive the session.
-   */
-  const [savedBrush, setSavedBrush] = useState<Brush | null>(null)
+  const inHand = useBrushInHand(engine)
+  const { pickUp } = inHand
   /** Why the last dropped or pasted image did not come in, if it did not. */
   const [imageProblem, setImageProblem] = useState<string | null>(null)
   /** An image is over the canvas and would land if let go of. */
@@ -825,11 +818,8 @@ export function CanvasHost({
             shape: { ...entry.brush.shape, radius: last.radius },
           }
         : entry.brush
-    void engine.dispatch(brushCommand(restored)).then(
-      () => setSavedBrush(restored),
-      () => {}
-    )
-  }, [engine, documentId, library])
+    void pickUp(restored).catch(() => {})
+  }, [engine, documentId, library, pickUp])
 
   /**
    * Remembers what is in the hand, so the next session can put it back.
@@ -869,10 +859,6 @@ export function CanvasHost({
     smudgeStrength,
   ])
 
-  // The engine starts from the same brush the initial snapshot describes, so
-  // the baseline needs no effect to establish: an unsaved session is measured
-  // against the default brush, exactly as the engine's own is.
-  const saved = savedBrush ?? INITIAL_SNAPSHOT.brush
   /** A blot brush in the hand (fluid brushes 17), which takes up wet paint. */
   const blotting = snapshot.tool === "brush" && !!snapshot.brush.rendering.blot
   const nothingWet = useNothingWetUnder(
@@ -1190,7 +1176,7 @@ export function CanvasHost({
             colourRef={colourSwatch}
             library={library}
             brushStore={brushStore}
-            onSavedBrush={setSavedBrush}
+            onPickBrush={pickUp}
             vectorBrushLibrary={vectorBrushLibrary}
             vectorBrushStore={vectorBrushStore}
             penStore={penStore}
@@ -1271,8 +1257,7 @@ export function CanvasHost({
                 snapshot={snapshot}
                 library={library}
                 brushStore={brushStore}
-                savedBrush={saved}
-                onSavedBrush={setSavedBrush}
+                inHand={inHand}
                 onClose={closeBrushEditor}
                 onEscape={closeInFront}
               />

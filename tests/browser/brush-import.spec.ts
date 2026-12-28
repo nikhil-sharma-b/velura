@@ -8,6 +8,7 @@ import {
   currentBrush,
   openBrushEditor,
   openBrushLibrary,
+  paintChoice,
 } from "./studio-test"
 import { PNG } from "pngjs"
 
@@ -154,8 +155,8 @@ test("watercolour adaptation is opt-in, keeps its value, and paints a real Krita
   await leaveLibrary(page)
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
-  await expect(editor.getByRole("switch", { name: /^Fluid / })).toBeChecked()
-  await expect(editor.getByRole("switch", { name: /^Wet/ })).toHaveCount(0)
+  await expect(paintChoice(editor, "Fluid")).toBeChecked()
+  await expect(paintChoice(editor, "Wet")).not.toBeChecked()
   await expect(
     editor.getByRole("slider", { name: "Water", exact: true })
   ).toHaveAttribute("aria-valuenow", "0.6")
@@ -224,7 +225,7 @@ test("a colour-smudge preset imports as wet, reports dropped settings, and mixes
   await leaveLibrary(page)
   const editor = await openBrushEditor(page)
   await editor.getByRole("tab", { name: "Rendering" }).click()
-  await expect(editor.getByRole("switch", { name: /Wet/ })).toBeChecked()
+  await expect(paintChoice(editor, "Wet")).toBeChecked()
   await expect(editor.getByRole("slider", { name: "Pickup" })).toHaveAttribute(
     "aria-valuenow",
     "0.6"

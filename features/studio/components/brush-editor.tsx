@@ -5,12 +5,13 @@ import {
   PlusIcon,
   XIcon,
 } from "@phosphor-icons/react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useCallback, useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ChangedDot } from "@/components/ui/changed-dot"
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/kbd"
+import { Segmented } from "@/components/ui/segmented"
 import {
   Select,
   SelectContent,
@@ -24,9 +25,6 @@ import {
   type BrushBlot,
   type BrushFluid,
   type BrushWet,
-  DEFAULT_BLOT,
-  DEFAULT_FLUID,
-  DEFAULT_WET_PICKUP,
   isBlender,
 } from "@/engine/brush/brush"
 import {
@@ -48,10 +46,18 @@ import {
   isBrushEdited,
   legacyScatterMappings,
   NEW_GRAIN,
+  type Paint,
+  paintEdit,
+  paintOf,
   UNIT_COLOR,
 } from "../lib/brush-draft"
 import { KRITA_TEXTURES, type ShippedTextures } from "../lib/shipped-textures"
-import { BrushMappings, TARGET_LABELS } from "./brush-mappings"
+import {
+  BrushMappings,
+  DrivesArrow,
+  SOURCES,
+  TARGET_LABELS,
+} from "./brush-mappings"
 import { BrushPreview } from "./brush-preview"
 import { SettingLabel, SHEET_SELECT } from "./setting-label"
 import { SliderSetting } from "./slider-setting"
@@ -71,6 +77,9 @@ const TABS = [
   ["rendering", "Rendering"],
   ["dynamics", "Dynamics"],
 ] as const
+
+/** A Save that is off, as the editor's frames fill it. */
+const UNSAVABLE = "aria-disabled:bg-ink/6"
 
 /** Why there is nothing to save or to reset. */
 const UNCHANGED = "Nothing has changed yet"
@@ -99,35 +108,21 @@ const BLOT_SETTINGS: readonly { field: keyof BrushBlot; label: string }[] = [
   { field: "pigment", label: "Pigment taken" },
 ]
 
-/** One of the Rendering tab's switches: what it turns on, and what that does. */
-function MediumSwitch({
-  label,
-  summary,
-  checked,
-  changed,
-  onToggle,
-}: {
-  label: string
-  summary: string
-  checked: boolean
-  changed: boolean
-  onToggle(): void
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={onToggle}
-      className="flex w-full flex-col rounded-md border border-hairline px-2.5 py-2 text-left transition-colors hover:bg-ink/6 active:bg-ink/10 aria-checked:border-ink aria-checked:bg-ink/6"
-    >
-      <span className="flex items-center gap-1.5 text-label">
-        {label}
-        {changed && <ChangedDot label={`${label} changed`} />}
-      </span>
-      <span className="text-meta text-ink-2">{summary}</span>
-    </button>
-  )
+/** The four a brush is one of. */
+const PAINTS: readonly (readonly [Paint, string])[] = [
+  ["dry", "Dry"],
+  ["wet", "Wet"],
+  ["fluid", "Fluid"],
+  ["blot", "Blot"],
+]
+
+/** What each lays, in a line. */
+const PAINT_SUMMARIES: Record<Paint | "blender", string> = {
+  dry: "Lays paint that stays where it is put",
+  wet: "Lays colour and drags the paint under it along",
+  blender: "Drags the paint under it and lays none",
+  fluid: "Lays water and pigment that run until they dry",
+  blot: "Lifts water and pigment out of a wet wash",
 }
 
 type Choice<T extends string> = Readonly<{
@@ -176,7 +171,9 @@ function ChoiceSetting<T extends string>({
               <span className="flex flex-col py-1.5">
                 {choice.label}
                 {choice.detail && (
-                  <span className="text-meta text-ink-2">{choice.detail}</span>
+                  <span className="text-meta text-ink-2">
+                    {choice.detail[0].toUpperCase() + choice.detail.slice(1)}
+                  </span>
                 )}
               </span>
             </SelectItem>
@@ -187,9 +184,18 @@ function ChoiceSetting<T extends string>({
   )
 }
 
-/** A line that says how a tab's settings work. */
-function Hint({ children }: { children: ReactNode }) {
-  return <p className="text-meta leading-normal text-ink-2">{children}</p>
+/** What says how a tab's settings work, in one line where it is `short`. */
+function Hint({ short, children }: { short?: boolean; children: ReactNode }) {
+  return (
+    <p
+      className={cn(
+        "text-meta text-ink-2",
+        short ? "leading-[15px]" : "leading-normal"
+      )}
+    >
+      {children}
+    </p>
+  )
 }
 
 /** How many frames a tip has to choose between. */
@@ -263,7 +269,8 @@ export function BrushEditor({
   onClose(): void
   /** Escape, pressed in the editor: something in front of it may go first. */
   onEscape(): void
-  onEdit(next: Brush): void
+  /** Rejects if the brush names a texture that could not be fetched. */
+  onEdit(next: Brush): Promise<unknown>
   /**
    * Brings a texture in from files, keeps it and puts it on the brush. A tip
    * may be a `.gbr`, a `.gih`, or PNGs taken together as a tip set's frames.
@@ -275,16 +282,16 @@ export function BrushEditor({
   onSave(): Promise<unknown>
   onSaveAsNew(): Promise<unknown>
 }) {
-  const apply = (edit: BrushEdit) => onEdit(editBrush(brush, edit))
+  // Only a texture is ever refused, and its own select says so.
+  const put = (next: Brush) => void onEdit(next).catch(() => {})
+  const apply = (edit: BrushEdit) => put(editBrush(brush, edit))
   const { dynamics, grain, shape } = brush
   const scatter = brush.scatter ?? NO_SCATTER
   const color = brush.color ?? UNIT_COLOR
   const { wet, fluid, blot } = brush.rendering
+  const paint = paintOf(brush)
   const blender = isBlender(brush)
-  const laying = wet
-    ? "Lays colour and drags the paint under it along"
-    : "Lays colour over the paint under it"
-  const wetSummary = blender ? "Drags the paint under it and lays none" : laying
+  const paintSummary = useId()
   const legacyScatter = legacyScatterMappings(brush)
   const edited = isBrushEdited(saved, brush)
   const changes = changedSettings(saved, brush)
@@ -300,6 +307,23 @@ export function BrushEditor({
     importProblem?.brush === brush.id && importProblem.kind === kind
       ? importProblem.message
       : null
+  /** The files on their way in, by the brush and control they are for. */
+  const [reading, setReading] = useState<
+    readonly Readonly<{ brush: string; kind: TextureKind; name: string }>[]
+  >([])
+  const readingInto = (kind: TextureKind) =>
+    reading.findLast((each) => each.brush === brush.id && each.kind === kind)
+      ?.name ?? null
+  const isArriving = (id: string | undefined) => !!id && !textures.includes(id)
+  const tipArriving = isArriving(shape.tipTextureId)
+  const paperArriving = isArriving(grain?.textureId)
+  /**
+   * The brush whose stroke the preview has shown. It waits for the textures a
+   * brush comes with, and not for one chosen here: the stroke is there by then.
+   */
+  const [drawn, setDrawn] = useState<string | null>(null)
+  const waiting = drawn !== brush.id && (tipArriving || paperArriving)
+  if (!waiting && drawn !== brush.id) setDrawn(brush.id)
   /** The mapping open under Dynamics, kept while another tab is looked at. */
   const [openMapping, setOpenMapping] = useState(0)
   const [saving, setSaving] = useState<"over" | "new" | null>(null)
@@ -321,58 +345,63 @@ export function BrushEditor({
   })
 
   /**
-   * The wet setting a brush had when it was made fluid. A brush is one or the
-   * other (D42), so fluid takes wet off the brush; it is kept here, by brush,
-   * for fluid going off again to put back.
+   * The wet setting a brush had when it was made fluid or a blot. It is one of
+   * them at a time (D42), so either takes wet off the brush; it is kept here,
+   * by brush, for wet to be put back by. Dry is wet given up, and forgets it.
    */
   const [dried, setDried] = useState<{ id: string; wet: BrushWet } | null>(null)
-  const toggleFluid = () => {
-    if (!fluid) {
-      if (!blot) setDried(wet ? { id: brush.id, wet } : null)
-      apply({ rendering: { fluid: { ...DEFAULT_FLUID } } })
-      return
-    }
-    const restored = dried?.id === brush.id ? dried.wet : null
-    setDried(null)
-    apply({ rendering: { fluid: null, wet: restored } })
-  }
-  // A blot is neither wet nor fluid (fluid brushes 17): turned on it takes
-  // either off, and turned off it puts back the wet setting fluid kept.
-  const toggleBlot = () => {
-    if (!blot) {
-      if (!fluid) setDried(wet ? { id: brush.id, wet } : null)
-      apply({ rendering: { blot: { ...DEFAULT_BLOT } } })
-      return
-    }
-    const restored = dried?.id === brush.id ? dried.wet : null
-    setDried(null)
-    apply({ rendering: { blot: null, wet: restored } })
+  const choosePaint = (next: Paint) => {
+    const running = fluid || blot
+    const kept = running && dried?.id === brush.id ? dried.wet : undefined
+    if (next === "wet" || next === "dry") setDried(null)
+    else if (!running) setDried(wet ? { id: brush.id, wet } : null)
+    apply(paintEdit(next, kept))
   }
 
   const importInto =
     (kind: TextureKind) =>
     (files: File[]): void => {
+      if (!onImportTexture) return
       setImportProblem(null)
-      onImportTexture?.(files, kind).catch((error: unknown) =>
-        setImportProblem({
-          brush: brush.id,
-          kind,
-          message:
-            // The browser's own words are about its decoder, not the picture.
-            error instanceof Error && !(error instanceof DOMException)
-              ? error.message
-              : "That image could not be imported.",
-        })
-      )
+      const file = {
+        brush: brush.id,
+        kind,
+        name: files.length > 1 ? `${files.length} files` : files[0].name,
+      }
+      setReading((were) => [...were, file])
+      onImportTexture(files, kind)
+        .catch((error: unknown) =>
+          setImportProblem({
+            brush: brush.id,
+            kind,
+            message:
+              // The browser's own words are about its decoder, not the picture.
+              error instanceof Error && !(error instanceof DOMException)
+                ? error.message
+                : "That image could not be imported.",
+          })
+        )
+        .finally(() =>
+          setReading((were) => were.filter((each) => each !== file))
+        )
     }
-  const chooseTip = (tipTextureId: string | null) => {
+  /** Puts a texture on the brush, which may have to be fetched first. */
+  const chooseTexture = (kind: TextureKind, edit: BrushEdit) => {
     setImportProblem(null)
-    apply({ shape: { tipTextureId } })
+    onEdit(editBrush(brush, edit)).catch(() =>
+      setImportProblem({
+        brush: brush.id,
+        kind,
+        message: "That texture could not be loaded.",
+      })
+    )
   }
-  const choosePaper = (textureId: string | null) => {
-    setImportProblem(null)
-    apply({ grain: textureId ? { ...NEW_GRAIN, ...grain, textureId } : null })
-  }
+  const chooseTip = (tipTextureId: string | null) =>
+    chooseTexture("tip", { shape: { tipTextureId } })
+  const choosePaper = (textureId: string | null) =>
+    chooseTexture("grain", {
+      grain: textureId ? { ...NEW_GRAIN, ...grain, textureId } : null,
+    })
   const textureSelect = {
     textures: textures.filter((id) => !shipped.has(id)),
     own,
@@ -420,8 +449,8 @@ export function BrushEditor({
           <XIcon className="size-5" />
         </IconButton>
       </header>
-      <div className="mt-4 h-24 shrink-0 rounded-lg border border-hairline bg-paper px-3.5 py-2.5 text-ink">
-        <BrushPreview brush={brush} className="size-full" />
+      <div className="mt-4 h-24 shrink-0 rounded-lg border border-hairline bg-paper px-3.5 py-[11px] text-ink">
+        <BrushPreview brush={brush} waiting={waiting} className="size-full" />
       </div>
       <Tabs defaultValue="shape" className="mt-4 min-h-0 flex-1 gap-0">
         {/* Six tabs do not fit the sheet's width in one row: two rows of
@@ -444,6 +473,8 @@ export function BrushEditor({
             noneThumb={<RoundTipThumb hardness={hardnessOf(shape.feather)} />}
             changed={changed("tip")}
             problem={problemWith("tip")}
+            arriving={tipArriving}
+            reading={readingInto("tip")}
             onChange={chooseTip}
             accept="image/*,.gbr,.gih"
             multiple
@@ -543,7 +574,7 @@ export function BrushEditor({
           {legacyScatter.length > 0 && (
             <div
               role="status"
-              className="space-y-2 rounded-lg border border-hairline p-3 text-meta leading-normal"
+              className="space-y-2.5 rounded-lg border border-hairline bg-paper-raised p-3 text-meta leading-normal"
             >
               <p>
                 {legacyScatter.length === 1
@@ -556,8 +587,8 @@ export function BrushEditor({
               </p>
               <Button
                 variant="outline"
-                size="sm"
-                onClick={() => onEdit(convertLegacyScatter(brush))}
+                className="px-3"
+                onClick={() => put(convertLegacyScatter(brush))}
               >
                 Convert to an amount
               </Button>
@@ -571,6 +602,7 @@ export function BrushEditor({
             max={MAX_SCATTER_AMOUNT}
             step={0.05}
             decimals={2}
+            padded
             unit="× radius"
             onChange={(amount) => apply({ scatter: { ...scatter, amount } })}
           />
@@ -606,9 +638,9 @@ export function BrushEditor({
         <Body tab="colour">
           {(["hue", "saturation", "lightness"] as const).map((target) => {
             const label = TARGET_LABELS[target]
-            const mapped = dynamics.some(
-              (modulator) => modulator.target === target
-            )
+            const inputs = dynamics
+              .filter((modulator) => modulator.target === target)
+              .map(({ source }) => SOURCES[source].label)
             return (
               <div key={target} className="space-y-1.5">
                 <SliderSetting
@@ -620,12 +652,23 @@ export function BrushEditor({
                     apply({ color: { ...color, [target]: value } })
                   }
                 />
-                {!mapped && (
+                {/* One slot either way, so that a mapping made here moves
+                    nothing under it. */}
+                {inputs.length > 0 ? (
+                  <p className="h-6 truncate text-meta leading-6 text-ink-2">
+                    {inputs.join(", ")} <DrivesArrow /> {label} under Dynamics
+                  </p>
+                ) : (
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-1.5 text-meta"
-                    onClick={() => {
+                    className="h-6 gap-[5px] pr-[7px] pl-1 text-meta text-ink"
+                    onClick={(event) => {
+                      // It goes as it is pressed, and the slider it is about
+                      // takes the focus.
+                      event.currentTarget.parentElement
+                        ?.querySelector<HTMLElement>("[role=slider]")
+                        ?.focus()
                       setOpenMapping(dynamics.length)
                       apply({
                         // Full scale on a random hue is any colour at all;
@@ -646,7 +689,7 @@ export function BrushEditor({
                       })
                     }}
                   >
-                    <PlusIcon />
+                    <PlusIcon weight="regular" />
                     Vary {label.toLowerCase()} per dab
                   </Button>
                 )}
@@ -654,9 +697,9 @@ export function BrushEditor({
             )
           })}
           <Hint>
-            Each dab&apos;s colour moves by what Dynamics maps onto hue,
-            saturation and lightness, scaled here. Randomness gives jitter;
-            pressure or stroke progress give a shift the hand controls.
+            Each dab’s colour moves by what Dynamics maps onto hue, saturation
+            and lightness, scaled here. Randomness gives jitter; pressure or
+            stroke progress give a shift the hand controls.
           </Hint>
         </Body>
 
@@ -670,11 +713,13 @@ export function BrushEditor({
             noneThumb={<SmoothPaperThumb />}
             changed={changed("paper")}
             problem={problemWith("grain")}
+            arriving={paperArriving}
+            reading={readingInto("grain")}
             onChange={choosePaper}
             onImport={onImportTexture && importInto("grain")}
           />
           {/* One line either way, so the sliders under it stay where they are. */}
-          <Hint>
+          <Hint short>
             {grain
               ? "Movement is how far the grain travels with the brush."
               : "Choose a paper to set its grain."}
@@ -712,46 +757,20 @@ export function BrushEditor({
 
         <Body tab="rendering">
           <div className="space-y-2">
-            <MediumSwitch
-              label="Fluid"
-              summary={
-                fluid
-                  ? "Lays water and pigment that run until they dry"
-                  : "Lays paint that stays where it is put"
-              }
-              checked={!!fluid}
-              changed={changed("fluid")}
-              onToggle={toggleFluid}
+            <SettingLabel label="Paint" changed={changed("paint")} />
+            <Segmented
+              aria-label="Paint"
+              aria-describedby={paintSummary}
+              value={paint}
+              options={PAINTS}
+              onChange={choosePaint}
             />
-            <MediumSwitch
-              label="Blot"
-              summary={
-                blot
-                  ? "Lays nothing and takes water and pigment out of a wet wash"
-                  : "Lays what it carries"
-              }
-              checked={!!blot}
-              changed={changed("blot")}
-              onToggle={toggleBlot}
-            />
-            {/* A fluid brush lays into the wet surface (D42), and a blot takes
-                out of it, and neither is wet as well, so the wet section goes
-                while either is on. */}
-            {!fluid && !blot && (
-              <MediumSwitch
-                label="Wet"
-                summary={wetSummary}
-                checked={!!wet}
-                changed={changed("wet")}
-                onToggle={() =>
-                  apply({
-                    rendering: {
-                      wet: wet ? null : { pickup: DEFAULT_WET_PICKUP },
-                    },
-                  })
-                }
-              />
-            )}
+            <p
+              id={paintSummary}
+              className="text-meta leading-[15px] text-ink-2"
+            >
+              {PAINT_SUMMARIES[blender ? "blender" : paint]}
+            </p>
           </div>
           {fluid &&
             FLUID_SETTINGS.map(({ field, label }) => (
@@ -842,7 +861,7 @@ export function BrushEditor({
                 cliff is announced. */}
             <p
               role="status"
-              className="text-meta leading-normal text-ink-2 not-empty:mt-1.5"
+              className="text-meta leading-normal text-ink-2 not-empty:mt-5"
             >
               {blender &&
                 "Blender: lays nothing, drags what is there. Pickup sets how hard. Above zero, flow trades with a load of its own instead, and a low flow barely marks."}
@@ -874,7 +893,7 @@ export function BrushEditor({
           reason={!edited && UNCHANGED}
           onClick={() => {
             setImportProblem(null)
-            onEdit(saved)
+            put(saved)
           }}
           className="mr-auto"
         >
@@ -882,11 +901,22 @@ export function BrushEditor({
         </IconButton>
         <Button
           variant={origin === "own" ? "outline" : "default"}
+          className={cn(
+            origin === "own" ? "px-3" : "px-[11px]",
+            origin !== "own" && UNSAVABLE
+          )}
           {...saveButton("new")}
         >
           Save as new
         </Button>
-        {origin === "own" && <Button {...saveButton("over")}>Save</Button>}
+        {origin === "own" && (
+          <Button
+            className={cn("px-[13px]", UNSAVABLE)}
+            {...saveButton("over")}
+          >
+            Save
+          </Button>
+        )}
       </footer>
     </section>
   )
@@ -896,15 +926,40 @@ export function BrushEditor({
  * What is under the tabs, scrolling on its own between them and the footer. It
  * runs to the sheet's edge, so that its scrollbar is there and the ring round
  * a control in it is never cut off. The rows are 20 apart to the eye: a slider's
- * is 2 higher than the words in it.
+ * is 2 higher than the words in it, and is moved up by that.
+ *
+ * While there is more of it below, the foot fades, and what the keyboard goes
+ * to is brought clear of that.
  */
 function Body({ tab, children }: { tab: string; children: ReactNode }) {
+  const [more, setMore] = useState(false)
+  /** Watches the last of it, which is only there while the tab is open. */
+  const watch = useCallback((last: HTMLDivElement | null) => {
+    if (!last) return
+    const seen = new IntersectionObserver(
+      (entries) => setMore(!entries.at(-1)!.isIntersecting),
+      { root: last.parentElement }
+    )
+    seen.observe(last)
+    return () => seen.disconnect()
+  }, [])
   return (
-    <TabsContent
-      value={tab}
-      className="scroll-rounded -mx-5 mt-4 min-h-0 space-y-[18px] overflow-y-auto overscroll-contain py-1 pr-2.5 pl-5 [scrollbar-gutter:stable]"
-    >
-      {children}
+    <TabsContent value={tab} className="relative -mx-5 mt-4 min-h-0">
+      <div className="scroll-rounded scroll-slim h-full scroll-pb-8 overflow-y-auto overscroll-contain py-1 pr-2.5 pl-5 [scrollbar-gutter:stable]">
+        {/* A slider that does nothing is a bare rail with its knob (20m). */}
+        <div className="space-y-5 [&_[data-slot=slider-range][data-disabled]]:hidden [&_[data-slot=slider-setting]]:-mt-0.5 [&_[data-slot=slider-thumb][data-disabled]]:bg-paper">
+          {children}
+        </div>
+        <div ref={watch} aria-hidden className="-mt-px h-px" />
+      </div>
+      <div
+        aria-hidden
+        data-testid="more-below"
+        className={cn(
+          "pointer-events-none absolute right-2.5 bottom-0 left-0 h-8 bg-linear-to-b from-paper-raised/0 to-paper-raised transition-opacity duration-tooltip ease-appear",
+          !more && "opacity-0"
+        )}
+      />
     </TabsContent>
   )
 }

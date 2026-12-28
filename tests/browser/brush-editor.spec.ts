@@ -8,6 +8,7 @@ import {
   openBrushCard,
   openBrushEditor,
   openBrushLibrary,
+  paintChoice,
 } from "./studio-test"
 import { PNG } from "pngjs"
 
@@ -428,7 +429,8 @@ test("an import that takes a while lands on the brush as it is by then", async (
   await size.focus()
   await size.press("ArrowRight")
   const wider = (await size.getAttribute("aria-valuenow"))!
-  await expect(tip).toHaveText(/slow/i)
+  await expect(tip).toHaveText("Reading slow.png…")
+  await expect(tip).toHaveText("Slow")
   await expect(size).toHaveAttribute("aria-valuenow", wider)
 
   // And another brush taken up meanwhile is let be: the tip was not for it.
@@ -543,14 +545,14 @@ test("a brush is made wet on the Rendering tab, and saved wet it is wet after a 
   await openEditor(page)
   const panel = editor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
-  const wet = panel.getByRole("switch", { name: "Wet" })
+  const wet = paintChoice(panel, "Wet")
   await expect(wet).toHaveAttribute("aria-checked", "false")
 
   await wet.click()
   await expect(wet).toHaveAttribute("aria-checked", "true")
   await expect(standing(page)).toHaveText("Built-in · Edited")
-  // Off again is the brush that was saved: there is nothing to keep.
-  await wet.click()
+  // Dry again is the brush that was saved: there is nothing to keep.
+  await paintChoice(panel, "Dry").click()
   await expect(wet).toHaveAttribute("aria-checked", "false")
   await expect(standing(page)).toHaveText("Built-in")
 
@@ -567,9 +569,7 @@ test("a brush is made wet on the Rendering tab, and saved wet it is wet after a 
   )
   await openBrushEditor(page)
   await editor(page).getByRole("tab", { name: "Rendering" }).click()
-  await expect(
-    editor(page).getByRole("switch", { name: "Wet" })
-  ).toHaveAttribute("aria-checked", "true")
+  await expect(paintChoice(editor(page), "Wet")).toBeChecked()
   await expect(standing(page)).toHaveText("")
 })
 
@@ -579,7 +579,8 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
   await openEditor(page)
   const panel = editor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
-  const wet = panel.getByRole("switch", { name: "Wet" })
+  const wet = paintChoice(panel, "Wet")
+  const dry = paintChoice(panel, "Dry")
   const opacity = panel.getByRole("slider", { name: "Opacity", exact: true })
   const accumulation = panel.getByRole("combobox", { name: "Accumulation" })
   const pickup = panel.getByRole("slider", { name: "Pickup", exact: true })
@@ -608,7 +609,7 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
   ).toBeVisible()
 
   // Dry again, the hidden settings come back as they were left.
-  await wet.click()
+  await dry.click()
   await expect(pickup).toHaveCount(0)
   await expect(opacity).toHaveAttribute("aria-valuenow", set!)
   await expect(accumulation).toContainText("Buildup")
@@ -650,7 +651,7 @@ test("wet swaps the stroke's controls for pickup, and a saved wet brush keeps it
 
   // Dried, a mapping already on pickup keeps its name and a new one is not
   // offered it.
-  await wet.click()
+  await dry.click()
   await panel.getByRole("tab", { name: "Dynamics" }).click()
   await expect(parameter).toContainText("Pickup")
   await panel.getByRole("button", { name: "Add mapping" }).click()
@@ -687,13 +688,13 @@ async function strokeLeftOfEditor(page: Page) {
   await page.mouse.up()
 }
 
-test("a brush is made fluid on the Rendering tab, paints fluid, and off paints as it did", async ({
+test("a brush is made fluid on the Rendering tab, paints fluid, and dry paints as it did", async ({
   page,
 }) => {
   await openEditor(page)
   const panel = editor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
-  const fluid = panel.getByRole("switch", { name: "Fluid" })
+  const fluid = paintChoice(panel, "Fluid")
   await expect(fluid).toHaveAttribute("aria-checked", "false")
 
   await strokeLeftOfEditor(page)
@@ -709,8 +710,8 @@ test("a brush is made fluid on the Rendering tab, paints fluid, and off paints a
   await strokeLeftOfEditor(page)
   await expect.poll(() => canDryNow(page)).toBe(true)
 
-  // Off again is the brush that was saved, and its stroke leaves nothing wet.
-  await fluid.click()
+  // Dry again is the brush that was saved, and its stroke leaves nothing wet.
+  await paintChoice(panel, "Dry").click()
   await expect(fluid).toHaveAttribute("aria-checked", "false")
   await expect(standing(page)).toHaveText("Built-in")
   await strokeLeftOfEditor(page)
@@ -723,8 +724,10 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
   await openEditor(page)
   const panel = editor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
-  const fluid = panel.getByRole("switch", { name: "Fluid" })
-  const wet = panel.getByRole("switch", { name: "Wet" })
+  const fluid = paintChoice(panel, "Fluid")
+  const wet = paintChoice(panel, "Wet")
+  const dry = paintChoice(panel, "Dry")
+  const pickup = panel.getByRole("slider", { name: "Pickup" })
   const accumulation = panel.getByRole("combobox", { name: "Accumulation" })
   const opacity = panel.getByRole("slider", { name: "Opacity", exact: true })
   const settings = ["Water", "Drying", "Bleed", "Edge", "Granulation"]
@@ -735,22 +738,9 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
   await accumulation.click()
   await page.getByRole("option", { name: /^Buildup/ }).click()
 
-  // Wet and fluid are never both on: making a wet brush fluid dries it, and
-  // fluid off again finds it wet as it was.
-  await wet.click()
-  await expect(wet).toHaveAttribute("aria-checked", "true")
   await fluid.click()
-  await expect(wet).toHaveCount(0)
-  await fluid.click()
-  await expect(wet).toHaveAttribute("aria-checked", "true")
-  await expect(panel.getByRole("slider", { name: "Pickup" })).toHaveAttribute(
-    "aria-valuenow",
-    "0.5"
-  )
-  await wet.click()
-  await fluid.click()
-  await expect(wet).toHaveCount(0)
-  await expect(panel.getByRole("slider", { name: "Pickup" })).toHaveCount(0)
+  await expect(fluid).toHaveAttribute("aria-checked", "true")
+  await expect(pickup).toHaveCount(0)
   await expect(accumulation).toHaveCount(0)
   await expect(opacity).toBeVisible()
   await expect(
@@ -810,8 +800,8 @@ test("fluid shows its five settings in place of wet and accumulation, and a save
   await expect(parameter).toContainText("Water")
   await panel.getByRole("tab", { name: "Rendering" }).click()
 
-  // Fluid off, the wet section and accumulation are back, as they were left.
-  await fluid.click()
+  // Dry, accumulation is back, as it was left.
+  await dry.click()
   for (const name of settings) await expect(setting(name)).toHaveCount(0)
   await expect(wet).toHaveAttribute("aria-checked", "false")
   await expect(accumulation).toContainText("Buildup")
@@ -823,7 +813,8 @@ test("a wet brush taken to no flow is named as the blender it has become", async
   await openEditor(page)
   const panel = editor(page)
   await panel.getByRole("tab", { name: "Rendering" }).click()
-  const wet = panel.getByRole("switch", { name: "Wet" })
+  const wet = paintChoice(panel, "Wet")
+  const paint = panel.getByRole("radiogroup", { name: "Paint" })
   const blender = panel.getByRole("status").filter({ hasText: "Blender" })
   const typed = panel.locator('input[aria-label="Flow"]')
 
@@ -838,14 +829,18 @@ test("a wet brush taken to no flow is named as the blender it has become", async
   // Wet, the same flow is a different brush, and the editor says which.
   await wet.click()
   await expect(blender).toContainText("lays nothing, drags what is there")
-  await expect(wet).toContainText("Drags the paint under it and lays none")
+  await expect(paint).toHaveAccessibleDescription(
+    "Drags the paint under it and lays none"
+  )
 
   // One step off zero it trades with its load again, and is not a blender.
   const laid = panel.locator('input[aria-label="Flow (colour laid)"]')
   await laid.fill("1")
   await laid.press("Enter")
   await expect(blender).toHaveCount(0)
-  await expect(wet).toContainText("Lays colour and drags")
+  await expect(paint).toHaveAccessibleDescription(
+    "Lays colour and drags the paint under it along"
+  )
 
   // The slider reaches the same zero the typed field does.
   const flow = panel.getByRole("slider", { name: "Flow (colour laid)" })

@@ -6,16 +6,12 @@ import type { Engine, EngineSnapshot } from "@/engine"
 import type { Brush } from "@/engine/brush/brush"
 import { toast } from "@/lib/toast"
 
-import {
-  type BrushEdit,
-  brushCommand,
-  editBrush,
-  NEW_GRAIN,
-} from "../lib/brush-draft"
+import { type BrushEdit, editBrush, NEW_GRAIN } from "../lib/brush-draft"
 import { readTipFiles } from "../lib/brush-import"
 import { newBrushFrom, resolveLibraryBrush } from "../lib/brush-shelf"
 import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import { decodeImage, readFiles, readTextureFile } from "../lib/texture-import"
+import type { BrushInHand } from "../lib/use-brush-in-hand"
 import { BrushEditor } from "./brush-editor"
 
 /** An hour's work may be in the brush, so a failure stays until it is read. */
@@ -25,26 +21,24 @@ const sayNotSaved = (error: unknown) =>
   )
 
 /**
- * The brush editor on the brush in the hand: every edit paints at once, and
- * nothing is kept in the library until the artist saves it.
+ * The brush editor on the brush in the hand, or on the one picked up while its
+ * textures are on their way: every edit paints at once, and nothing is kept in
+ * the library until the artist saves it.
  */
 export function BrushEditorPanel({
   engine,
   snapshot,
   library,
   brushStore,
-  savedBrush,
-  onSavedBrush,
+  inHand,
   onClose,
   onEscape,
 }: {
-  engine: Pick<Engine, "dispatch" | "getSnapshot">
+  engine: Pick<Engine, "dispatch">
   snapshot: Pick<EngineSnapshot, "brush" | "textures">
   library: BrushLibraryState
   brushStore: BrushStore
-  /** The brush as it was last saved, which the one in the hand may be ahead of. */
-  savedBrush: Brush
-  onSavedBrush(brush: Brush): void
+  inHand: BrushInHand
   onClose(): void
   /** Escape, pressed in the editor: something in front of it may go first. */
   onEscape(): void
@@ -53,26 +47,28 @@ export function BrushEditorPanel({
     () => new Map(library.textures.map((texture) => [texture.id, texture])),
     [library.textures]
   )
-  const { id } = snapshot.brush
+  const { current, change, saved, setSaved } = inHand
+  const brush = inHand.coming ?? snapshot.brush
+  const { id } = brush
   const origin = useMemo(() => {
     const entry = resolveLibraryBrush(id, library.brushes)
     return !entry ? "gone" : entry.builtin ? "builtin" : "own"
   }, [id, library.brushes])
   /** Whether the brush something was done for is the one in the hand still. */
-  const inHand = (brush: Brush) => engine.getSnapshot().brush.id === brush.id
+  const isInHand = (brush: Brush) => current().id === brush.id
 
   return (
     <BrushEditor
-      brush={snapshot.brush}
-      saved={savedBrush}
+      brush={brush}
+      saved={saved}
       origin={origin}
       textures={snapshot.textures}
       own={own}
       onClose={onClose}
       onEscape={onEscape}
-      onEdit={(next) => void engine.dispatch(brushCommand(next))}
+      onEdit={change}
       onImportTexture={async (files, kind) => {
-        const meantFor = snapshot.brush
+        const meantFor = brush
         const tip =
           kind === "tip"
             ? await readTipFiles(await readFiles(files), decodeImage)
@@ -94,8 +90,8 @@ export function BrushEditorPanel({
         // wait for it: it goes on the brush as that is by now, and on no other.
         // Named only here, as one the store did not have would be a brush
         // pointing at nothing on the next machine.
-        if (!inHand(meantFor)) return
-        const { brush } = engine.getSnapshot()
+        if (!isInHand(meantFor)) return
+        const now = current()
         const edit: BrushEdit = tip
           ? {
               shape: {
@@ -104,29 +100,29 @@ export function BrushEditorPanel({
                 tipSelection: tip.selection,
               },
             }
-          : { grain: { ...NEW_GRAIN, ...brush.grain, textureId } }
-        await engine.dispatch(brushCommand(editBrush(brush, edit)))
+          : { grain: { ...NEW_GRAIN, ...now.grain, textureId } }
+        await change(editBrush(now, edit))
       }}
       onSave={async () => {
-        const working = snapshot.brush
+        const working = brush
         try {
           await brushStore.update(working.id, working)
-          if (inHand(working)) onSavedBrush(working)
+          if (isInHand(working)) setSaved(working)
         } catch (error) {
           sayNotSaved(error)
         }
       }}
       onSaveAsNew={async () => {
-        const working = snapshot.brush
+        const working = brush
         const { name, set } = newBrushFrom(working, library.brushes)
         try {
           const id = await brushStore.save(name, set, { ...working, name })
-          if (!inHand(working)) return
+          if (!isInHand(working)) return
           // The brush in the hand becomes the one that was saved, or the
           // editor would go on measuring it against the one it came from. Only
           // what it is called: it may have been edited since.
-          await engine.dispatch({ type: "setBrush", id, name })
-          onSavedBrush({ ...working, id, name })
+          await change({ ...current(), id, name })
+          setSaved({ ...working, id, name })
         } catch (error) {
           sayNotSaved(error)
         }
