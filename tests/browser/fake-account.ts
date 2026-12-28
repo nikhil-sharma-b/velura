@@ -110,6 +110,7 @@ export async function fakeAccount(
     "sessions:openElsewhere": () => false,
     "shareLinks:forDocument": () => null,
     "users:viewer": () => ({ email: "artist@example.com" }),
+    "storage:usage": () => ({ bytes: 0, counted: true }),
     ...own,
   }
   /** Lists are empty, and whatever else was asked for is nothing. */

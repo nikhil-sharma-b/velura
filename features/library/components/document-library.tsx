@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/tooltip"
 import { api } from "@/convex/_generated/api"
 import type { Doc } from "@/convex/_generated/dataModel"
+import { isStorageFull, STORAGE_FULL } from "@/convex/lib/storage"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
 import { keybindPreference } from "@/features/commands/hooks/use-keybind-overrides"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
@@ -46,9 +47,11 @@ import {
   FailedIllustration,
 } from "@/features/library/components/library-illustrations"
 import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
+import { StorageMeter } from "@/features/library/components/storage-meter"
 import { copyShareLink } from "@/features/library/lib/copy-share-link"
 import { isCopying, showCopy } from "@/features/library/lib/duplicating"
 import { useDocuments } from "@/features/library/lib/use-documents"
+import { useStorage } from "@/features/library/lib/use-storage"
 import type { SettingsSection } from "@/features/settings/lib/sections"
 import { rulerPreference } from "@/features/studio/lib/ruler-preference"
 import { edgePreference } from "@/features/studio/lib/studio-edges"
@@ -56,6 +59,7 @@ import { APP_NAME } from "@/lib/constants"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { sendNow } from "@/lib/send-now"
 import { toast } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 
 const LibrarySettings = dynamic(
   () => import("@/features/library/components/library-settings"),
@@ -99,6 +103,8 @@ function Library({ signedIn }: { signedIn: boolean }) {
   /** What the dialog was opened from, of the two that do. */
   const opener = useRef<HTMLElement>(null)
   const [tries, setTries] = useState(0)
+  const storage = useStorage(signedIn)
+  const full = typeof storage === "number" && isStorageFull(storage)
 
   function create(event: React.MouseEvent<HTMLElement>) {
     opener.current = event.currentTarget
@@ -111,19 +117,34 @@ function Library({ signedIn }: { signedIn: boolean }) {
       <header className="flex items-start justify-between gap-4">
         <h1 className="h-9.75 text-page-title leading-9.75">Documents</h1>
         <div className="mt-1 flex items-center gap-4">
-          <Button
-            onClick={create}
-            className="w-36.25 justify-start pr-0 pl-[11px]"
-          >
-            <PlusIcon />
-            New document
-          </Button>
+          {/* There whether or not it has anything to say, so that the button
+              stays the same one as it is turned off. */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                onClick={create}
+                aria-disabled={full || undefined}
+                className="w-36.25 justify-start pr-0 pl-[11px]"
+              >
+                <PlusIcon />
+                New document
+              </Button>
+            </TooltipTrigger>
+            {full && (
+              // Under the button and past it, as drawn (12n).
+              <TooltipContent side="bottom" align="end" alignOffset={-35}>
+                {STORAGE_FULL}
+              </TooltipContent>
+            )}
+          </Tooltip>
           <ProfileMenu />
         </div>
       </header>
       <Documents
         key={tries}
         signedIn={signedIn}
+        storage={storage}
+        full={full}
         again={tries > 0}
         onCreate={create}
         onTryAgain={() => setTries(tries + 1)}
@@ -237,11 +258,17 @@ function ProfileMenu() {
 /** How many there are, and then them, or why there are none. */
 function Documents({
   signedIn,
+  storage,
+  full,
   again,
   onCreate,
   onTryAgain,
 }: {
   signedIn: boolean
+  /** The bytes the account keeps, as `useStorage` answers. */
+  storage: ReturnType<typeof useStorage>
+  /** There is no room for another document. */
+  full: boolean
   /** They could not be loaded before this. */
   again: boolean
   onCreate(event: React.MouseEvent<HTMLElement>): void
@@ -300,10 +327,24 @@ function Documents({
       ) : (
         <DocumentGrid
           documents={documents}
+          full={full}
           onDelete={(document) => {
             setDoomed(document)
             setAsking(true)
           }}
+        />
+      )}
+      {storage !== "failed" && (
+        <StorageMeter
+          bytes={documents ? storage : undefined}
+          className={cn(
+            "left-7 max-w-[calc(100%-3.5rem)] md:left-16 min-[90rem]:left-20",
+            // On the grid it stands on the fade at the foot of the page. With
+            // none, a short window scrolls to it, below what the page says.
+            documents?.length === 0
+              ? "absolute top-[max(100svh-4rem,40rem)]"
+              : "fixed bottom-12"
+          )}
         />
       )}
       {doomed && (
@@ -361,10 +402,13 @@ function Notice({
 
 function DocumentGrid({
   documents,
+  full,
   onDelete,
 }: {
   /** Undefined until they are known. */
   documents: Doc<"documents">[] | undefined
+  /** There is no room for another. */
+  full: boolean
   /** Asks first. */
   onDelete(document: Doc<"documents">): void
 }) {
@@ -373,6 +417,8 @@ function DocumentGrid({
   const now = useNow()
 
   async function duplicate({ _id, name }: Doc<"documents">) {
+    // ⌘D on the card, which has nowhere of its own to say why not.
+    if (full) return void toast.error(STORAGE_FULL)
     try {
       await sendNow(convex)(
         api.documents.duplicate,
@@ -409,6 +455,7 @@ function DocumentGrid({
                   key={document._id}
                   document={document}
                   now={now}
+                  full={full}
                   actions={{
                     open: () => router.push(`/d/${document._id}`),
                     rename: (name) =>

@@ -2,7 +2,9 @@ import { v } from "convex/values"
 
 import { requireOwnDocument } from "./documents"
 import { withNormalisedGuides } from "./lib/guides"
+import { tally } from "./lib/storage"
 import { releaseScenes, storeScenes } from "./sceneRows"
+import { holdTiles } from "./storage"
 import { recordVersion } from "./versions"
 import type { Id } from "./_generated/dataModel"
 import {
@@ -96,8 +98,21 @@ export const commitFlush = mutation({
       withNormalisedGuides(raw)
     )
 
+    // Ahead of the rows that name them, for the count to find their sizes.
+    for (const blob of uploaded) {
+      await recordBlob(ctx, blob.hash, blob.size)
+    }
+
+    // What this flush does to the account's storage: the hashes it newly
+    // names, less those it no longer does. A flush is never refused for want
+    // of room, so that no strokes are lost (app redesign code 37).
+    const named: { hash: string }[] = []
+    const dropped: { hash: string }[] = []
+
     for (const tile of tiles) {
-      await upsertTile(ctx, documentId, tile)
+      const change = await upsertTile(ctx, documentId, tile)
+      if (change.named) named.push({ hash: change.named })
+      if (change.dropped) dropped.push({ hash: change.dropped })
     }
     // Only what the flushing device says it removed — an erase, an undo, a
     // restore to an earlier state — and never a slot inferred from absence:
@@ -116,12 +131,15 @@ export const commitFlush = mutation({
             .eq("y", slot.y)
         )
         .unique()
-      if (row) await ctx.db.delete(row._id)
+      if (row) {
+        await ctx.db.delete(row._id)
+        dropped.push({ hash: row.hash })
+      }
     }
 
-    for (const blob of uploaded) {
-      await recordBlob(ctx, blob.hash, blob.size)
-    }
+    // An uncounted document is read whole when its turn comes.
+    if (document.counted)
+      await holdTiles(ctx, document.ownerId, tally(dropped, -1, tally(named)))
 
     const updatedAt = Math.max(Date.now(), document.updatedAt + 1)
     await ctx.db.patch(documentId, {
@@ -211,11 +229,12 @@ export const commitCopiedPreview = internalMutation({
   },
 })
 
+/** Answers with the hash the slot names now and did not, and the other way. */
 async function upsertTile(
   ctx: MutationCtx,
   documentId: Id<"documents">,
   tile: { surfaceId: string; x: number; y: number; hash: string }
-): Promise<void> {
+): Promise<{ named?: string; dropped?: string }> {
   const existing = await ctx.db
     .query("tiles")
     .withIndex("by_document_surface_tile", (q) =>
@@ -229,9 +248,11 @@ async function upsertTile(
 
   if (existing === null) {
     await ctx.db.insert("tiles", { documentId, ...tile, updatedAt: Date.now() })
-  } else if (existing.hash !== tile.hash) {
-    await ctx.db.patch(existing._id, { hash: tile.hash, updatedAt: Date.now() })
+    return { named: tile.hash }
   }
+  if (existing.hash === tile.hash) return {}
+  await ctx.db.patch(existing._id, { hash: tile.hash, updatedAt: Date.now() })
+  return { named: tile.hash, dropped: existing.hash }
 }
 
 async function recordBlob(

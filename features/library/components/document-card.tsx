@@ -49,10 +49,13 @@ const sizeOf = ({ width, height }: Doc<"documents">) => `${width} × ${height}`
 export function DocumentCard({
   document,
   now,
+  full,
   actions,
 }: {
   document: Doc<"documents">
   now: number
+  /** The account has no room for a copy. */
+  full: boolean
   actions: DocumentActions
 }) {
   const id = cardId(document._id)
@@ -108,6 +111,7 @@ export function DocumentCard({
         <CardMenu
           name={document.name}
           shared={document.previewVersion !== undefined}
+          full={full}
           open={menu !== "closed"}
           onOpenChange={(open) => setMenu(open ? "pointer" : "closed")}
           onPointing={setPointing}
@@ -222,6 +226,7 @@ function Thumbnail({
 function CardMenu({
   name,
   shared: shareable,
+  full,
   open,
   onOpenChange,
   onPointing,
@@ -232,6 +237,8 @@ function CardMenu({
   name: string
   /** The account has a picture of it for a link to show. */
   shared: boolean
+  /** The account has no room for a copy, and the item says so (12o). */
+  full: boolean
   open: boolean
   onOpenChange(open: boolean): void
   /** Whether it is the pointer or a key that is moving through the items. */
@@ -282,10 +289,19 @@ function CardMenu({
           Rename
         </Item>
         <Item
-          shortcut={formatChord("mod+d", platform)}
+          disabled={full}
+          tip={
+            <>
+              Storage is full
+              <span className="in-data-[slot=tooltip-content]:text-ink-3">
+                delete a document to make room
+              </span>
+            </>
+          }
+          shortcut={full ? undefined : formatChord("mod+d", platform)}
           onSelect={actions.duplicate}
         >
-          Duplicate
+          {full ? "Duplicate · storage full" : "Duplicate"}
         </Item>
         <Item
           disabled={!shareable}
