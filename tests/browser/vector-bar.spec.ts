@@ -66,6 +66,15 @@ const across = (box: Locator) =>
     return points.length ? points[1].x - points[0].x : 0
   })
 
+/** The style panel where 8c draws it, once it has slid in. */
+const expectPanelInPlace = (page: Page) =>
+  expect
+    .poll(async () => {
+      const box = await panel(page).boundingBox()
+      return box && [box.x, box.y, box.width].map(Math.round)
+    })
+    .toEqual([600, 82, 280])
+
 /** An open path of cusps, still selected with the node tool in the hand. */
 async function drawPath(page: Page, spots: readonly Spot[]) {
   await tool(page, "Pen").click()
@@ -232,7 +241,7 @@ test("fill, outline and width set in the bar are the next shape's, and are kept 
   await openVectorLayer(page)
   await tool(page, "Rectangle").click()
   await chip(page, "Fill").click()
-  const place = await panel(page).boundingBox()
+  await expectPanelInPlace(page)
   // Nothing is selected, so there is nothing to act on.
   await expect(
     panel(page).getByRole("group", { name: "Object actions" })
@@ -271,7 +280,7 @@ test("fill, outline and width set in the bar are the next shape's, and are kept 
 
   // The same panel, in the same place, from the other chip.
   await chip(page, "Outline").click()
-  expect(await panel(page).boundingBox()).toEqual(place)
+  await expectPanelInPlace(page)
   await page.keyboard.press("Escape")
   await expect(chip(page, "Outline")).toBeFocused()
 
