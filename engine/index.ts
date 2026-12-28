@@ -312,6 +312,7 @@ import { createStrokeResampler } from "./geom/path"
 import { createStabilizer } from "./geom/stabilizer"
 import {
   assistLine,
+  type LaidEdge,
   createStrokeAssist,
   type StraightEdge,
 } from "./geom/stroke-assist"
@@ -599,7 +600,7 @@ export type { Guide, GuideAxis } from "./doc/guides"
 export { DEFAULT_PAPER, PAPERS, type Paper } from "./doc/paper"
 export { FLAT_BOARD, boardDown, type Board } from "./doc/board"
 export { paperSwatch } from "./gpu/paper"
-export type { StraightEdge } from "./geom/stroke-assist"
+export { STRAIGHT_EDGE, type StraightEdge } from "./geom/stroke-assist"
 export type {
   FillRule,
   LineCap,
@@ -1130,7 +1131,8 @@ export type EngineCommand =
   | { type: "setSurround"; color: string }
   /**
    * Stroke assist (17): a straight-edge in document pixels, angle in radians,
-   * that every stroke, brush or eraser, is held to; null takes it away.
+   * whose long sides a stroke that starts near it is held to; null takes it
+   * away.
    */
   | { type: "setStraightEdge"; edge: StraightEdge | null }
   /**
@@ -1310,7 +1312,7 @@ export type EngineSnapshot = Readonly<{
   board: Board
   rulersVisible: boolean
   rasterMagnification: RasterMagnification
-  /** The straight-edge strokes are held to (17), if one is placed. */
+  /** The straight-edge strokes near it are held to (17), if one is placed. */
   straightEdge: StraightEdge | null
   /** The persistent tool in the hand; Alt/Option sampling never changes it. */
   tool: Tool
@@ -2632,11 +2634,17 @@ export function createEngine(
    * smoothed the same at every zoom.
    */
   function fitTolerance(): number {
-    return (
-      FIT_SCREEN_TOLERANCE *
-      viewport.devicePixelRatio *
-      Math.hypot(toDoc[0], toDoc[1])
-    )
+    return FIT_SCREEN_TOLERANCE * cssPixel()
+  }
+
+  /** How many document pixels one CSS pixel on screen is, at this zoom. */
+  function cssPixel(): number {
+    return viewport.devicePixelRatio * Math.hypot(toDoc[0], toDoc[1])
+  }
+
+  /** The straight-edge as a stroke of this radius would find it, if any. */
+  function laidEdge(radius: number): LaidEdge | null {
+    return straightEdge && { place: straightEdge, pixel: cssPixel(), radius }
   }
 
   /**
@@ -2644,11 +2652,7 @@ export function createEngine(
    * by it: a fixed reach on screen, whatever the zoom.
    */
   function guideReach(): number {
-    return (
-      GUIDE_STROKE_REACH *
-      viewport.devicePixelRatio *
-      Math.hypot(toDoc[0], toDoc[1])
-    )
+    return GUIDE_STROKE_REACH * cssPixel()
   }
 
   /**
@@ -4457,6 +4461,8 @@ export function createEngine(
         drag.nodeMoved = true
         point = { x: drag.nodeAt.x + dx, y: drag.nodeAt.y + dy }
       }
+      if (drag.tool === "pressure")
+        point = { ...assist.filter(point.x, point.y) }
       // The grabbed node snaps; the rest follow its snapped offset. A
       // snap moves it along the locked axis only, never off it.
       // On a handle, Ctrl snaps the angle instead, in `dragNodes`.
@@ -5713,7 +5719,9 @@ export function createEngine(
         y,
         guides: guidesVisible && snapping ? requireDocument().guides : [],
         guideReach: guideReach(),
-        edge: straightEdge,
+        edge: laidEdge(
+          tool === "smudge" ? smudge.radius : activeBrush().shape.radius
+        ),
         fromLast: fromLastPoint ? lastStrokeEnd : null,
       })
       assist.begin(chosen?.line ?? null)
@@ -6411,7 +6419,7 @@ export function createEngine(
       // Shapes go onto a vector layer, never into paint or a mask.
       const layer = activeLayer(doc)
       if (layer.kind !== "vector" || layer.locked || doc.paintingMask) return
-      const anchor = {
+      let anchor = {
         x: toDocX(screenX, screenY),
         y: toDocY(screenX, screenY),
       }
@@ -6458,6 +6466,15 @@ export function createEngine(
         return
       }
       if (tool === "pressure") {
+        // Beside the straight-edge it runs along it, as a painted stroke does.
+        const chosen = assistLine({
+          ...anchor,
+          guides: [],
+          guideReach: 0,
+          edge: laidEdge(snapshot.shapeStyle.strokeWidth / 2),
+        })
+        assist.begin(chosen?.line ?? null)
+        if (chosen) anchor = chosen.start
         stabilizer.begin(anchor.x, anchor.y)
         const brush = parseVectorBrush(snapshot.vectorBrush)
         const points: PressurePoint[] = []

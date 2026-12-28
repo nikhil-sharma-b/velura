@@ -118,7 +118,7 @@ export function LeftEdge({
 
   return (
     <StudioEdge edge="left" edges={edges}>
-      <div className="absolute top-[max(1rem,calc(50%-156px))] left-[22px] flex w-9 flex-col items-center gap-3">
+      <div className="absolute top-[max(calc(1rem+var(--rulers)),calc(50%-156px))] left-[22px] flex w-9 flex-col items-center gap-3">
         <EdgePin edge="left" edges={edges} className="-mb-1.5" />
         <EdgeTool
           label="Brush tool"

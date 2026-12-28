@@ -6,16 +6,26 @@
  *
  * Three things can supply the line, chosen once as the pen goes down: a
  * line from where the last stroke ended (a modifier held at pen-down), the
- * straight-edge the artist placed on the canvas, or a guide the stroke began
- * close to.
+ * straight-edge the artist placed on the canvas, or a guide, each only where
+ * the stroke began close to it.
  */
 
 import type { Guide } from "../doc/guides"
 
 type Point = { x: number; y: number }
 
-/** A straight-edge on the canvas: a point it passes through and its angle. */
+/**
+ * A straight-edge on the canvas: the middle of its ruled side, and the angle
+ * that side runs at. The ruler's body lies above it at angle 0, and turns
+ * with it.
+ */
 export type StraightEdge = Readonly<{ x: number; y: number; angle: number }>
+
+/**
+ * The ruler's size in CSS pixels, one size whatever the zoom, and how near a
+ * brush has to come to it to be held.
+ */
+export const STRAIGHT_EDGE = { length: 560, thickness: 40, reach: 16 } as const
 
 /** A point on the line and a unit direction along it. */
 export type AssistLine = Readonly<{
@@ -34,6 +44,33 @@ export function edgeLine(edge: StraightEdge): AssistLine {
   }
 }
 
+/**
+ * The line a brush put down at (x, y) runs along: the long side of the ruler
+ * it is nearer, and as far off it as the brush is wide from its middle, so
+ * that the whole mark is clear of the ruler, as beside a real one. Null where
+ * the brush does not come near the ruler.
+ */
+function alongStraightEdge(
+  { place, pixel, radius }: LaidEdge,
+  x: number,
+  y: number
+): AssistLine | null {
+  const line = edgeLine(place)
+  const ox = x - line.x
+  const oy = y - line.y
+  // Along the ruler from its middle, and out from its ruled side.
+  const along = ox * line.dx + oy * line.dy
+  const out = oy * line.dx - ox * line.dy
+  const thickness = STRAIGHT_EDGE.thickness * pixel
+  const near = radius + STRAIGHT_EDGE.reach * pixel
+  const ruled = out > -thickness / 2
+  const gap = ruled ? out : -thickness - out
+  if (gap > near) return null
+  if (Math.abs(along) > (STRAIGHT_EDGE.length / 2) * pixel + near) return null
+  const off = ruled ? radius : -thickness - radius
+  return { ...line, x: line.x - line.dy * off, y: line.y + line.dx * off }
+}
+
 /** Reused across calls, so the per-sample path allocates nothing (D30). */
 const projected: Point = { x: 0, y: 0 }
 
@@ -47,6 +84,15 @@ export function projectOntoLine(line: AssistLine, x: number, y: number): Point {
   projected.y = line.y + line.dy * along
   return projected
 }
+
+/** The straight-edge as a stroke finds it. */
+export type LaidEdge = Readonly<{
+  place: StraightEdge
+  /** How many document pixels one CSS pixel is, at the zoom it is seen at. */
+  pixel: number
+  /** The brush's, in document pixels. */
+  radius: number
+}>
 
 export type AssistChoice = {
   line: AssistLine
@@ -65,7 +111,7 @@ export function assistLine(options: {
   guides: readonly Guide[]
   /** How near, in document pixels, a guide has to be to catch the stroke. */
   guideReach: number
-  edge?: StraightEdge | null
+  edge?: LaidEdge | null
   fromLast?: Point | null
 }): AssistChoice | null {
   const { x, y, fromLast, edge } = options
@@ -84,7 +130,8 @@ export function assistLine(options: {
         : { x: fromLast.x, y: fromLast.y, dx: 1, dy: 0 }
     return { line, start: { x: fromLast.x, y: fromLast.y } }
   }
-  if (edge) return choose(edgeLine(edge), x, y)
+  const beside = edge && alongStraightEdge(edge, x, y)
+  if (beside) return choose(beside, x, y)
   let nearest: Guide | null = null
   let distance = options.guideReach
   for (const guide of options.guides) {

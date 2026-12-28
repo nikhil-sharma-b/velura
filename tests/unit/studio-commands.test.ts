@@ -6,6 +6,7 @@ import {
   type LayerSummary,
   type NodeTransform,
 } from "../../engine"
+import { type CanvasView, DEFAULT_VIEW } from "../../engine/view/view-transform"
 import { createKeybindResolver } from "../../features/commands/lib/resolver"
 import {
   canRunStudioCommand,
@@ -681,19 +682,25 @@ describe("snapping and alignment", () => {
     ])
   })
 
-  test("the straight-edge toggle lays one across the middle, or lifts it", () => {
-    const none = fakeEngine([raster("a")], "a", {
-      straightEdge: null,
-      width: 200,
-      height: 100,
-    })
-    runStudioCommand("view.toggleStraightEdge", context(none.engine))
-    const placed = fakeEngine([raster("a")], "a", {
-      straightEdge: { x: 1, y: 2, angle: 0.5 },
-    })
-    runStudioCommand("view.toggleStraightEdge", context(placed.engine))
-    expect([...none.sent, ...placed.sent]).toEqual([
+  test("the straight-edge toggle lays one in the middle of the window, or lifts it", () => {
+    const seen = (view: Partial<CanvasView>, straightEdge: object | null) => {
+      const { engine, sent } = fakeEngine([raster("a")], "a", {
+        straightEdge,
+        width: 200,
+        height: 100,
+        view: { ...DEFAULT_VIEW, ...view },
+      })
+      runStudioCommand("view.toggleStraightEdge", context(engine))
+      return sent
+    }
+    expect([
+      ...seen({}, null),
+      // Panned 60 right at twice the size, so 30 left of the paper's middle.
+      ...seen({ panX: 60, zoom: 2 }, null),
+      ...seen({}, { x: 1, y: 2, angle: 0.5 }),
+    ]).toEqual([
       { type: "setStraightEdge", edge: { x: 100, y: 50, angle: 0 } },
+      { type: "setStraightEdge", edge: { x: 70, y: 50, angle: 0 } },
       { type: "setStraightEdge", edge: null },
     ])
   })

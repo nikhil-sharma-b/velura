@@ -5,6 +5,7 @@ import {
   createStrokeAssist,
   edgeLine,
   projectOntoLine,
+  STRAIGHT_EDGE,
 } from "../../engine/geom/stroke-assist"
 
 const close = (actual: { x: number; y: number }, x: number, y: number) => {
@@ -63,9 +64,9 @@ describe("choosing the line a stroke follows", () => {
       y: 10,
       guides,
       guideReach: 8,
-      edge: { x: 0, y: 0, angle: 0 },
+      edge: { place: { x: 0, y: 0, angle: 0 }, pixel: 1, radius: 3 },
     })!
-    close(chosen.start, 101, 0)
+    close(chosen.start, 101, 3)
   })
 
   test("from the last point, the line runs from where the last stroke ended", () => {
@@ -74,7 +75,7 @@ describe("choosing the line a stroke follows", () => {
       y: 40,
       guides,
       guideReach: 8,
-      edge: { x: 0, y: 0, angle: 0 },
+      edge: { place: { x: 0, y: 0, angle: 0 }, pixel: 1, radius: 3 },
       fromLast: { x: 0, y: 0 },
     })!
     close(chosen.start, 0, 0)
@@ -91,6 +92,55 @@ describe("choosing the line a stroke follows", () => {
         fromLast: { x: 3, y: 3 },
       })!.start
     ).toEqual({ x: 3, y: 3 })
+  })
+})
+
+describe("a stroke beside the straight-edge", () => {
+  /** Where it opens, with the ruled side through (100, 100). */
+  const opened = (
+    x: number,
+    y: number,
+    { angle = 0, pixel = 1, radius = 5 } = {}
+  ) =>
+    assistLine({
+      x,
+      y,
+      guides: [],
+      guideReach: 8,
+      edge: { place: { x: 100, y: 100, angle }, pixel, radius },
+    })?.start
+
+  test("runs clear of the ruler, by half the brush's width", () => {
+    close(opened(40, 112)!, 40, 105)
+    // Put down on the ruled side itself, it is moved off it.
+    close(opened(40, 100)!, 40, 105)
+  })
+
+  test("runs along the other long side when it starts nearer to that", () => {
+    close(opened(40, 50)!, 40, 100 - STRAIGHT_EDGE.thickness - 5)
+  })
+
+  test("is free once the brush is further off than the ruler reaches", () => {
+    const { length, reach, thickness } = STRAIGHT_EDGE
+    expect(opened(100, 100 + 5 + reach)).toBeDefined()
+    expect(opened(100, 100 + 5 + reach + 1)).toBeUndefined()
+    expect(opened(100, 100 - thickness - 5 - reach - 1)).toBeUndefined()
+    // Past either end of it too: it is a ruler, and not a line.
+    expect(opened(100 + length / 2 + 5 + reach, 100)).toBeDefined()
+    expect(opened(100 + length / 2 + 5 + reach + 1, 100)).toBeUndefined()
+    expect(opened(100 - length / 2 - 5 - reach - 1, 100)).toBeUndefined()
+  })
+
+  test("turns with the ruler", () => {
+    // A quarter turn clockwise puts the ruled side on the left.
+    close(opened(92, 40, { angle: Math.PI / 2 })!, 95, 40)
+    close(opened(148, 40, { angle: Math.PI / 2 })!, 145, 40)
+  })
+
+  test("the ruler is one size on screen, so smaller on the paper zoomed in", () => {
+    close(opened(40, 74, { pixel: 0.5 })!, 40, 75)
+    expect(opened(40, 40, { pixel: 0.5 })).toBeUndefined()
+    expect(opened(300, 105, { pixel: 0.5 })).toBeUndefined()
   })
 })
 

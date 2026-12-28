@@ -9,6 +9,8 @@ import {
   filterRefusal,
   type NodeTransform,
   canJoin,
+  docToScreen,
+  invertMatrix,
   type JoinMode,
   selectedSegments,
 } from "@/engine"
@@ -1260,18 +1262,15 @@ export const studioCommands = createRegistry<StudioContext>(
       keybinds: ["mod+shift+l"],
       ...dispatching(({ engine }) => {
         const snapshot = engine?.getSnapshot()
-        // Laid down level across the middle of the canvas, where it can be
-        // seen and picked up; the artist moves and turns it from there.
-        return {
-          type: "setStraightEdge",
-          edge: snapshot?.straightEdge
-            ? null
-            : {
-                x: (snapshot?.width ?? 0) / 2,
-                y: (snapshot?.height ?? 0) / 2,
-                angle: 0,
-              },
-        }
+        if (!snapshot || snapshot.straightEdge)
+          return { type: "setStraightEdge", edge: null }
+        // Laid down level in the middle of the window, where it can be seen
+        // and picked up; the artist moves and turns it from there.
+        const window = { width: 0, height: 0 }
+        const [, , , , x, y] = invertMatrix(
+          docToScreen(snapshot.view, snapshot, window)
+        )
+        return { type: "setStraightEdge", edge: { x, y, angle: 0 } }
       }),
     },
     {

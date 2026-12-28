@@ -29,7 +29,6 @@ import {
 import { cn } from "@/lib/utils"
 
 import { findSummary } from "../lib/layer-tree"
-import { RULER_SIZE } from "./rulers-and-guides"
 import { SliderSetting } from "./slider-setting"
 
 /** The radius bounds feathering offers, in document pixels. */
@@ -52,7 +51,6 @@ function FilterCard({
   notice,
   held = false,
   shown,
-  rulersVisible,
   onShownChange,
   onApply,
   onCancel,
@@ -68,7 +66,6 @@ function FilterCard({
   held?: boolean
   /** The painting shows the change, rather than itself untouched. */
   shown: boolean
-  rulersVisible: boolean
   onShownChange(shown: boolean): void
   onApply(): void
   onCancel(): void
@@ -95,12 +92,6 @@ function FilterCard({
         aria-describedby={undefined}
         overlayClassName="bg-transparent"
         showCloseButton={false}
-        // Over the middle of the bottom edge, which the rulers move along.
-        style={
-          rulersVisible
-            ? { left: `calc(50% + ${RULER_SIZE / 2}px)` }
-            : undefined
-        }
         className="top-auto bottom-19.5 block w-80 translate-y-0 p-4 sm:max-w-none"
         onKeyDownCapture={applyOnEnter}
         onOpenAutoFocus={(event) => {
@@ -225,7 +216,7 @@ export function LayerFilterCard({
   snapshot,
 }: {
   engine: Pick<Engine, "dispatch">
-  snapshot: Pick<EngineSnapshot, "filter" | "layers" | "rulersVisible">
+  snapshot: Pick<EngineSnapshot, "filter" | "layers">
 }) {
   // Kept as it goes, so that the card does not empty as it fades.
   const [last, setLast] = useState(snapshot.filter)
@@ -252,7 +243,6 @@ export function LayerFilterCard({
       notice={stopped && PREVIEW_STOPPED}
       held={previewing || stopped || reach === "nothing"}
       shown={shown}
-      rulersVisible={snapshot.rulersVisible}
       onShownChange={(next) =>
         void engine.dispatch({ type: "setFilterShown", shown: next })
       }
@@ -293,7 +283,7 @@ export function FeatherCard({
   onOpenChange,
 }: {
   engine: Pick<Engine, "dispatch">
-  snapshot: Pick<EngineSnapshot, "rulersVisible" | "selection">
+  snapshot: Pick<EngineSnapshot, "selection">
   open: boolean
   /** Where the radius starts: the one last applied. */
   initial: number
@@ -334,7 +324,6 @@ export function FeatherCard({
       open={open}
       title="Feather selection"
       shown={shown}
-      rulersVisible={snapshot.rulersVisible}
       onShownChange={setShown}
       onApply={() => {
         onApply(latest.current)

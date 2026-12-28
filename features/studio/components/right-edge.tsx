@@ -128,7 +128,7 @@ export function RightEdge({
           />
         </aside>
       ) : (
-        <div className="absolute top-[clamp(4.75rem,calc(50%-194px),256px)] right-5 bottom-23 flex w-12 flex-col items-center">
+        <div className="absolute top-[max(calc(4.75rem+var(--rulers)),min(calc(50%-194px),256px))] right-5 bottom-23 flex w-12 flex-col items-center">
           <EdgePin edge="right" edges={edges} />
           <IconButton
             ref={toggle}

@@ -39,6 +39,8 @@ import { cn } from "@/lib/utils"
 import { writeNumber } from "../lib/number-text"
 import { degreesOf } from "../lib/placement-readout"
 import { studioCommands } from "../lib/studio-commands"
+import { CanvasPill } from "./canvas-pill"
+import { GuideLine } from "./guide-line"
 import { TransformBar } from "./transform-bar"
 
 /**
@@ -603,13 +605,12 @@ function TransformBox({
       </svg>
 
       {turningAt && (
-        <output
+        <CanvasPill
           data-testid="transform-angle"
-          className="pointer-events-none absolute flex h-6 items-center rounded-full bg-ink/90 px-2.5 text-meta text-paper tabular-nums"
           style={{ left: turningAt.x + 19, top: turningAt.y - 46 }}
         >
           {writeNumber(degreesOf(placement.rotation), 0)}°
-        </output>
+        </CanvasPill>
       )}
 
       {barSlot &&
@@ -728,30 +729,6 @@ function Handle({
       />
       {children}
     </g>
-  )
-}
-
-/**
- * The line a drag has snapped to, right across the window, and on whole pixels
- * like the box when it runs straight up or along.
- */
-function GuideLine({
-  ends: [from, to],
-  ...props
-}: React.ComponentProps<"line"> & { ends: readonly [Point, Point] }) {
-  const upright = Math.abs(from.x - to.x) < 1e-3
-  const level = Math.abs(from.y - to.y) < 1e-3
-  const x = (at: number) => (upright ? Math.round(at) + 0.5 : at)
-  const y = (at: number) => (level ? Math.round(at) + 0.5 : at)
-  return (
-    <line
-      x1={x(from.x)}
-      y1={y(from.y)}
-      x2={x(to.x)}
-      y2={y(to.y)}
-      className="stroke-vermilion"
-      {...props}
-    />
   )
 }
 

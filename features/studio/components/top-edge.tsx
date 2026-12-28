@@ -84,8 +84,9 @@ export function TopEdge({
           leaving the way to keep it. */}
       <div
         className={cn(
-          "absolute top-5.5 left-5.5 flex h-9 items-center",
-          barUp && "min-[1280px]:max-w-[calc(50vw-356px)]"
+          // In line with the tools below it, which the left ruler moves too.
+          "absolute top-5.5 left-[calc(--spacing(5.5)+var(--rulers))] flex h-9 items-center",
+          barUp && "min-[1280px]:max-w-[calc(50vw-356px-var(--rulers))]"
         )}
       >
         {libraryHref ? (

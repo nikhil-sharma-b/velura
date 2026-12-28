@@ -61,6 +61,26 @@ for (const side of ["top", "right", "bottom", "left"] as const)
     await expect(edge(page, side)).toHaveCSS("opacity", "0")
   })
 
+test("with the rulers showing, resting on one reveals the edge it lies along", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await page.keyboard.press("Shift+R")
+  await expect(page.getByTestId("ruler-top")).toBeVisible()
+  const points: Partial<Record<Side, [number, number][]>> = {
+    left: [STRIP.left, [40, 200]],
+    top: [STRIP.top, [720, 40]],
+  }
+  for (const side of ["left", "top"] as const)
+    // On the ruler itself, and in the strip there is past it.
+    for (const point of points[side]!) {
+      await page.mouse.move(...point)
+      await shown(edge(page, side))
+      await page.mouse.move(...MIDDLE, { steps: 4 })
+      await hidden(edge(page, side))
+    }
+})
+
 /** A stroke straight through `points`, left down unless `lift`. */
 async function drag(page: Page, points: [number, number][], lift = true) {
   await page.mouse.move(...points[0])

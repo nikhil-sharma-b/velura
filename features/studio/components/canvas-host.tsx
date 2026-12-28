@@ -1101,7 +1101,15 @@ export function CanvasHost({
             snapshot={snapshot}
             canvas={canvasElement}
             rulerLayer={rulerLayer}
+            rulersAway={controlsAway}
           />
+          {snapshot.straightEdge && (
+            <StraightEdgeOverlay
+              engine={engine}
+              snapshot={snapshot}
+              canvas={canvasElement}
+            />
+          )}
           <EraserTrail
             canvas={canvasElement}
             active={snapshot.tool === "eraser" && !eyedropper.over}
@@ -1113,13 +1121,6 @@ export function CanvasHost({
             radius={toolSize(snapshot).value / 2}
             zoom={snapshot.view.zoom}
           />
-          {snapshot.straightEdge && (
-            <StraightEdgeOverlay
-              engine={engine}
-              snapshot={snapshot}
-              canvas={canvasElement}
-            />
-          )}
           <EyedropperLoupe
             engine={engine}
             canvas={canvasElement}
@@ -1262,7 +1263,7 @@ export function CanvasHost({
           {imageOverCanvas && (
             <div
               role="status"
-              className="pointer-events-none absolute inset-3 grid place-items-center rounded-xl border-2 border-dashed border-vermilion bg-paper-raised/20"
+              className="pointer-events-none absolute top-[calc(--spacing(3)+var(--rulers))] right-3 bottom-3 left-[calc(--spacing(3)+var(--rulers))] grid place-items-center rounded-xl border-2 border-dashed border-vermilion bg-paper-raised/20"
             >
               <span className="rounded-lg bg-paper-raised/95 px-4 py-2 text-sm shadow-dialog">
                 Drop to place the image on its own layer

@@ -76,15 +76,20 @@ test("golden: a wobbly stroke against an angled straight-edge draws straight", a
   page,
 }) => {
   const origin = await openCanvas(page)
+  // The brush's side runs along the ruler: its middle, 3 off, through (80, 80).
   await page.evaluate(() =>
     window.engine.dispatch({
       type: "setStraightEdge",
-      edge: { x: 80, y: 80, angle: Math.PI / 6 },
+      edge: {
+        x: 80 + 3 * Math.sin(Math.PI / 6),
+        y: 80 - 3 * Math.cos(Math.PI / 6),
+        angle: Math.PI / 6,
+      },
     })
   )
   await wobble(page, origin, { x: 30, y: 50 }, { x: 130, y: 110 })
   const image = await painted(page)
-  // On the edge, and nowhere the hand wandered to.
+  // Along the edge, and nowhere the hand wandered to.
   const on = (t: number) => ({
     x: 80 + Math.cos(Math.PI / 6) * t,
     y: 80 + Math.sin(Math.PI / 6) * t,
@@ -100,6 +105,65 @@ test("golden: a wobbly stroke against an angled straight-edge draws straight", a
   expect(PNG.sync.write(png)).toMatchSnapshot("straight-edge-stroke.png", {
     maxDiffPixelRatio: 0.01,
   })
+})
+
+test("a stroke is held to whichever long side of the straight-edge it starts by", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await page.evaluate(() =>
+    window.engine.dispatch({
+      type: "setStraightEdge",
+      edge: { x: 80, y: 110, angle: 0 },
+    })
+  )
+  await wobble(page, origin, { x: 20, y: 62 }, { x: 140, y: 62 })
+  await wobble(page, origin, { x: 20, y: 118 }, { x: 140, y: 118 })
+  const image = await painted(page)
+  // The ruler covers 70 to 110, and the 3 px brush runs clear of it.
+  for (const x of [40, 120]) {
+    expect(inked(image, x, 67)).toBe(true)
+    expect(inked(image, x, 113)).toBe(true)
+    expect(inked(image, x, 72)).toBe(false)
+    expect(inked(image, x, 108)).toBe(false)
+  }
+})
+
+test("the vector brush is held to the straight-edge too", async ({ page }) => {
+  const origin = await openCanvas(page)
+  await page.evaluate(async () => {
+    const { engine } = window
+    await engine.dispatch({ type: "addVectorLayer" })
+    await engine.dispatch({ type: "setTool", tool: "pressure" })
+    await engine.dispatch({ type: "setShapeStyle", strokeWidth: 8 })
+    await engine.dispatch({
+      type: "setStraightEdge",
+      edge: { x: 80, y: 80, angle: 0 },
+    })
+  })
+  await wobble(page, origin, { x: 20, y: 88 }, { x: 140, y: 88 })
+  const image = await painted(page)
+  for (const x of [40, 80, 120]) {
+    expect(inked(image, x, 84)).toBe(true)
+    expect(inked(image, x, 78)).toBe(false)
+    expect(inked(image, x, 95)).toBe(false)
+  }
+})
+
+test("a stroke started away from the straight-edge is left alone", async ({
+  page,
+}) => {
+  const origin = await openCanvas(page)
+  await page.evaluate(() =>
+    window.engine.dispatch({
+      type: "setStraightEdge",
+      edge: { x: 80, y: 50, angle: 0 },
+    })
+  )
+  await wobble(page, origin, { x: 20, y: 110 }, { x: 140, y: 110 })
+  const image = await painted(page)
+  expect(inked(image, 20, 110)).toBe(true)
+  expect(inked(image, 80, 53)).toBe(false)
 })
 
 test("Shift at pen-down rules a line on from where the last stroke lifted", async ({

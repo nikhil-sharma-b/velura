@@ -17,9 +17,10 @@ const INWARD = {
   bottom: "top",
 } as const satisfies Record<Edge, Edge>
 
+/** The rulers lie along the first two, which begin where those end. */
 const PLACE: Record<Edge, string> = {
-  left: "inset-y-0 left-0",
-  top: "inset-x-0 top-0",
+  left: "inset-y-0 left-(--rulers)",
+  top: "inset-x-0 top-(--rulers)",
   right: "inset-y-0 right-0",
   bottom: "inset-x-0 bottom-0",
 }
