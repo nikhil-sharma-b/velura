@@ -21,7 +21,7 @@ export function StudioNotices({
   bar: ReactNode
   /** The bar stands in line with the top edge's controls at every width. */
   inLine?: boolean
-  snapshot: Pick<EngineSnapshot, "loading" | "problem">
+  snapshot: Pick<EngineSnapshot, "problem">
   /** Whether another tab or device currently has this same document open. */
   openElsewhere: boolean
   /** Why the last dropped or pasted image did not come in, if it did not. */
@@ -40,14 +40,6 @@ export function StudioNotices({
       )}
     >
       {bar}
-      {snapshot.loading && (
-        <span
-          data-testid="load-status"
-          className="rounded-full raised px-3 py-1 text-meta text-ink-2"
-        >
-          Loading…
-        </span>
-      )}
       {snapshot.problem && (
         <div
           role="alert"

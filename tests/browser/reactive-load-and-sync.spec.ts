@@ -196,12 +196,15 @@ test("a missing local tile does not delete its cloud row after an unrelated edit
   ).toEqual(before)
 })
 
+/** A window that shows the middle of the big documents below, and no more. */
+const SMALL = { width: 512, height: 384 }
+
 test("the canvas is usable, and the centre resolves, before every tile has loaded", async ({
   page,
 }) => {
-  // A big viewport so the document (tiles are sparse — only painted ones
-  // exist at all) can hold more of them than one immediate viewport-priority
-  // batch (engine/index.ts's `IMMEDIATE_TILES`) covers for one layer.
+  // A big document (tiles are sparse — only painted ones exist at all), to be
+  // reopened in a window that shows only a little of it: what is in view is
+  // loaded before the canvas is usable, and the rest after.
   const size = { width: 1536, height: 1280 }
   await page.setViewportSize(size)
   const documentId = "doc-progressive"
@@ -244,8 +247,8 @@ test("the canvas is usable, and the centre resolves, before every tile has loade
     )
   }
   await page.evaluate(() => window.engine.save())
-  // More than `IMMEDIATE_TILES` (engine/index.ts), or this test proves
-  // nothing about the background tail.
+  // Most of these lie outside the small window, or this test proves nothing
+  // about the background tail.
   expect(
     await page.evaluate((id) => window.tileCountFor(id), documentId)
   ).toBeGreaterThan(25)
@@ -281,7 +284,7 @@ test("the canvas is usable, and the centre resolves, before every tile has loade
         })
         .then(() => window.engine.dispatch({ type: "initialize" }))
     },
-    [size.width, size.height, documentId] as const
+    [SMALL.width, SMALL.height, documentId] as const
   )
   await page.waitForFunction(
     () =>
@@ -289,7 +292,7 @@ test("the canvas is usable, and the centre resolves, before every tile has loade
       !window.engine.getSnapshot().loading
   )
   // The canvas was usable — status "ready" — while tiles outside the
-  // immediate viewport batch were still arriving in the background.
+  // window were still arriving in the background.
   expect(await page.evaluate(() => window.sawReadyWhileLoading)).toBe(true)
 })
 
@@ -382,7 +385,7 @@ test("a change made while tiles are still loading is saved, with every tile it h
       releaseReads()
       return blocked
     },
-    [size.width, size.height, documentId] as const
+    [SMALL.width, SMALL.height, documentId] as const
   )
   expect(blockedReads).toBeGreaterThan(0)
   await page.waitForFunction(
@@ -396,6 +399,68 @@ test("a change made while tiles are still loading is saved, with every tile it h
   expect(
     await page.evaluate((id) => window.layerCountFor(id), documentId)
   ).toBe(layers + 1)
+})
+
+test("a painting fitted as it opens is loaded whole before it can be painted on", async ({
+  page,
+}) => {
+  const size = { width: 1536, height: 1280 }
+  await page.setViewportSize(size)
+  const documentId = newId()
+  await page.goto("http://127.0.0.1:3101/tests/harness/")
+  await page.waitForFunction(() => !!window.engine)
+  await page.evaluate(
+    async ([width, height, id]) => {
+      window.remountEngine({ persistence: { documentId: id as string } })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize" })
+      await window.engine.dispatch({ type: "setBrush", radius: 6 })
+    },
+    [size.width, size.height, documentId] as const
+  )
+  const box = (await page.locator("canvas").boundingBox())!
+  for (const fraction of [0.1, 0.9]) {
+    const before = await page.evaluate(() => window.engine.historyUsage().steps)
+    const y = box.y + size.height * fraction
+    await page.mouse.move(box.x + 10, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + size.width - 10, y, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForFunction(
+      (steps) => window.engine.historyUsage().steps > steps,
+      before,
+      { timeout: 20_000 }
+    )
+  }
+  await page.evaluate(() => window.engine.save())
+
+  const opened = await page.evaluate(
+    async ([width, height, id]) => {
+      let waited = false
+      window.remountEngine({ persistence: { documentId: id as string } })
+      window.engine.subscribe(() => {
+        if (window.engine.getSnapshot().loading) waited = true
+      })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize", frame: true })
+      const { status, view } = window.engine.getSnapshot()
+      return { status, waited, zoom: view.zoom }
+    },
+    [SMALL.width, SMALL.height, documentId] as const
+  )
+  expect(opened.status).toBe("ready")
+  expect(opened.zoom).toBeLessThan(0.5)
+  expect(opened.waited).toBe(false)
 })
 
 test("leaving the canvas before the idle flush still uploads the work and its preview", async ({

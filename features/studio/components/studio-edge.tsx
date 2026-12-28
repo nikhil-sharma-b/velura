@@ -51,7 +51,13 @@ const NAME: Record<Edge, string> = {
  * The paper an edge's tools are read against, fading out toward the painting.
  * Drawn apart from the tools, so that no edge's veil lies over another's.
  */
-export function EdgeVeil({ edge, edges }: { edge: Edge; edges: StudioEdges }) {
+export function EdgeVeil({
+  edge,
+  edges,
+}: {
+  edge: Edge
+  edges: Pick<StudioEdges, "shown" | "cut">
+}) {
   const deep = edge === "left" || edge === "right" ? "width" : "height"
   return (
     <div
@@ -128,7 +134,7 @@ export function EdgePin({
   className,
 }: {
   edge: Edge
-  edges: StudioEdges
+  edges: Pick<StudioEdges, "pinned" | "togglePin">
   className?: string
 }) {
   const pinned = edges.pinned[edge]

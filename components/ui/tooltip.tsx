@@ -30,9 +30,11 @@ function TooltipProvider({
 const TooltipState = React.createContext<{
   escaped: boolean
   escape: () => void
-  /** Told what the focus is on, in the trigger. */
+  /** Told what the focus or the pointer is on, in the trigger. */
   reach: (control: Element) => void
-}>({ escaped: false, escape: () => {}, reach: () => {} })
+  /** The control has been pressed. */
+  press: () => void
+}>({ escaped: false, escape: () => {}, reach: () => {}, press: () => {} })
 
 /**
  * Escape takes a tooltip down and then goes on to whatever it was meant for.
@@ -41,14 +43,18 @@ const TooltipState = React.createContext<{
  *
  * Scrolling takes one down too, unless the keyboard is on its control: coming
  * to a control may be what scrolled it into view.
+ *
+ * `stays`, it is up again once the control has been pressed, out of the way
+ * only while it is held down: what the control then says is the answer.
  */
 function Tooltip({
   onOpenChange,
+  stays = false,
   ...props
 }: Omit<
   React.ComponentProps<typeof TooltipPrimitive.Root>,
   "open" | "defaultOpen"
->) {
+> & { stays?: boolean }) {
   const [state, setState] = React.useState<"open" | "closed" | "escaped">(
     "closed"
   )
@@ -60,8 +66,11 @@ function Tooltip({
       reach: (control: Element) => {
         reached.current = control
       },
+      press: () => {
+        if (stays) setState("open")
+      },
     }),
-    [state]
+    [state, stays]
   )
   return (
     <TooltipState value={shared}>
@@ -76,6 +85,8 @@ function Tooltip({
             reached.current?.matches(":focus-visible")
           )
             return
+          // Radix closes on the click too, which `press` has just answered.
+          if (!open && stays && window.event?.type === "click") return
           setState(open ? "open" : "closed")
           onOpenChange?.(open)
         }}
@@ -102,13 +113,18 @@ function EscapeFirst() {
 
 function TooltipTrigger({
   onFocus,
+  onClick,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  const { reach } = React.use(TooltipState)
+  const { reach, press } = React.use(TooltipState)
   return (
     <TooltipPrimitive.Trigger
       data-slot="tooltip-trigger"
       {...props}
+      onClick={(event) => {
+        onClick?.(event)
+        press()
+      }}
       onFocus={(event) => {
         onFocus?.(event)
         reach(event.target)

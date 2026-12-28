@@ -319,18 +319,21 @@ test("a graphics device that stops leaves the painting's paper, and one that nev
     }
   })
   const main = page.getByRole("main")
-  const says = page.getByRole("heading", {
-    name: "Your graphics device could not start",
-  })
+  const says = (name: string) => page.getByRole("heading", { name })
   await openStudio(page)
   await page.evaluate(() => {
     sessionStorage.setItem("no-device", "yes")
     ;(window as unknown as { loseDevice(): void }).loseDevice()
   })
+  const stopped = says("The canvas stopped drawing.")
+  expectRgb((await colourOf(stopped, "color")).rgb, INK.light)
+  await page.getByRole("button", { name: "Restart canvas" }).click()
   await expect(main).toHaveAttribute("data-engine-status", "failed")
-  expectRgb((await colourOf(says, "color")).rgb, INK.light)
+  const still = says("The canvas still can't draw.")
+  expectRgb((await colourOf(still, "color")).rgb, INK.light)
 
   await page.reload()
   await expect(main).toHaveAttribute("data-engine-status", "failed")
-  expectRgb((await colourOf(says, "color")).rgb, INK.dark)
+  const never = page.getByRole("heading", { name: /^Couldn't open/ })
+  expectRgb((await colourOf(never, "color")).rgb, INK.dark)
 })

@@ -10,25 +10,29 @@ import {
 } from "convex/react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useCallback, useEffect, useMemo } from "react"
+import { type ComponentProps, useCallback, useEffect, useMemo } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
-import type { Id } from "@/convex/_generated/dataModel"
+import type { Doc, Id } from "@/convex/_generated/dataModel"
 import { normalisePaper } from "@/engine/doc/paper"
 import { NewDocumentDialog } from "@/features/library/components/new-document-dialog"
 import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
 import {
+  knownDocument,
   recordLocalPreview,
   recordSyncStatus,
+  rememberDocument,
 } from "@/features/library/lib/preview-cache"
 import { tabSessionId } from "@/features/library/lib/tab-session"
+import { useOpeningPreview } from "@/features/library/lib/use-opening-preview"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
 import { useConvexPaletteStore } from "@/features/color/lib/convex-palette-store"
 import { useConvexVectorBrushStore } from "@/features/studio/lib/convex-vector-brush-store"
 import { useConvexBrushStore } from "@/features/studio/lib/convex-brush-store"
 import { CanvasHost } from "@/features/studio/components/canvas-host"
+import { OpeningScreen } from "@/features/studio/components/opening-screen"
 import type { ShareLink } from "@/features/studio/lib/share-link"
 import { sendNow } from "@/lib/send-now"
 
@@ -41,7 +45,7 @@ export function DocumentWorkspace({ documentId }: { documentId: string }) {
   return (
     <>
       <AuthLoading>
-        <CentredSpinner />
+        <OpeningDocument documentId={documentId} />
       </AuthLoading>
       <Unauthenticated>
         <RedirectToSignIn />
@@ -78,6 +82,21 @@ function useHeartbeat(documentId: Id<"documents">, sessionId: string) {
     const interval = setInterval(beat, 5_000)
     return () => clearInterval(interval)
   }, [convex, documentId, sessionId])
+}
+
+/** Before the row is here: what is already known of it, on its paper. */
+function OpeningDocument({ documentId }: { documentId: string }) {
+  const document = knownDocument(documentId)
+  return (
+    <main className="fixed inset-0 overflow-hidden">
+      <OpeningScreen
+        name={document?.name}
+        size={document}
+        libraryHref="/library"
+        synced
+      />
+    </main>
+  )
 }
 
 function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
@@ -126,7 +145,44 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
     sessionId,
   })
 
-  if (document === undefined) return <CentredSpinner />
+  if (document === undefined) return <OpeningDocument documentId={documentId} />
+  return (
+    <LoadedDocument
+      document={document}
+      remote={remote}
+      rename={rename}
+      shareLink={shareLink}
+      palettes={palettes}
+      brushes={brushes}
+      vectorBrushes={vectorBrushes}
+      openElsewhere={openElsewhere ?? false}
+    />
+  )
+}
+
+/** The studio on a row that is here. */
+function LoadedDocument({
+  document,
+  ...studio
+}: {
+  document: Doc<"documents">
+} & Pick<
+  ComponentProps<typeof CanvasHost>,
+  | "remote"
+  | "shareLink"
+  | "palettes"
+  | "brushes"
+  | "vectorBrushes"
+  | "openElsewhere"
+> & { rename: NonNullable<ComponentProps<typeof CanvasHost>["onRename"]> }) {
+  const { rename, ...rest } = studio
+  const documentId = document._id
+  const preview = useOpeningPreview(document)
+  const { name, width, height } = document
+  useEffect(
+    () => rememberDocument(documentId, { name, width, height }),
+    [documentId, name, width, height]
+  )
   const documentSize = { width: document.width, height: document.height }
   // A flushed tree says its own paper; until one there is the document's,
   // chosen as it was made.
@@ -141,17 +197,13 @@ function OwnedDocument({ documentId }: { documentId: Id<"documents"> }) {
       documentName={document.name}
       onRename={rename}
       newDocumentDialog={NewDocumentDialog}
-      shareLink={shareLink}
       libraryHref="/library"
+      openingPreview={preview}
       documentSize={documentSize}
       paper={paper}
-      remote={remote}
       onPreview={(preview) => recordLocalPreview(documentId, preview)}
       onSyncStatus={(status) => recordSyncStatus(documentId, status)}
-      palettes={palettes}
-      brushes={brushes}
-      vectorBrushes={vectorBrushes}
-      openElsewhere={openElsewhere ?? false}
+      {...rest}
     />
   )
 }
