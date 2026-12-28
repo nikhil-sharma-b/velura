@@ -86,6 +86,7 @@ type Rule = Pick<StudioCommand, "unavailable" | "run">
 export const PALETTE_COMMAND = "palette.toggle"
 
 const NO_CANVAS = "The canvas isn't ready"
+export const STILL_LOADING = "The painting is still loading"
 const NO_SELECTION = "Needs a selection"
 const NO_NODES = "Needs the node tool and a selected node"
 
@@ -149,7 +150,8 @@ function history(type: "undo" | "redo"): Rule & { ownsKeys: true } {
     ownsKeys: true,
     unavailable: ({ engine }) => {
       if (!engine) return NO_CANVAS
-      const { canUndo, canRedo } = engine.getSnapshot()
+      const { canUndo, canRedo, loading } = engine.getSnapshot()
+      if (loading) return STILL_LOADING
       if (!(type === "undo" ? canUndo : canRedo)) return `Nothing to ${type}`
     },
     run: ({ engine }) => void engine?.dispatch({ type }),
@@ -1218,6 +1220,9 @@ export const studioCommands = createRegistry<StudioContext>(
       category: "Document",
       keybinds: ["mod+shift+e"],
       repeat: false,
+      // What is not in yet would be missing from the file.
+      unavailable: ({ engine }) =>
+        engine?.getSnapshot().loading ? STILL_LOADING : undefined,
       run: ({ toggleShareExport }) => toggleShareExport(),
     },
     {

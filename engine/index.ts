@@ -818,7 +818,11 @@ const SKETCH_COLOR = "#2f7cf6"
 const SKETCH_WIDTH = 1.5
 
 export type EngineCommand =
-  | { type: "initialize" }
+  /**
+   * `frame` fits the painting in the window as it opens, so that what is loaded
+   * before painting is allowed is what will be seen.
+   */
+  | { type: "initialize"; frame?: boolean }
   | { type: "resize"; width: number; height: number; devicePixelRatio: number }
   /** Stabilizer strength in [0, 1]; zero restores the raw unfiltered path. */
   | { type: "setStabilization"; strength: number }
@@ -1355,6 +1359,8 @@ export type EngineSnapshot = Readonly<{
     | "idle"
     | "initializing"
     | "ready"
+    /** The graphics device stopped: `initialize` asks for another. */
+    | "lost"
     | "unavailable"
     | "failed"
     | "disposed"
@@ -1505,6 +1511,10 @@ export type EngineSnapshot = Readonly<{
    * farther away may still be arriving in the background.
    */
   loading: boolean
+  /** How much of what was left for the background is in, from 0 to 1. */
+  loadProgress: number
+  /** Changes made here that no flush has delivered to the account yet. */
+  unsyncedChanges: number
 }>
 
 export type SelectionSummary = Readonly<{
@@ -1680,6 +1690,8 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   problem: null,
   syncStatus: null,
   loading: false,
+  loadProgress: 0,
+  unsyncedChanges: 0,
 })
 
 export type RenderedPixels = {
@@ -2200,6 +2212,13 @@ export function createEngine(
   let committedSinceOpen = false
   /** Settles once every stored tile is back on the GPU, background ones too. */
   let fullyLoaded: Promise<void> = Promise.resolve()
+  /** A frame of the document has been shown. */
+  let drawn = false
+  /** What a lost device left, once it is put away: the selection, if any. */
+  let putAway: Promise<typeof selection | undefined> | undefined
+  /** The painting is yet to be fitted in the window, on its way open. */
+  let framing = false
+  let restarting: Promise<void> | undefined
   let loadBackgroundTiles: (() => Promise<void>) | undefined
   let disposed = false
   /** The thread history hashes and compresses on; it goes with the history. */
@@ -2571,7 +2590,10 @@ export function createEngine(
 
   /** Re-reads `cloudSync`'s genuine status into the snapshot (18). */
   function publishSyncStatus() {
-    publish({ syncStatus: cloudSync?.status() ?? null })
+    publish({
+      syncStatus: cloudSync?.status() ?? null,
+      unsyncedChanges: cloudSync?.unsentChanges() ?? 0,
+    })
   }
 
   function release(keepFrame = false) {
@@ -2617,13 +2639,14 @@ export function createEngine(
     device = undefined
   }
 
-  function fail(error: unknown) {
+  function fail(error: unknown, during: "graphics" | "open" = "graphics") {
     if (disposed) return
-    release()
+    // What was drawn stays on the canvas, under whatever says it stopped.
+    release(drawn)
     giveUp({
       status: "failed",
       error: error instanceof Error ? error.message : String(error),
-      problem: explainFailure(error, "graphics"),
+      problem: explainFailure(error, during),
     })
   }
 
@@ -2637,32 +2660,59 @@ export function createEngine(
 
   /**
    * A lost device invalidates every GPU object, but not the document already
-   * committed to the local tile cache. Let the current disk write finish,
-   * discard only the dead runtime, and initialize through the normal restore
-   * path. A failed replacement falls through to the ordinary retry screen.
-   * The selection was only ever held here, so it is carried over, and an open
-   * filter waits with its settings and begins again on the reloaded layer.
+   * committed to the local tile cache. Let the current disk write finish and
+   * discard only the dead runtime, leaving its last frame on the canvas. The
+   * canvas stays stopped until `initialize` asks for another device (app
+   * redesign 15), which restores the document the normal way.
    *
-   * Through the same latch the retry screen's button uses: a recovery already
-   * under way is what an artist pressing Try again should be made to wait for,
-   * not something they race a second device acquisition against.
+   * An open filter is the exception: its card stays up and says why its
+   * preview stopped, and the canvas comes back to it by itself.
    */
   async function recoverDevice(acquired: GPUDevice): Promise<void> {
     if (disposed || device !== acquired) return
+    // Nothing was ever drawn, so there is no canvas to have stopped.
+    if (!drawn) return fail(new Error("The graphics device stopped."))
+    const filtering = !!filterSession
     stopFilter()
-    publish({ status: "initializing", error: null })
-    await persistence?.settle()
-    if (disposed || device !== acquired) return
-    const held = selection
-    release(true)
-    await startInitialization()
-    if (snapshot.status !== "ready") return
-    try {
-      if (held) carryOverSelection(held)
-      await resumeFilter()
-    } catch (error) {
-      fail(error)
-    }
+    publish({
+      status: filtering ? "initializing" : "lost",
+      error: null,
+      loading: false,
+    })
+    putAway = (async () => {
+      await persistence?.settle()
+      if (disposed || device !== acquired) return
+      // The selection was only ever held here, so it is carried over.
+      const held = selection
+      release(true)
+      return held
+    })()
+    if (filtering) await restart()
+  }
+
+  /**
+   * Initializes, after a lost device from what it left. Through one latch: a
+   * restart already under way is what a second ask waits for.
+   */
+  function restart(): Promise<void> {
+    restarting ??= (async () => {
+      const stopped = putAway
+      if (!stopped) return startInitialization()
+      publish({ status: "initializing", error: null })
+      const held = await stopped
+      putAway = undefined
+      await startInitialization()
+      if (snapshot.status !== "ready") return
+      try {
+        if (held) carryOverSelection(held)
+        await resumeFilter()
+      } catch (error) {
+        fail(error)
+      }
+    })().finally(() => {
+      restarting = undefined
+    })
+    return restarting
   }
 
   /**
@@ -5985,6 +6035,9 @@ export function createEngine(
       const onCloudError = options.cloud.onError ?? (() => {})
       const meta = await remote.documentMeta().catch((error) => {
         onCloudError(error)
+        // Nothing here and no way to ask: opening blank would be a painting
+        // that looked lost, and painting on it would send it as one.
+        if (!stored) throw error
         return null
       })
       const newerElsewhere =
@@ -6006,7 +6059,10 @@ export function createEngine(
           documentId: options.persistence.documentId,
           remote,
           local: store,
-        }).catch(onCloudError)
+        }).catch((error) => {
+          onCloudError(error)
+          if (!stored) throw error
+        })
       if (disposed) return true
       stored = await persistence?.load()
       inStep = !cloudBehind && !!meta && meta.updatedAt === stored?.updatedAt
@@ -6059,6 +6115,7 @@ export function createEngine(
     )
     if (disposed) return true
     const canvas = { width: document.width, height: document.height }
+    if (framing) setView(fitCanvasView(view, extent(), viewportExtent()))
 
     // A tile is a file read and an inflate, so a batch is asked for together
     // rather than one at a time, and reads a surface's own texels into the
@@ -6091,14 +6148,13 @@ export function createEngine(
       contentBounds.growTiles(surface.surfaceId, tiles)
     }
 
-    // The visible region resolves first (18): every surface's own tiles are
-    // ordered by distance from the viewport's centre, and only the near ones
-    // are awaited before the canvas is shown. The rest load in the
-    // background, in the same near-to-far order, so a document with many
-    // tiles is paintable long before the last of them is in.
+    // What can be seen resolves first (app redesign 15): every surface's
+    // tiles in view are awaited before the canvas is shown, and painting is
+    // allowed from then. The rest load in the background, near to far.
+    const seen = tilesInView(canvas)
     const center = {
-      x: tileIndexForPixel(canvas.width / 2),
-      y: tileIndexForPixel(canvas.height / 2),
+      x: (seen.left + seen.right) / 2,
+      y: (seen.top + seen.bottom) / 2,
     }
     const proximityOrder = (tiles: readonly TileRef[]): TileRef[] =>
       [...tiles].sort((a, b) => {
@@ -6106,20 +6162,22 @@ export function createEngine(
         const distanceB = (b.x - center.x) ** 2 + (b.y - center.y) ** 2
         return distanceA - distanceB
       })
-    // Roughly a 5x5 block of tiles around the centre: enough to fill the
-    // middle of the view immediately without holding up the first frame on a
-    // document that may have thousands of tiles behind it.
-    const IMMEDIATE_TILES = 25
+    const inView = (tile: TileRef) =>
+      tile.x >= seen.left &&
+      tile.x <= seen.right &&
+      tile.y >= seen.top &&
+      tile.y <= seen.bottom
     const BACKGROUND_BATCH = 8
 
     const background: { surface: SurfaceTiles; tiles: TileRef[] }[] = []
+    let waiting = 0
     for (const surface of stored.surfaces) {
-      const ordered = proximityOrder(surface.tiles)
-      await loadTiles(surface, ordered.slice(0, IMMEDIATE_TILES))
+      await loadTiles(surface, surface.tiles.filter(inView))
       if (disposed) return true
-      const rest = ordered.slice(IMMEDIATE_TILES)
+      const rest = proximityOrder(surface.tiles.filter((t) => !inView(t)))
       if (rest.length > 0) {
         background.push({ surface, tiles: rest })
+        waiting += rest.length
         pendingTiles.set(
           surface.surfaceId,
           new Map(rest.map((tile) => [tileKey(tile.x, tile.y), tile]))
@@ -6133,8 +6191,9 @@ export function createEngine(
     syncComposition()
     publish(describeLayers(document))
     if (background.length > 0) {
-      publish({ loading: true })
+      publish({ loading: true, loadProgress: 0 })
       loadBackgroundTiles = async () => {
+        let loaded = 0
         for (const { surface, tiles } of background) {
           for (let index = 0; index < tiles.length; index += BACKGROUND_BATCH) {
             if (disposed) return
@@ -6146,7 +6205,11 @@ export function createEngine(
             if (pending?.size === 0) pendingTiles.delete(surface.surfaceId)
             await past.settle()
             syncComposition()
-            publish(describeLayers(document))
+            loaded += batch.length
+            publish({
+              ...describeLayers(document),
+              loadProgress: loaded / waiting,
+            })
             if (snapshot.status === "ready") render()
           }
         }
@@ -6162,6 +6225,33 @@ export function createEngine(
     } else seedLoadedTiles()
 
     return true
+  }
+
+  /**
+   * The columns and rows of tiles the view shows any of, of a document this
+   * size. A view turned on its side is taken by the box round it.
+   */
+  function tilesInView(size: { width: number; height: number }) {
+    const view = viewportExtent()
+    const corners = [
+      applyViewMatrix(toDoc, 0, 0),
+      applyViewMatrix(toDoc, view.width, 0),
+      applyViewMatrix(toDoc, 0, view.height),
+      applyViewMatrix(toDoc, view.width, view.height),
+    ]
+    const span = (values: number[], length: number) => ({
+      first: tileIndexForPixel(Math.max(0, Math.min(...values))),
+      last: tileIndexForPixel(Math.min(length, Math.max(...values)) - 1),
+    })
+    const x = span(
+      corners.map((c) => c.x),
+      size.width
+    )
+    const y = span(
+      corners.map((c) => c.y),
+      size.height
+    )
+    return { left: x.first, right: x.last, top: y.first, bottom: y.last }
   }
 
   /**
@@ -7115,6 +7205,8 @@ export function createEngine(
 
   async function initialize() {
     publish({ status: "initializing", error: null, problem: null })
+    /** What a failure was in the middle of. */
+    let doing: "graphics" | "open" = "graphics"
     try {
       const gpu = navigator.gpu
       if (!gpu) {
@@ -7227,6 +7319,7 @@ export function createEngine(
           // Scheduling is a timer reset, not a network call, so this never
           // costs a stroke a frame (§9.2's "off the interactive path").
           committedSinceOpen = true
+          cloudSync?.noteChange()
           flushScheduler?.touch()
           // A fresh commit changes what a flush would upload, so whatever
           // "fully-synced" meant a moment ago no longer applies.
@@ -7335,7 +7428,9 @@ export function createEngine(
       // failed to read would be worse than not saving it — and says so.
       // A restore that fails outright leaves saving switched off: writing
       // over work this session could not read would be worse than not saving.
+      doing = "open"
       restored = await restoreDocument()
+      doing = "graphics"
       publishSyncStatus()
       render()
       const error = await acquired.popErrorScope()
@@ -7348,6 +7443,8 @@ export function createEngine(
         await acquired.queue.onSubmittedWorkDone()
         if (disposed || device !== acquired) return
       }
+      drawn = true
+      framing = false
       publish({ status: "ready" })
       // Validation may outlast the entire background tail. Start that tail
       // only after the canvas is usable, so loading never delays readiness.
@@ -7445,7 +7542,7 @@ export function createEngine(
         })
       }
     } catch (error) {
-      fail(error)
+      fail(error, doing)
     }
   }
 
@@ -7781,7 +7878,8 @@ export function createEngine(
       switch (command.type) {
         case "initialize":
           if (snapshot.status === "ready") return
-          await startInitialization()
+          framing ||= command.frame === true
+          await restart()
           break
         case "resize":
           if (

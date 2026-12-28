@@ -14,7 +14,7 @@ function errorText(error: unknown): string {
 
 export function explainFailure(
   error: unknown,
-  area: "graphics" | "storage"
+  area: "graphics" | "storage" | "open"
 ): ExplainedFailure {
   const text = errorText(error)
   if (area === "storage" && /quota|storage.*full|disk.*full/i.test(text))
@@ -29,9 +29,12 @@ export function explainFailure(
       message:
         "Velura could not save to this device. Stop painting and reload before continuing; your last successfully saved work is still safe.",
     }
+  // These two stand under "Couldn't open <name>." (app redesign 15).
   return {
     action: "retry",
     message:
-      "The graphics device could not be restored. Retry once; if it fails again, reload Velura or restart the browser.",
+      area === "open"
+        ? "Check your connection and try again. Nothing in it has changed."
+        : "The graphics card did not start. Nothing in it has changed.",
   }
 }

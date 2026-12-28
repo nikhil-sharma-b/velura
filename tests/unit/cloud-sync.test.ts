@@ -487,6 +487,41 @@ describe("status", () => {
     doc = surfaces([{ surfaceId: "layer-1", x: 0, y: 0, hash: "hash-b" }])
     expect(sync.status()).toBe("saved-locally")
   })
+
+  test("counts the changes no flush has delivered", async () => {
+    const { remote } = createFakeRemote()
+    const commit = remote.commitFlush.bind(remote)
+    let fail = true
+    let releaseCommit = () => {}
+    let gate = Promise.resolve()
+    remote.commitFlush = async (payload) => {
+      await gate
+      if (fail) throw new Error("outage")
+      await commit(payload)
+    }
+    const sync = createCloudSync({
+      remote,
+      snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
+      tiles: async (hash) => texelsFor(hash),
+      connected: () => false,
+    })
+
+    expect(sync.unsentChanges()).toBe(0)
+    sync.noteChange()
+    sync.noteChange()
+    expect(sync.unsentChanges()).toBe(2)
+    await sync.flush()
+    expect(sync.unsentChanges()).toBe(2)
+
+    // What is made while a flush is out did not go with it.
+    fail = false
+    gate = new Promise<void>((resolve) => (releaseCommit = resolve))
+    const flushed = sync.flush()
+    sync.noteChange()
+    releaseCommit()
+    await flushed
+    expect(sync.unsentChanges()).toBe(1)
+  })
 })
 
 describe("a flush before a restore", () => {

@@ -23,7 +23,9 @@ import {
  * button is disabled its `reason` takes that line. Disabled, the button still
  * takes focus and the pointer, so its name can be read.
  *
- * `hushed`, it has no tooltip: what it opened stands in that place.
+ * `hushed`, it has no tooltip: what it opened stands in that place. `tip` is
+ * what else the tooltip is told, for one a frame places by itself. `stays`, a
+ * press leaves the tooltip up.
  */
 export function IconButton({
   label,
@@ -32,6 +34,8 @@ export function IconButton({
   alignOffset,
   sideOffset,
   hushed = false,
+  stays,
+  tip,
   shortcut,
   detail,
   reason,
@@ -45,13 +49,15 @@ export function IconButton({
   alignOffset?: number
   sideOffset?: number
   hushed?: boolean
+  stays?: boolean
+  tip?: Omit<ComponentProps<typeof TooltipContent>, "children">
   shortcut?: ReactNode
   detail?: ReactNode
   children: ReactNode
 }) {
   const more = (disabled && reason) || detail
   return (
-    <Tooltip>
+    <Tooltip stays={stays}>
       <TooltipTrigger asChild>
         <Button
           variant="ghost"
@@ -69,6 +75,7 @@ export function IconButton({
           align={align}
           alignOffset={alignOffset}
           sideOffset={sideOffset}
+          {...tip}
         >
           {more ? (
             // The name keeps to one line with its shortcut at the far end, and

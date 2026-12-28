@@ -18,6 +18,8 @@ export type FakeCloud = {
    * more of them get through first.
    */
   setFailing(failing: boolean, landing?: number): void
+  /** The document cannot be asked about, as with no connection to it. */
+  setUnreachable(unreachable: boolean): void
   /** Holds every flush's index commit this long, as a slow network would. */
   setCommitDelay(ms: number): void
   /**
@@ -77,6 +79,7 @@ export function createFakeCloud(size: {
   height: number
 }): FakeCloud {
   let failing = false
+  let unreachable = false
   let landing = 0
   let commitDelayMs = 0
   let released = Promise.resolve()
@@ -160,6 +163,7 @@ export function createFakeCloud(size: {
       previewVersion = (previewVersion ?? 0) + 1
     },
     async documentMeta() {
+      if (unreachable) throw new Error("Simulated network outage.")
       return { ...size, structure, updatedAt, previewVersion }
     },
     async tileIndex() {
@@ -188,6 +192,9 @@ export function createFakeCloud(size: {
     setFailing: (value, after = 0) => {
       failing = value
       landing = after
+    },
+    setUnreachable: (value) => {
+      unreachable = value
     },
     setCommitDelay: (ms) => {
       commitDelayMs = ms

@@ -154,6 +154,9 @@ export interface CloudSync {
   flushBeforeRestore(): Promise<void>
   metrics(): SyncMetrics
   status(): SyncStatus
+  /** Told of each change made to the document, to count those still to go. */
+  noteChange(): void
+  unsentChanges(): number
   /**
    * The tiles the document had when this device opened it — what a later
    * flush may name as removed once they are gone. Anything never seeded or
@@ -226,6 +229,8 @@ export function createCloudSync(options: {
   let syncedKey: string | undefined
   /** The last flush did not land, though there was a connection for it. */
   let failed = false
+  /** Changes noted that no flush has delivered. */
+  let unsent = 0
   // Slots the server has from this device, or had when it opened: what a
   // flush may name as removed. See the header on why never anything else.
   let known = new Map<string, Slot>()
@@ -413,8 +418,10 @@ export function createCloudSync(options: {
   }
 
   async function attempt(): Promise<void> {
+    const sending = unsent
     try {
       await write()
+      unsent -= sending
       failed = false
     } catch (error) {
       // One asked for meanwhile is still owed. It may well be the connection,
@@ -459,6 +466,10 @@ export function createCloudSync(options: {
       await landing
     },
     metrics: () => ({ putCount, mutationCount }),
+    noteChange() {
+      unsent++
+    },
+    unsentChanges: () => unsent,
     seedKnown(surfaces) {
       known = slotsOf(surfaces)
     },

@@ -1,10 +1,16 @@
 import { expect, hideLayers, showLayers, test } from "./studio-test"
+import type { Page } from "@playwright/test"
 import { PNG } from "pngjs"
 
 test("anonymous work offers preservation before account navigation", async ({
   page,
 }) => {
   await page.goto("/")
+  // The opening painting has the same link, which this one then replaces.
+  await expect(page.getByRole("main")).toHaveAttribute(
+    "data-engine-status",
+    "ready"
+  )
   const link = page.getByRole("link", { name: "Documents" })
   await expect(link).toHaveAttribute("href", "/signin")
   await link.hover()
@@ -206,18 +212,37 @@ test("the layer sheet groups layers and manages a reversible mask", async ({
   await expect(mask).toHaveCount(0)
 })
 
-test("missing WebGPU explains browser requirements", async ({ page }) => {
+const unsupported = (page: Page) =>
+  page.getByRole("heading", {
+    name: "This browser can't run Velura's brushes.",
+  })
+
+test("missing WebGPU explains browser requirements and offers the link", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
   await page.addInitScript(() =>
     Object.defineProperty(navigator, "gpu", { value: undefined })
   )
   await page.goto("/")
-  await expect(
-    page.getByRole("heading", { name: "WebGPU is needed to draw" })
-  ).toBeVisible()
-  await expect(page.getByRole("main")).toContainText("Chrome")
-  await expect(page.getByRole("main")).toContainText("Edge")
-  await expect(page.getByRole("main")).toContainText("Safari")
-  await expect(page.getByRole("main")).toContainText("Firefox")
+  await expect(unsupported(page)).toBeVisible()
+  const main = page.getByRole("main")
+  await expect(main).toContainText("WebGPU")
+  await expect(main).toContainText("Chrome or Edge 113 and later")
+  await expect(main).toContainText("Safari 26 and later")
+  await expect(main).toContainText("Firefox 141 and later")
+
+  const copy = page.getByRole("button", { name: "Copy link" })
+  const before = (await copy.boundingBox())!
+  await copy.click()
+  const copied = page.getByRole("button", { name: "Link copied" })
+  await expect(copied).toBeVisible()
+  expect((await copied.boundingBox())!.width).toBe(before.width)
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    page.url()
+  )
+  await expect(copy).toBeVisible({ timeout: 4_000 })
 })
 
 test("device request failure is explained separately and can be retried", async ({
@@ -233,8 +258,11 @@ test("device request failure is explained separately and can be retried", async 
   })
   await page.goto("/")
   await expect(
-    page.getByRole("heading", { name: "Your graphics device could not start" })
+    page.getByRole("heading", { name: "Couldn't open Untitled." })
   ).toBeVisible()
+  await expect(page.getByRole("main")).toContainText(
+    "The graphics card did not start. Nothing in it has changed."
+  )
   await page.evaluate(() => sessionStorage.setItem("retry", "true"))
   await page.getByRole("button", { name: "Try again" }).click()
   await expect(page.getByRole("main")).toHaveAttribute(
@@ -244,14 +272,14 @@ test("device request failure is explained separately and can be retried", async 
   await showLayers(page)
 })
 
-test("no compatible adapter shows the WebGPU guidance", async ({ page }) => {
+test("no compatible adapter shows the unsupported browser page", async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     GPU.prototype.requestAdapter = async () => null
   })
   await page.goto("/")
-  await expect(
-    page.getByRole("heading", { name: "WebGPU is needed to draw" })
-  ).toBeVisible()
+  await expect(unsupported(page)).toBeVisible()
 })
 
 test("adapter initialization errors show a startup failure", async ({
@@ -264,16 +292,12 @@ test("adapter initialization errors show a startup failure", async ({
   })
   await page.goto("/")
   await expect(
-    page.getByRole("heading", { name: "Your graphics device could not start" })
+    page.getByRole("heading", { name: "Couldn't open Untitled." })
   ).toBeVisible()
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveAttribute(
-    "data-recovery-action",
-    "retry"
-  )
-  await expect(page.getByRole("status")).toContainText("reload Velura")
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible()
 })
 
-test("device loss rebuilds automatically and restores the in-progress session", async ({
+test("restarting after device loss restores the in-progress session", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -304,6 +328,7 @@ test("device loss rebuilds automatically and restores the in-progress session", 
   await page.waitForTimeout(100)
   const before = PNG.sync.read(await canvas.screenshot())
   await page.evaluate(() => window.dispatchEvent(new Event("test-device-loss")))
+  await page.getByRole("button", { name: "Restart canvas" }).click()
   await expect(page.getByRole("main")).toHaveAttribute(
     "data-engine-status",
     "ready",

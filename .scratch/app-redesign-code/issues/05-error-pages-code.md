@@ -13,3 +13,7 @@
 - [ ] `app/(cloud)/d/[documentId]/error.tsx` shows 16m only for the missing-or-not-yours error; any other error opening a document shows "Couldn't open" (code 04)
 - [ ] Use a different account signs out and opens sign in, and signing in returns to the document (sign in has no return path today)
 - [ ] The four illustrations come from Foundations → "Controls · Error pages (ticket 16)" as SVG
+
+## Notes
+
+- 04 built 15o as `OpeningScreen`'s `failed` (`features/studio/components/opening-screen.tsx`), for the studio's own failures. `error.tsx` still needs to show it.

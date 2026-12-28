@@ -31,6 +31,8 @@ declare global {
     fakeDocument: FakeDocument
     /** The unlisted link to it, which the library shows too. */
     fakeShareLink: FakeShareLink
+    /** A picture to open behind, set by a test before the page loads. */
+    openingPreview?: string
   }
 }
 
@@ -42,6 +44,9 @@ const [width, height] = (
   .map(Number)
 const documentSize = { width, height }
 window.fakeCloud = createFakeCloud(documentSize)
+/** `?unreachable` opens with the account out of reach. */
+if (new URLSearchParams(location.search).has("unreachable"))
+  window.fakeCloud.setUnreachable(true)
 window.fakePalettes = createFakePalettes()
 window.fakeBrushes = createFakeBrushes()
 window.fakeDocument = createFakeDocument("Harness")
@@ -79,6 +84,7 @@ function Studio() {
       shareLink={window.fakeShareLink.use()}
       documentSize={documentSize}
       libraryHref="/library"
+      openingPreview={window.openingPreview}
       remote={window.fakeCloud.remote}
       palettes={window.fakePalettes.store}
       brushes={window.fakeBrushes.store}

@@ -112,6 +112,9 @@ import { StudioChrome, StudioVeils, ZenHint } from "./studio-chrome"
 import { StudioNotices } from "./studio-notices"
 import type { NewDocumentDialog } from "./document-name"
 import { TopEdge } from "./top-edge"
+import { CanvasStopped } from "./canvas-stopped"
+import { OpeningScreen } from "./opening-screen"
+import { UnsupportedBrowser } from "./unsupported-browser"
 import { VectorBar } from "./vector-bar"
 import { PathNodes, PenPath } from "./vector-nodes"
 import { RestoreVersionDialog, VersionPreviewBar } from "./version-preview"
@@ -183,6 +186,7 @@ export function CanvasHost({
   newDocumentDialog,
   shareLink,
   libraryHref,
+  openingPreview,
   documentSize,
   paper,
   remote,
@@ -208,6 +212,8 @@ export function CanvasHost({
   shareLink?: ShareLink
   /** Where "Back to documents" goes; a host with no library passes none. */
   libraryHref?: string
+  /** A picture of the painting as last saved, to show while it opens. */
+  openingPreview?: string | null
   /** Fixed authored size supplied by the document created in the library. */
   documentSize?: { width: number; height: number }
   /** The paper the document opens on, until what is stored says otherwise. */
@@ -405,12 +411,22 @@ export function CanvasHost({
   const [failure, setFailure] = useState<"unseen" | "seen" | "retried" | null>(
     null
   )
+  /** Asked again for, from when that is under way until a sync lands. */
+  const [retried, setRetried] = useState(false)
   if (sync === "failed" && !failure) setFailure("unseen")
   if (
     failure &&
     (sync === "saved" || (sync === "saving" && failure === "retried"))
-  )
+  ) {
     setFailure(null)
+    if (sync === "saving") setRetried(true)
+  }
+  if (retried && sync === "saved") setRetried(false)
+  /** The connection went, and what was painted since has not all gone yet. */
+  const [wasOffline, setWasOffline] = useState(false)
+  if (sync === "offline" && !wasOffline) setWasOffline(true)
+  if (wasOffline && (sync === "saved" || sync === "failed"))
+    setWasOffline(false)
   // A selection that goes while the card is up (an undo by key) takes the
   // question with it, rather than leaving it to reappear with the next one.
   const [featherFor, setFeatherFor] = useState(snapshot.selection)
@@ -513,7 +529,7 @@ export function CanvasHost({
       }
       resize()
       frame = requestAnimationFrame(watchDensity)
-      void attached.dispatch({ type: "initialize" })
+      void attached.dispatch({ type: "initialize", frame: true })
       return () => {
         observer.disconnect()
         cancelAnimationFrame(frame)
@@ -668,14 +684,16 @@ export function CanvasHost({
     canvas: canvasElement,
     inset: snapshot.rulersVisible ? RULER_SIZE : 0,
     zen,
-    // The version history stays until it is closed, and a failed sync until
-    // it has been seen. The Share & export card can be opened by its key, with
+    // The version history stays until it is closed, a failed sync until it has
+    // been seen, and the top edge says how far the painting has loaded until
+    // it has. The Share & export card can be opened by its key, with
     // nobody at the edge. The filter card stands on the bottom edge, and while
     // an earlier version is on the canvas that edge says painting is off.
     held: {
       top:
         openPanels.history ||
         openPanels.shareExport ||
+        snapshot.loading ||
         (failure === "unseen" && sync !== "offline"),
       bottom: cardUp || previewing,
     },
@@ -924,6 +942,8 @@ export function CanvasHost({
 
   const unavailable = snapshot.status === "unavailable"
   const failed = snapshot.status === "failed"
+  const loadingName =
+    documentName || snapshot.documentName || DEFAULT_DOCUMENT_NAME
   /**
    * The canvas and its edges are there, and so they are while an open filter
    * waits for a lost graphics device: its card says what happened (25d).
@@ -1260,6 +1280,8 @@ export function CanvasHost({
             synced={!!remote}
             libraryHref={libraryHref}
             sync={sync}
+            retried={retried}
+            reconnected={wasOffline}
             onRetrySync={() => {
               setFailure("retried")
               void engine.sync()
@@ -1351,52 +1373,38 @@ export function CanvasHost({
         hidden={controlsAway || !standing}
       />
       {zen && snapshot.status === "ready" && <ZenHint back={edges.peeking} />}
-      {!standing && (
-        <div className="absolute inset-0 grid place-items-center bg-background p-6">
-          <section
-            className="max-w-md space-y-4"
-            role="status"
-            aria-live="polite"
-          >
-            <h1 className="text-page-title">
-              {unavailable
-                ? "WebGPU is needed to draw"
-                : failed
-                  ? "Your graphics device could not start"
-                  : "Preparing your canvas…"}
-            </h1>
-            {unavailable && (
-              <>
-                <p className="text-muted-foreground">
-                  Velura uses WebGPU to paint. This browser or graphics device
-                  isn’t making WebGPU available.
-                </p>
-                <p className="text-muted-foreground">
-                  Try an up-to-date Chrome or Edge, or Safari or Firefox on a
-                  supported operating system. Availability depends on your
-                  hardware and graphics drivers. Enable hardware acceleration
-                  and open Velura over HTTPS (or localhost).
-                </p>
-              </>
-            )}
-            {failed && (
-              <>
-                <p className="text-muted-foreground">
-                  {snapshot.problem?.message ??
-                    "The graphics device could not start. Retry once; if it fails again, reload Velura or restart the browser."}
-                </p>
-                <button
-                  data-recovery-action={snapshot.problem?.action ?? "retry"}
-                  className="rounded-md bg-primary px-4 py-2 text-primary-foreground"
-                  onClick={() => void engine?.dispatch({ type: "initialize" })}
-                >
-                  Try again
-                </button>
-              </>
-            )}
-          </section>
-        </div>
-      )}
+      {!standing &&
+        (painted ? (
+          <CanvasStopped
+            state={
+              snapshot.status === "lost"
+                ? "stopped"
+                : failed || unavailable
+                  ? "failed"
+                  : "restarting"
+            }
+            onRestart={() => void engine?.dispatch({ type: "initialize" })}
+          />
+        ) : unavailable ? (
+          <UnsupportedBrowser />
+        ) : (
+          <OpeningScreen
+            name={loadingName}
+            preview={openingPreview}
+            size={documentSize}
+            libraryHref={libraryHref}
+            synced={!!remote}
+            failed={
+              failed
+                ? {
+                    body: snapshot.problem?.message ?? "",
+                    onRetry: () =>
+                      void engine?.dispatch({ type: "initialize" }),
+                  }
+                : undefined
+            }
+          />
+        ))}
       {engine && (
         <>
           <LayerFilterCard engine={engine} snapshot={snapshot} />

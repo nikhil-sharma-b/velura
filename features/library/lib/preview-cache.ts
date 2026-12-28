@@ -14,6 +14,22 @@ import type { SyncStatus } from "@/engine"
  *   makes coming back to the library a cache read.
  */
 
+/** What the library has shown of a document, for it to open with. */
+export type KnownDocument = { name: string; width: number; height: number }
+
+const known = new Map<string, KnownDocument>()
+
+export function rememberDocument(
+  documentId: string,
+  { name, width, height }: KnownDocument
+): void {
+  known.set(documentId, { name, width, height })
+}
+
+export function knownDocument(documentId: string): KnownDocument | undefined {
+  return known.get(documentId)
+}
+
 /** A preview encoded on this device, and the version it became, once known. */
 export type LocalPreview = {
   url: string

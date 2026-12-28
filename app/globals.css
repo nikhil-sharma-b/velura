@@ -130,6 +130,9 @@
      frame drawn every refresh leaves a browser without a GPU no time to hand
      back the pixels the sync itself is waiting for, and neither ever ends. */
   --animate-breathe: breathe 1.2s steps(12) infinite;
+  /* The canvas's spinner while it opens or restarts, in steps for the same
+     reason: it turns while the painting is still being brought in. */
+  --animate-tick: spin 1s steps(12) infinite;
   @keyframes breathe {
     50% {
       opacity: 0.5;

@@ -19,6 +19,7 @@ import type { CarriedDrawing } from "@/features/library/lib/carrying"
 import { usePlatform } from "@/features/commands/hooks/use-keybinds"
 import { chordFromEvent, formatChord } from "@/features/commands/lib/chord"
 import { editedLabel } from "@/features/library/lib/edited-label"
+import { rememberDocument } from "@/features/library/lib/preview-cache"
 import { useDocumentPreview } from "@/features/library/lib/use-document-preview"
 import { useRename } from "@/features/studio/lib/use-rename"
 import { lastInputWasPointer } from "@/lib/input-modality"
@@ -64,6 +65,12 @@ export function DocumentCard({
   const metaId = useId()
   const link = useRef<HTMLAnchorElement>(null)
   const preview = useDocumentPreview(document)
+  // What the studio opens with, before it has asked for the document again.
+  const { _id, name, width, height } = document
+  useEffect(
+    () => rememberDocument(_id, { name, width, height }),
+    [_id, name, width, height]
+  )
   const [renaming, setRenaming] = useState(false)
   const [menu, setMenu] = useState<"closed" | "pointer" | "keys">("closed")
   /** The keyboard's menu with the pointer in it: the ring is the card's (12b). */

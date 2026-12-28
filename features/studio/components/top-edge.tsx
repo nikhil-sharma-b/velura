@@ -18,6 +18,8 @@ import type { StudioEdges } from "../lib/use-studio-edges"
 import type { VersionHistory } from "../lib/use-version-history"
 import { DocumentName, type NewDocumentDialog } from "./document-name"
 import { IconButton } from "./icon-button"
+import { LoadingSlot } from "./loading-slot"
+import { FAINT_REDO } from "./opening-screen"
 import { ShareExport } from "./share-export"
 import { EdgePin, StudioEdge } from "./studio-edge"
 import { SyncButton } from "./sync-button"
@@ -42,6 +44,8 @@ export function TopEdge({
   synced,
   libraryHref,
   sync,
+  retried,
+  reconnected,
   onRetrySync,
   onSyncFailureSeen,
   covered,
@@ -66,6 +70,8 @@ export function TopEdge({
     | "dryingPaused"
     | "height"
     | "loading"
+    | "loadProgress"
+    | "unsyncedChanges"
     | "paper"
     | "wet"
     | "width"
@@ -86,6 +92,9 @@ export function TopEdge({
   /** Where "Back to documents" goes; a studio with no library has none. */
   libraryHref?: string
   sync: SyncState
+  /** See `SyncButton`. */
+  retried: boolean
+  reconnected: boolean
   onRetrySync(): void
   /** The artist has been to the icon of a sync that failed. */
   onSyncFailureSeen(): void
@@ -171,6 +180,10 @@ export function TopEdge({
             <SyncButton
               ref={syncRef}
               state={sync}
+              loading={snapshot.loading ? snapshot.loadProgress : undefined}
+              retried={retried}
+              reconnected={reconnected}
+              unsynced={snapshot.unsyncedChanges}
               historyOpen={historyOpen}
               onToggleHistory={onToggleHistory}
               onRetry={onRetrySync}
@@ -178,9 +191,6 @@ export function TopEdge({
                 onSyncFailureSeen()
                 if (byPointer) edges.linger("top")
               }}
-              // The tiles still on their way would land on top of a version
-              // looked at now, and restoring it would keep that mix.
-              disabled={snapshot.loading && !historyOpen}
             />
             {historyOpen && (
               <div data-takes-pointer className="absolute top-11 left-0.5">
@@ -198,6 +208,15 @@ export function TopEdge({
           edges={edges}
           className={synced ? "ml-1.5" : "ml-1.25"}
         />
+        {/* With no account there is no sync slot, and it stands after the pin
+            so that its going moves nothing. */}
+        {!synced && snapshot.loading && (
+          <div className="ml-1.5 flex">
+            <LoadingSlot
+              says={`Loading the rest of the painting · ${Math.floor(snapshot.loadProgress * 100)}%`}
+            />
+          </div>
+        )}
       </div>
 
       <div
@@ -209,7 +228,7 @@ export function TopEdge({
           command="edit.undo"
           side="bottom"
           size="icon-lg"
-          disabled={!snapshot.canUndo}
+          disabled={!snapshot.canUndo || snapshot.loading}
           reason={whyNot("edit.undo")}
           onClick={() => runCommand("edit.undo")}
         >
@@ -220,10 +239,10 @@ export function TopEdge({
           command="edit.redo"
           side="bottom"
           size="icon-lg"
-          disabled={!snapshot.canRedo}
+          disabled={!snapshot.canRedo || snapshot.loading}
           reason={whyNot("edit.redo")}
           onClick={() => runCommand("edit.redo")}
-          className="mr-6"
+          className={cn("mr-6", snapshot.loading && FAINT_REDO)}
         >
           <ArrowClockwiseIcon />
         </IconButton>
