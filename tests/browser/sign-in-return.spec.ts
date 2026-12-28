@@ -4,13 +4,13 @@ import { expect, test } from "./studio-test"
 
 /**
  * From the studio's Share link tab to a code by email and back (app redesign
- * code 15), on the app itself. Nothing leaves the browser: an account made up
- * here answers in place of the deployment.
+ * code 15), through the app's own screens on the harness's app page. Nothing
+ * leaves the browser: an account made up here answers for the deployment.
  */
 
-const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL
+/** Where app.html says the account is. */
+const ACCOUNT = "https://account.test"
 
-test.skip(!convexUrl, "needs NEXT_PUBLIC_CONVEX_URL")
 test.use({ viewport: { width: 1440, height: 900 } })
 
 type Args = Record<string, unknown>
@@ -83,7 +83,7 @@ async function fakeAccount(page: Page, { refuses = false } = {}) {
       return updatedAt
     },
     "tilesActions:presignImmutablePreviewUpload": () => ({
-      url: `${convexUrl}/preview`,
+      url: `${ACCOUNT}/preview`,
       key: "preview",
     }),
     "sessions:openElsewhere": () => false,
@@ -98,7 +98,7 @@ async function fakeAccount(page: Page, { refuses = false } = {}) {
   }
 
   // A preview's upload, and the calls that go by HTTP.
-  await page.route(`${convexUrl}/**`, async (route) => {
+  await page.route(`${ACCOUNT}/**`, async (route) => {
     let value: unknown = null
     if (route.request().url().endsWith("/api/action")) {
       const { path, args } = route.request().postDataJSON()
@@ -166,6 +166,12 @@ async function fakeAccount(page: Page, { refuses = false } = {}) {
   return account
 }
 
+/** Opens the studio signed out. */
+async function openStudio(page: Page) {
+  await page.goto("http://127.0.0.1:3101/")
+  await ready(page)
+}
+
 const studio = (page: Page) => page.getByRole("main")
 
 async function ready(page: Page) {
@@ -214,8 +220,7 @@ test("signing in to share comes back to the same painting", async ({
   page,
 }) => {
   const account = await fakeAccount(page)
-  await page.goto("/")
-  await ready(page)
+  await openStudio(page)
   const blank = await canvasOf(page)
   await paint(page)
   await openLinkTab(page)
@@ -236,8 +241,7 @@ test("signing in to share comes back to the same painting", async ({
   await expect(
     page.getByText("Your local drawing is now in your library.")
   ).toBeVisible()
-  // As long as `ready` gives it: a dev server compiles the page only now.
-  await expect(page).toHaveURL(/\/d\/painting-1$/, { timeout: 20_000 })
+  await expect(page).toHaveURL(/\/d\/painting-1$/)
   await ready(page)
   expect(account.named("documents:claimAnonymous")).toHaveLength(1)
   await expect
@@ -256,13 +260,12 @@ test("a painting that cannot be moved leads to the library, which says so once",
   page,
 }) => {
   await fakeAccount(page, { refuses: true })
-  await page.goto("/")
-  await ready(page)
+  await openStudio(page)
   await paint(page)
   await openLinkTab(page)
   await card(page).getByRole("link", { name: "Sign in" }).click()
   await signIn(page)
-  await expect(page).toHaveURL(/\/library$/, { timeout: 20_000 })
+  await expect(page).toHaveURL(/\/library$/)
   await expect(page.locator("[data-sonner-toast][data-type=error]")).toHaveText(
     "Some local drawings could not be uploaded. They are safe on this device and will retry next time."
   )
@@ -270,14 +273,13 @@ test("a painting that cannot be moved leads to the library, which says so once",
 
 test("signing in from anywhere else ends in the library", async ({ page }) => {
   await fakeAccount(page)
-  await page.goto("/")
-  await ready(page)
+  await openStudio(page)
   await paint(page)
   await page
     .getByRole("link", { name: "Documents: sign in to keep this painting" })
     .click()
   await signIn(page)
-  await expect(page).toHaveURL(/\/library$/, { timeout: 20_000 })
+  await expect(page).toHaveURL(/\/library$/)
   await expect(
     page.getByText("Your local drawing is now in your library.")
   ).toBeVisible()

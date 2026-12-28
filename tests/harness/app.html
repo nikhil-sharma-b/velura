@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>App test harness</title>
+    <!-- As studio.html: only Next supplies `process.env`. The account's address
+    is made up, and a test answers for it. -->
+    <script>
+      window.process = {
+        env: { NEXT_PUBLIC_CONVEX_URL: "https://account.test" },
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <!-- From the root, as the page is served at the app's own addresses. -->
+    <script type="module" src="/tests/harness/app.tsx"></script>
+  </body>
+</html>
