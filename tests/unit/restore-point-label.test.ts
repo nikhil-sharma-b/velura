@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test"
 
 import {
   groupRestorePointsByDay,
-  restorePointAge,
   restorePointTimes,
   restorePointLabel,
 } from "../../features/studio/lib/restore-point-label"
@@ -75,17 +74,5 @@ describe("the version timeline", () => {
     expect(times.get("a")).toBe("12:44:50")
     expect(times.get("b")).toBe("12:44:05")
     expect(times.get("c")).toBe("12:05")
-  })
-
-  test("says how long ago a point from today was, and nothing for older ones", () => {
-    expect(restorePointAge(at(2026, 0, 29, 15, 22), NOW.getTime())).toContain(
-      "8"
-    )
-    expect(restorePointAge(at(2026, 0, 29, 15, 30), NOW.getTime())).toBe(
-      "Just now"
-    )
-    expect(
-      restorePointAge(at(2026, 0, 28, 22, 40), NOW.getTime())
-    ).toBeUndefined()
   })
 })

@@ -13,13 +13,14 @@
 - [x] Signed out, the top bar's sync slot is empty
 - [x] Creating: the field shows the turning arrows and "Creating link…", the button "Creating…" at its width; a failed `shareLinks.create` shows "The link could not be created." (or the server's "Sync this document before sharing it") in vermilion-ink in the footer line and the button reads Try again (today the library's `createShare` has no catch)
 - [x] A failed `shareLinks.revoke` keeps the in-place confirm open with "Not revoked. The link still works." in vermilion-ink and Try again focused; Keep and Esc back out (today `onRevoke` has no catch and the toast says revoked regardless of order)
-- [ ] Version panel with no points shows Now, then "No earlier versions yet" (13 ink) and "One is kept each time this document syncs to the cloud." (12 ink-2), and the panel hugs it
-- [ ] Restoring: Restore keeps its width and shows the spinner alone (aria-live "Restoring…"); Cancel, the preview bar and the panel are inert while `busy`
-- [ ] Restore failed: the confirm stays open, "That version could not be saved. Try restoring it again." replaces its body in vermilion-ink, focus returns to Restore (today the message shows in the panel)
+- [x] Version panel with no points shows Now, then "No earlier versions yet" (13 ink) and "One is kept each time this document syncs to the cloud." (12 ink-2), and the panel hugs it
+- [x] Restoring: Restore keeps its width and shows the spinner alone (aria-live "Restoring…"); Cancel, the preview bar and the panel are inert while `busy`
+- [x] Restore failed: the confirm stays open, "That version could not be saved. Try restoring it again." replaces its body in vermilion-ink, focus returns to Restore (today the message shows in the panel)
 - [x] ⇧⌘E opens the Share & export card (a command in `studio-commands.ts`, so it is listed in the palette and rebindable; nothing binds it today)
 - [x] The Export button's tooltip is "Share & export · ⇧⌘E" (today "Export or import"), also on keyboard focus
-- [ ] Tooltips: the sync button "Version history" with the sync state as secondary words, the panel's × "Close · Esc"; each also on keyboard focus
+- [x] Tooltips: the sync button "Version history" with the sync state as secondary words, the panel's × "Close · Esc"; each also on keyboard focus
 
 ## Notes
 
 - 33 built the export and share states along with the card. What is left is the version panel's, the way back from signing in, and two tooltips.
+- 34 built the version panel's states and the last two tooltips. What is left is the way back from signing in.

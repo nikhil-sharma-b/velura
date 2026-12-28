@@ -82,6 +82,7 @@ import { useEyedropper } from "../lib/use-eyedropper"
 import { useHeldMode } from "../lib/use-held-mode"
 import { backingPoint, usePointerAt } from "../lib/use-pointer-at"
 import { useStudioEdges } from "../lib/use-studio-edges"
+import { useVersionHistory } from "../lib/use-version-history"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
 import { BottomEdge } from "./bottom-edge"
 import { BrushEditorPanel } from "./brush-editor-panel"
@@ -111,7 +112,15 @@ import type { NewDocumentDialog } from "./document-name"
 import { TopEdge } from "./top-edge"
 import { VectorBar } from "./vector-bar"
 import { PathNodes, PenPath } from "./vector-nodes"
-import type { VersionPreviewState } from "./version-panel"
+import { RestoreVersionDialog, VersionPreviewBar } from "./version-preview"
+
+/** What is closed for an earlier version of the painting, only looked at. */
+const PAINTING_PANELS = [
+  ...BOTTOM_EDGE_PANELS,
+  "brushEditor",
+  "layers",
+  "penSettings",
+] as const
 
 const getInitialSnapshot = () => INITIAL_SNAPSHOT
 const subscribeToNothing = () => () => {}
@@ -224,68 +233,32 @@ export function CanvasHost({
 }) {
   const [engine, setEngine] = useState<Engine | null>(null)
   const { open: openPanels, setOpen: setPanelOpen } = useStudioPanels()
-  /**
-   * What the version panel has on the canvas. Kept here rather than in the
-   * panel because closing the history is leaving the past — a version still
-   * on trial goes back with it — and the host is present for every way the
-   * panel goes: its own close, the toolbar button, and leaving the canvas,
-   * where the revert has to land before the engine is disposed or the
-   * trial would be what the last sync sends.
-   */
-  const versionPreview = useRef<VersionPreviewState>({
-    busy: false,
-    onTrial: false,
-  })
-  const [historyBusy, setHistoryBusy] = useState(false)
-  // The ref is what the teardown and the keyboard read, the state is what
-  // renders; they only ever change together.
-  function setVersionPreview(state: VersionPreviewState) {
-    versionPreview.current = state
-    setHistoryBusy(state.busy)
+  /** The sync icon, which the version history opens under. */
+  const syncIcon = useRef<HTMLButtonElement>(null)
+  /** Why the history cannot be opened right now, if it cannot. */
+  function whyNoHistory() {
+    if (!remote) return "Sign in to keep earlier versions"
+    if (history.doing) return "A version is opening"
+    // The tiles still on their way would land on a version looked at now, and
+    // restoring it would keep that mix.
+    if (
+      !openPanels.history &&
+      (snapshot.status !== "ready" || snapshot.loading)
+    )
+      return "The painting is still loading"
   }
-  /** The revert under way, so a second request joins it instead of undoing again. */
-  const revertInFlight = useRef<Promise<void> | null>(null)
-  /**
-   * Takes a version on trial back — the one place that does, for closing the
-   * history and for leaving the canvas alike. Everything that could race it
-   * (the panel, undo, leaving) reads `busy` and holds off until it lands.
-   */
-  function takeTrialBack(target: Engine): Promise<void> {
-    if (revertInFlight.current) return revertInFlight.current
-    if (!versionPreview.current.onTrial || !target.canRevertRestore())
-      return Promise.resolve()
-    setVersionPreview({ busy: true, onTrial: true })
-    revertInFlight.current = target
-      .revertRestore()
-      .then(
-        () => undefined,
-        () => {
-          // Only a canvas already torn down fails here, and it took the
-          // trial with it.
-        }
-      )
-      .finally(() => {
-        revertInFlight.current = null
-        setVersionPreview({ busy: false, onTrial: false })
-      })
-    return revertInFlight.current
-  }
-  /** Closes the history; closing it is leaving the past (see `versionPreview`). */
-  async function closeHistory() {
-    // Not while a version is being opened or taken back: the first would land
-    // after the panel had gone with nothing left to take it back, and the
-    // second is already closing.
-    if (versionPreview.current.busy) return
-    if (engine) await takeTrialBack(engine)
-    setPanelOpen("history", false)
-  }
+  /** It is in the top edge, which zen has away, and its cards stand there. */
   function toggleHistory() {
-    if (openPanels.history) void closeHistory()
-    else setPanelOpen("history", true)
+    if (openPanels.history) return void history.close()
+    setZen(false)
+    for (const panel of TOP_EDGE_CARDS) setPanelOpen(panel, false)
+    setPanelOpen("history", true)
   }
   /** The history stands where the card goes, and is closed for it. */
   function openDocumentCard(open: boolean) {
-    if (open && openPanels.history) void closeHistory()
+    // What is chosen in it would go into the version on its way in or out.
+    if (open && history.doing) return
+    if (open && openPanels.history) void history.close()
     setPanelOpen("documentCard", open)
   }
   /** The brush editor and the open layers lie over its button, and go. */
@@ -398,6 +371,18 @@ export function CanvasHost({
     engine?.getSnapshot ?? getInitialSnapshot,
     getInitialSnapshot
   )
+  /** An earlier version is on the canvas, or on its way there or back. */
+  const previewing = snapshot.previewingVersion
+  const history = useVersionHistory({
+    engine,
+    previewing,
+    saved: snapshot.syncStatus === "fully-synced",
+    open: openPanels.history,
+    onClose: () => setPanelOpen("history", false),
+  })
+  // Read by the canvas as it goes, which must not go for a new one of these.
+  const leaveHistory = useRef(history.leave)
+  leaveHistory.current = history.leave
   /**
    * The editor steps aside for a tool that has no use for the brush it shapes:
    * the next stroke would not show the change.
@@ -523,14 +508,9 @@ export function CanvasHost({
       return () => {
         observer.disconnect()
         cancelAnimationFrame(frame)
-        // A trial left on the canvas goes back before the engine goes, or the
-        // last sync would send it as the document; a revert already under
-        // way is joined rather than repeated.
-        const pending =
-          revertInFlight.current ??
-          (versionPreview.current.onTrial && attached.canRevertRestore()
-            ? takeTrialBack(attached)
-            : null)
+        // A version left on the canvas goes back before the engine goes, or
+        // the last sync would send it as the document.
+        const pending = leaveHistory.current(attached)
         if (pending) void pending.finally(() => attached.dispose())
         else attached.dispose()
       }
@@ -596,6 +576,10 @@ export function CanvasHost({
   const placeImage = useCallback(
     (file: File) => {
       if (!engine) return
+      if (engine.getSnapshot().previewingVersion) {
+        toast.info("Go back to now to place an image.", { id: "previewing" })
+        return
+      }
       setImageProblem(null)
       void placeImageFile(engine, file).catch((error: unknown) =>
         setImageProblem(
@@ -673,7 +657,8 @@ export function CanvasHost({
     !(event.pointerType === "mouse" && event.button !== 0) &&
     !isViewPanButton(event) &&
     !eyedropper.over &&
-    !event.altKey
+    !event.altKey &&
+    !previewing
   /** A filter's settings are being chosen, or a feather's. */
   const cardUp = !!snapshot.filter || featherOpen
   const edges = useStudioEdges({
@@ -681,16 +666,16 @@ export function CanvasHost({
     canvas: canvasElement,
     inset: snapshot.rulersVisible ? RULER_SIZE : 0,
     zen,
-    // A version on trial is taken back by its panel, so the panel stays, and
-    // so does a failed sync until it has been seen. The Share & export card
-    // can be opened by its key, with nobody at the edge. The filter card
-    // stands on the bottom edge.
+    // The version history stays until it is closed, and a failed sync until
+    // it has been seen. The Share & export card can be opened by its key, with
+    // nobody at the edge. The filter card stands on the bottom edge, and while
+    // an earlier version is on the canvas that edge says painting is off.
     held: {
       top:
         openPanels.history ||
         openPanels.shareExport ||
         (failure === "unseen" && sync !== "offline"),
-      bottom: cardUp,
+      bottom: cardUp || previewing,
     },
     paints,
   })
@@ -708,6 +693,13 @@ export function CanvasHost({
   if (!edges.shown.bottom || cardUp)
     for (const panel of BOTTOM_EDGE_PANELS)
       if (openPanels[panel]) setPanelOpen(panel, false)
+
+  // Nothing that changes the painting is of use to an earlier version of it.
+  if (previewing) {
+    for (const panel of PAINTING_PANELS)
+      if (openPanels[panel]) setPanelOpen(panel, false)
+    if (featherOpen) setFeatherOpen(false)
+  }
 
   // So do the cards of the top one.
   if (!edges.shown.top)
@@ -728,12 +720,20 @@ export function CanvasHost({
     (editingBrush || openPanels.color) && !zen
   )
 
+  useUnclaimedEscape(
+    () => {
+      if (history.shown) void history.backToNow()
+      else void history.close()
+      return true
+    },
+    openPanels.history && !editingBrush && !openPanels.color && !zen
+  )
+
   // Undo, navigation and size are keystrokes before they are buttons, and
   // every one of them — keys, buttons and tooltips — goes through the studio's
   // command registry, so they agree about what a key does.
   const commandContext: StudioContext = {
     engine,
-    historyBusy: () => versionPreview.current.busy,
     occludedRight,
     setSampling: eyedropper.hold,
     togglePalette: () => setPaletteOpen((open) => !open),
@@ -741,6 +741,8 @@ export function CanvasHost({
     toggleZen: () => setZen((on) => !on),
     toggleEdges: () => edges.toggleAll(),
     toggleShareExport: () => openShareExport(!openPanels.shareExport),
+    toggleHistory,
+    whyNoHistory,
     openFeather: () => setFeatherOpen(true),
     confirmClear: (layer) => setConfirming({ layer, action: "clear" }),
     confirmDelete: (layer) => setConfirming({ layer, action: "delete" }),
@@ -1046,18 +1048,20 @@ export function CanvasHost({
           cursor: eyedropper.over
             ? // The loupe is the cursor: see `EyedropperLoupe`.
               "none"
-            : hasTip(snapshot.tool)
-              ? // The ring is the cursor: see `SizeCursor`.
-                nothingWet
-                ? NOTHING_WET_CURSOR
-                : "none"
-              : isSelectionTool(snapshot.tool)
-                ? selectionCursor(snapshot.tool, selectionMode)
-                : isVectorTool(snapshot.tool)
-                  ? inserting && snapshot.tool === "node"
-                    ? NODE_INSERT_CURSOR
-                    : VECTOR_CURSORS[snapshot.tool]
-                  : "crosshair",
+            : previewing
+              ? "default"
+              : hasTip(snapshot.tool)
+                ? // The ring is the cursor: see `SizeCursor`.
+                  nothingWet
+                  ? NOTHING_WET_CURSOR
+                  : "none"
+                : isSelectionTool(snapshot.tool)
+                  ? selectionCursor(snapshot.tool, selectionMode)
+                  : isVectorTool(snapshot.tool)
+                    ? inserting && snapshot.tool === "node"
+                      ? NODE_INSERT_CURSOR
+                      : VECTOR_CURSORS[snapshot.tool]
+                    : "crosshair",
         }}
       />
       {standing && (
@@ -1076,7 +1080,7 @@ export function CanvasHost({
           is the artwork's, not a control, so it stays in zen. */}
       {standing && (
         <>
-          {engine && (
+          {engine && !previewing && (
             <>
               {snapshot.tool === "pen" && (
                 <PenPath
@@ -1108,7 +1112,7 @@ export function CanvasHost({
               )}
             </>
           )}
-          {engine && (
+          {engine && !previewing && (
             <VectorTransform
               engine={engine}
               snapshot={snapshot}
@@ -1152,11 +1156,13 @@ export function CanvasHost({
           )}
           <EraserTrail
             canvas={canvasElement}
-            active={snapshot.tool === "eraser" && !eyedropper.over}
+            active={
+              snapshot.tool === "eraser" && !eyedropper.over && !previewing
+            }
           />
           <SizeCursor
             canvas={canvasElement}
-            active={hasTip(snapshot.tool) && !eyedropper.over}
+            active={hasTip(snapshot.tool) && !eyedropper.over && !previewing}
             centred={sizing}
             radius={toolSize(snapshot).value / 2}
             zoom={snapshot.view.zoom}
@@ -1185,6 +1191,7 @@ export function CanvasHost({
               transformCommand(handLayer),
               commandContext
             )}
+            off={previewing}
             runCommand={runCommand}
           />
           <RightEdge
@@ -1193,6 +1200,7 @@ export function CanvasHost({
             layersOpen={openPanels.layers}
             onLayersOpen={openLayers}
             covered={editingBrush}
+            off={previewing}
             edges={edges}
             onPlaceImage={placeImage}
             canRun={(id, layerId) =>
@@ -1230,6 +1238,7 @@ export function CanvasHost({
             onEditBrush={openBrushEditor}
             brushDotRef={brushDot}
             covered={layersUp}
+            off={previewing}
             edges={edges}
             runCommand={runCommand}
           />
@@ -1256,11 +1265,11 @@ export function CanvasHost({
             onSyncFailureSeen={() => setFailure("seen")}
             covered={editingBrush || layersUp}
             barUp={boxUp || isSelectionTool(snapshot.tool) || vectorBarUp}
+            history={history}
             historyOpen={openPanels.history}
-            historyBusy={historyBusy}
             onToggleHistory={toggleHistory}
-            onCloseHistory={() => void closeHistory()}
-            onVersionPreviewChange={setVersionPreview}
+            onCloseHistory={() => void history.close()}
+            syncRef={syncIcon}
             edges={edges}
             whyNot={(id) => whyNotStudioCommand(id, commandContext)}
             runCommand={runCommand}
@@ -1269,8 +1278,11 @@ export function CanvasHost({
             snapshot={snapshot}
             openElsewhere={openElsewhere}
             imageProblem={imageProblem}
+            inLine={!!history.shown}
             bar={
-              boxUp ? (
+              previewing ? (
+                <VersionPreviewBar history={history} />
+              ) : boxUp ? (
                 <div ref={setBarSlot} className="contents" />
               ) : isSelectionTool(snapshot.tool) ? (
                 <SelectionBar
@@ -1399,6 +1411,7 @@ export function CanvasHost({
           />
         </>
       )}
+      <RestoreVersionDialog history={history} backTo={syncIcon} />
       <ConfirmLayerDialog
         confirming={confirming}
         onOpenChange={(open) => !open && setConfirming(null)}

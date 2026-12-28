@@ -32,6 +32,7 @@ export function ShareExport({
   online,
   open,
   onOpenChange,
+  whyNot,
 }: {
   engine: Engine
   size: Pick<EngineSnapshot, "width" | "height">
@@ -41,6 +42,8 @@ export function ShareExport({
   online: boolean
   open: boolean
   onOpenChange(open: boolean): void
+  /** Why the card cannot be opened right now, if it cannot. */
+  whyNot?: string
 }) {
   const content = useRef<HTMLDivElement>(null)
   const [choice, setChoice] = useState(FIRST_CHOICE)
@@ -73,6 +76,8 @@ export function ShareExport({
           align="end"
           size="icon-lg"
           hushed={open}
+          disabled={!!whyNot}
+          reason={whyNot}
         >
           <ExportIcon />
         </IconButton>

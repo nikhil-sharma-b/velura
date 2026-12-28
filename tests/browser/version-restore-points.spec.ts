@@ -91,6 +91,16 @@ async function painted(page: Page, x: number, y: number) {
 const restorePoints = (page: Page) =>
   page.evaluate(() => window.engine.restorePoints())
 
+/** A stroke at 30 synced, and one at 90 on top of it; the first one's point. */
+async function twoFlushes(page: Page, origin: { x: number; y: number }) {
+  await paint(page, origin, 30)
+  await page.evaluate(() => window.engine.save())
+  const [earlier] = await restorePoints(page)
+  await paint(page, origin, 90)
+  await page.evaluate(() => window.engine.save())
+  return earlier!
+}
+
 test("a flush writes a restore point, and restoring one brings back the earlier state", async ({
   page,
 }) => {
@@ -252,28 +262,39 @@ test("reverting a preview puts the artist back where they started", async ({
   expect(await revert(page)).toBe(false)
 })
 
-test("a stroke painted over a preview ends the revert, rather than being eaten by it", async ({
+test("a preview takes no paint, and nothing else that changes the document", async ({
   page,
 }) => {
   const origin = await openWithCloud(page, newId())
   const earlier = await flushedPoint(page, origin)
   await paint(page, origin, 90)
+  const previewing = () =>
+    page.evaluate(() => window.engine.getSnapshot().previewingVersion)
+  expect(await previewing()).toBe(false)
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
     earlier.id
   )
+  expect(await previewing()).toBe(true)
+  const steps = () => page.evaluate(() => window.engine.historyUsage().steps)
+  const before = await steps()
 
-  // The canvas stays live during a preview: the artist paints on top of it.
+  await page.mouse.move(origin.x + 10, origin.y + 60)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 60, origin.y + 60, { steps: 20 })
+  await page.mouse.up()
+  await page.evaluate(() => window.engine.dispatch({ type: "addLayer" }))
+  await page.evaluate(() => window.engine.dispatch({ type: "clearDocument" }))
+  expect(await painted(page, 30, 60)).toBe(false)
+  expect(await painted(page, 30, 30)).toBe(true)
+  expect(await steps()).toBe(before)
+
+  // So there is always one step to take back, and it is the preview's.
+  expect(await revert(page)).toBe(true)
+  expect(await previewing()).toBe(false)
+  expect(await painted(page, 30, 90)).toBe(true)
   await paint(page, origin, 60)
   expect(await painted(page, 30, 60)).toBe(true)
-
-  expect(await canRevert(page)).toBe(false)
-  expect(await revert(page)).toBe(false)
-
-  // Their stroke is untouched — this is the hazard the guard exists for —
-  // and the restored state is still restored rather than half taken back.
-  expect(await painted(page, 30, 60)).toBe(true)
-  expect(await painted(page, 30, 90)).toBe(false)
 })
 
 test("previewing a second point leaves one step over the artist's work, not two", async ({
@@ -288,12 +309,11 @@ test("previewing a second point leaves one step over the artist's work, not two"
   await paint(page, origin, 90)
   const own = await page.evaluate(() => window.engine.historyUsage().steps)
 
-  // What the panel does when a second point is picked while one is previewed.
+  // Picked in the panel while the first is still on the canvas.
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
     first.id
   )
-  await page.evaluate(() => window.engine.revertRestore())
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
     second.id
@@ -302,6 +322,21 @@ test("previewing a second point leaves one step over the artist's work, not two"
   expect(await page.evaluate(() => window.engine.historyUsage().steps)).toBe(
     own + 1
   )
+  expect(await painted(page, 30, 60)).toBe(true)
+
+  // One that will not open leaves the one that is there.
+  await page.evaluate(() => window.fakeCloud.dropVersions())
+  expect(
+    await page.evaluate(
+      (versionId) =>
+        window.engine.restoreVersion(versionId as string).catch(() => "failed"),
+      first.id
+    )
+  ).toBe("failed")
+  expect(await canRevert(page)).toBe(true)
+  expect(await painted(page, 30, 60)).toBe(true)
+  expect(await painted(page, 30, 90)).toBe(false)
+
   // One revert is enough to get the whole session's work back.
   expect(await revert(page)).toBe(true)
   expect(await painted(page, 30, 90)).toBe(true)
@@ -379,89 +414,118 @@ test("keeping a preview saves it, locally and to the cloud", async ({
   expect(await painted(page, 30, 30)).toBe(true)
 })
 
-test("painting over a preview makes it the artist's work, saved like any other", async ({
+test("a kept version is painted on and undone like any other work", async ({
   page,
 }) => {
   const documentId = newId()
   const origin = await openWithCloud(page, documentId)
-  await paint(page, origin, 30)
-  await page.evaluate(() => window.engine.save())
-  const [earlier] = await restorePoints(page)
-  await paint(page, origin, 90)
-  await page.evaluate(() => window.engine.save())
-
+  const earlier = await twoFlushes(page, origin)
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
-    earlier!.id
+    earlier.id
   )
+  await page.evaluate(() => window.engine.keepRestore())
   await paint(page, origin, 60)
   await page.evaluate(() => window.engine.save())
-
   await reopen(page, documentId)
   expect(await painted(page, 30, 60)).toBe(true)
   expect(await painted(page, 30, 90)).toBe(false)
 })
 
-test("once painted over, a preview stays the artist's even after undoing that paint", async ({
+test("a kept version is one undo step from what it replaced", async ({
   page,
 }) => {
   const documentId = newId()
   const origin = await openWithCloud(page, documentId)
-  await paint(page, origin, 30)
-  await page.evaluate(() => window.engine.save())
-  const [earlier] = await restorePoints(page)
-  await paint(page, origin, 90)
-  await page.evaluate(() => window.engine.save())
-
+  const earlier = await twoFlushes(page, origin)
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
-    earlier!.id
+    earlier.id
   )
-  await paint(page, origin, 60)
-  // The paint ends the trial for good: undoing it lands on a restore the
-  // artist has already made theirs, which nothing may now take back.
-  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
-  expect(await page.evaluate(() => window.engine.canRevertRestore())).toBe(
-    false
-  )
-  await page.evaluate(() => window.engine.save())
-
-  await reopen(page, documentId)
-  expect(await painted(page, 30, 30)).toBe(true)
-  expect(await painted(page, 30, 60)).toBe(false)
+  await page.evaluate(() => window.engine.keepRestore())
+  // It is no longer the preview's to take back, and undo has it instead.
+  expect(await revert(page)).toBe(false)
   expect(await painted(page, 30, 90)).toBe(false)
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  expect(await painted(page, 30, 90)).toBe(true)
 })
 
-test("undo waits out a preview on trial, and comes back once it is painted over", async ({
+test("keeping a preview first saves what it replaces as a version to come back to", async ({
   page,
 }) => {
   const documentId = newId()
   const origin = await openWithCloud(page, documentId)
-  await paint(page, origin, 30)
-  await page.evaluate(() => window.engine.save())
-  const [earlier] = await restorePoints(page)
-  await paint(page, origin, 90)
-  await page.evaluate(() => window.engine.save())
+  const earlier = await twoFlushes(page, origin)
+  // Not yet sent anywhere, and so in no version.
+  await paint(page, origin, 60)
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    earlier.id
+  )
+  expect(await page.evaluate(() => window.engine.keepRestore())).toEqual({
+    synced: true,
+  })
+
+  const [restored, saved] = await page.evaluate(async () =>
+    (await window.engine.restorePoints()).map((point) => ({
+      id: point.id,
+      beforeRestore: !!point.beforeRestore,
+      pictured: (point.picture?.byteLength ?? 0) > 0,
+    }))
+  )
+  expect(restored).toMatchObject({ beforeRestore: false, pictured: true })
+  expect(saved).toMatchObject({ beforeRestore: true, pictured: true })
 
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
-    earlier!.id
+    saved!.id
   )
-  expect(await page.evaluate(() => window.engine.getSnapshot().canUndo)).toBe(
-    false
+  for (const y of [30, 60, 90]) expect(await painted(page, 30, y)).toBe(true)
+})
+
+test("undo waits out a preview on trial, and comes back once it is kept", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  const earlier = await twoFlushes(page, origin)
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    earlier.id
   )
+  const canUndo = () => page.evaluate(() => window.engine.getSnapshot().canUndo)
+  expect(await canUndo()).toBe(false)
   // "Back to now" is the way out; an undo slipping past it is refused.
   await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
-  expect(await page.evaluate(() => window.engine.canRevertRestore())).toBe(true)
+  expect(await canRevert(page)).toBe(true)
   expect(await painted(page, 30, 90)).toBe(false)
 
-  await paint(page, origin, 60)
-  expect(await page.evaluate(() => window.engine.getSnapshot().canUndo)).toBe(
-    true
+  await page.evaluate(() => window.engine.keepRestore())
+  expect(await canUndo()).toBe(true)
+  expect(await canRevert(page)).toBe(false)
+})
+
+test("a preview is not kept while the cloud cannot take what it replaces", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  const earlier = await twoFlushes(page, origin)
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    earlier.id
   )
-  expect(await page.evaluate(() => window.engine.canRevertRestore())).toBe(
-    false
-  )
+  await page.evaluate(() => window.fakeCloud.setFailing(true))
+  const kept = () =>
+    page.evaluate(() => window.engine.keepRestore().catch(() => "failed"))
+  expect(await kept()).toBe("failed")
+
+  // Still only looked at, with the way back open, and to be tried again.
+  expect(await canRevert(page)).toBe(true)
+  expect(await painted(page, 30, 90)).toBe(false)
+  await page.evaluate(() => window.fakeCloud.setFailing(false))
+  expect(await kept()).toEqual({ synced: true })
+  expect(await painted(page, 30, 90)).toBe(false)
 })
 
 test("keeping a preview says when it reached this device but not the cloud", async ({
@@ -469,17 +533,13 @@ test("keeping a preview says when it reached this device but not the cloud", asy
 }) => {
   const documentId = newId()
   const origin = await openWithCloud(page, documentId)
-  await paint(page, origin, 30)
-  await page.evaluate(() => window.engine.save())
-  const [earlier] = await restorePoints(page)
-  await paint(page, origin, 90)
-  await page.evaluate(() => window.engine.save())
-
+  const earlier = await twoFlushes(page, origin)
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
-    earlier!.id
+    earlier.id
   )
-  await page.evaluate(() => window.fakeCloud.setFailing(true))
+  // What it replaces gets through, and the version itself does not.
+  await page.evaluate(() => window.fakeCloud.setFailing(true, 1))
   const kept = await page.evaluate(() => window.engine.keepRestore())
   expect(kept.synced).toBe(false)
 

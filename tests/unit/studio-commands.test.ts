@@ -56,7 +56,6 @@ function context(engine: Engine, layerId?: string): StudioContext {
   return {
     engine,
     layerId,
-    historyBusy: () => false,
     occludedRight: () => 0,
     setSampling: () => {},
     togglePalette: () => {},
@@ -64,6 +63,8 @@ function context(engine: Engine, layerId?: string): StudioContext {
     toggleZen: () => {},
     toggleEdges: () => {},
     toggleShareExport: () => {},
+    toggleHistory: () => {},
+    whyNoHistory: () => undefined,
     openFeather: () => {},
     confirmClear: (layer) =>
       void engine.dispatch({ type: "clearLayer", id: layer.id }),
@@ -1103,7 +1104,7 @@ test("the clean brush command asks the engine to discard its load", () => {
 })
 
 describe("undo and redo", () => {
-  const press = (steps: Record<string, unknown>, busy = false) => {
+  const press = (steps: Record<string, unknown>) => {
     const { engine, sent } = fakeEngine([raster("a")], "a", steps)
     const event = {
       key: "y",
@@ -1116,10 +1117,7 @@ describe("undo and redo", () => {
       target: null,
       preventDefault: mock(() => {}),
     }
-    createKeybindResolver(studioCommands, () => ({
-      ...context(engine),
-      historyBusy: () => busy,
-    })).keydown(event)
+    createKeybindResolver(studioCommands, () => context(engine)).keydown(event)
     return { event, sent }
   }
 
@@ -1141,10 +1139,78 @@ describe("undo and redo", () => {
     expect(event.preventDefault).toHaveBeenCalled()
   })
 
-  test("nothing is taken back while a version is opening", () => {
-    const { event, sent } = press({ canRedo: true }, true)
+  test("nothing is taken back while an earlier version is on the canvas", () => {
+    const { event, sent } = press({ canRedo: true, previewingVersion: true })
     expect(sent).toEqual([])
     expect(event.preventDefault).toHaveBeenCalled()
+  })
+})
+
+describe("with an earlier version on the canvas", () => {
+  const preview = () =>
+    fakeEngine([raster("a")], "a", {
+      previewingVersion: true,
+      guides: [{}],
+      selection: {},
+      view: { zoom: 1 },
+    })
+
+  test("only what leaves the painting alone works", () => {
+    const { engine } = preview()
+    const working = studioCommands
+      .list()
+      .filter(({ id }) => canRunStudioCommand(id, context(engine)))
+    expect([...new Set(working.map(({ category }) => category))]).toEqual([
+      "General",
+      "View",
+      "Document",
+    ])
+    const ids = working.map(({ id }) => id)
+    expect(ids).toContain("view.fit")
+    expect(ids).toContain("document.versionHistory")
+    expect(ids).not.toContain("view.clearGuides")
+    expect(ids).not.toContain("document.shareExport")
+    expect(whyNotStudioCommand("tool.brush", context(engine))).toBe(
+      "Not while an earlier version is shown"
+    )
+  })
+
+  test("a command run past its reason does nothing either", () => {
+    const { engine, sent } = preview()
+    for (const { id, category, run } of studioCommands.list())
+      if (category !== "View") run(context(engine))
+      else if (id === "view.clearGuides") run(context(engine))
+    expect(sent).toEqual([])
+  })
+
+  test("the held eyedropper does not start, and still ends", () => {
+    const setSampling = mock(() => {})
+    const { momentary } = studioCommands.get("tool.eyedropper")!
+    const held = { ...context(preview().engine), setSampling }
+    momentary!.start(held)
+    expect(setSampling).not.toHaveBeenCalled()
+    momentary!.end(held)
+    expect(setSampling).toHaveBeenCalledWith(false)
+  })
+})
+
+describe("the version history", () => {
+  test("opens from its command, or says why it cannot", () => {
+    const { engine } = fakeEngine([raster("a")], "a")
+    const toggleHistory = mock(() => {})
+    const open = { ...context(engine), toggleHistory }
+    runStudioCommand("document.versionHistory", open)
+    expect(toggleHistory).toHaveBeenCalledTimes(1)
+
+    const signedOut = {
+      ...open,
+      whyNoHistory: () => "Sign in to keep earlier versions",
+    }
+    runStudioCommand("document.versionHistory", signedOut)
+    expect(toggleHistory).toHaveBeenCalledTimes(1)
+    expect(whyNotStudioCommand("document.versionHistory", signedOut)).toBe(
+      "Sign in to keep earlier versions"
+    )
   })
 })
 

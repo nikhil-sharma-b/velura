@@ -66,6 +66,7 @@ export function LeftEdge({
   picking,
   onPicking,
   canTransform,
+  off,
   runCommand,
 }: {
   snapshot: Pick<
@@ -82,6 +83,8 @@ export function LeftEdge({
   onPicking(picking: boolean): void
   /** Whether what is on the layer in hand can be moved, scaled and turned. */
   canTransform: boolean
+  /** The tools are there to be seen, and do nothing. */
+  off: boolean
   runCommand: RunCommand
 }) {
   // The layer in hand decides which tools can act on it, as the engine does: a
@@ -117,7 +120,7 @@ export function LeftEdge({
   const held = picking || transforming ? null : snapshot.tool
 
   return (
-    <StudioEdge edge="left" edges={edges}>
+    <StudioEdge edge="left" edges={edges} off={off}>
       <div className="absolute top-[max(calc(1rem+var(--rulers)),calc(50%-156px))] left-[22px] flex w-9 flex-col items-center gap-3">
         <EdgePin edge="left" edges={edges} className="-mb-1.5" />
         <EdgeTool

@@ -46,14 +46,16 @@ async function createDocument(
 async function flush(
   artist: ReturnType<typeof asUser>,
   documentId: Id<"documents">,
-  hash: string
+  hash: string,
+  beforeRestore?: boolean
 ) {
-  await artist.mutation(api.tiles.commitFlush, {
+  return await artist.mutation(api.tiles.commitFlush, {
     documentId,
     tiles: [{ surfaceId: "layer-1", x: 0, y: 0, hash }],
     uploaded: [{ hash, size: 100 }],
     structure: STRUCTURE,
     metrics: { putCount: 1, mutationCount: 1 },
+    ...(beforeRestore !== undefined && { beforeRestore }),
   })
 }
 
@@ -116,6 +118,60 @@ describe("restore points", () => {
       expect(now - point.createdAt).toBeLessThan(8 * DAY)
     // Yesterday is still reachable, which is the point of keeping any of it.
     expect(points.some((point) => now - point.createdAt >= DAY)).toBe(true)
+  })
+
+  test("the painting as a restore found it stays, and says what it is", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const documentId = await createDocument(t, artist)
+
+    await flush(artist, documentId, "hash-now", true)
+    // What was restored syncs a moment later, in the same hour.
+    await flush(artist, documentId, "hash-restored")
+
+    const points = await artist.query(api.versions.list, { documentId })
+    expect(points.map((point) => point.beforeRestore)).toEqual([
+      undefined,
+      true,
+    ])
+  })
+
+  test("a point is given its picture by the time its flush answered", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const documentId = await createDocument(t, artist)
+    const createdAt = await flush(artist, documentId, "hash-a")
+    const picture = new Uint8Array([1, 2, 3]).buffer
+
+    await artist.mutation(api.versions.picture, {
+      documentId,
+      createdAt,
+      picture,
+    })
+    // One thinned out meanwhile has no row to show it on, which is no matter.
+    await artist.mutation(api.versions.picture, {
+      documentId,
+      createdAt: createdAt - 1,
+      picture,
+    })
+    const [point] = await artist.query(api.versions.list, { documentId })
+    expect(new Uint8Array(point!.picture!)).toEqual(new Uint8Array(picture))
+
+    await expect(
+      artist.mutation(api.versions.picture, {
+        documentId,
+        createdAt,
+        picture: new Uint8Array(65 * 1024).buffer,
+      })
+    ).rejects.toThrow("too large")
+    const stranger = asUser(t, await createUser(t, "other@example.com"))
+    await expect(
+      stranger.mutation(api.versions.picture, {
+        documentId,
+        createdAt,
+        picture,
+      })
+    ).rejects.toThrow()
   })
 
   test("another artist's restore points are not readable", async () => {

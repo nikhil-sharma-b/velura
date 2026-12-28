@@ -72,10 +72,21 @@ export const commitFlush = mutation({
     uploaded: v.array(v.object({ hash: v.string(), size: v.number() })),
     structure: v.any(),
     metrics: v.object({ putCount: v.number(), mutationCount: v.number() }),
+    // This is the document as it is, on its way to being replaced by an
+    // earlier version: a restore point to come back to (§9.4).
+    beforeRestore: v.optional(v.boolean()),
   },
   handler: async (
     ctx,
-    { documentId, tiles, removed, uploaded, structure: raw, metrics }
+    {
+      documentId,
+      tiles,
+      removed,
+      uploaded,
+      structure: raw,
+      metrics,
+      beforeRestore,
+    }
   ) => {
     const document = await requireOwnDocument(ctx, documentId)
     // Scenes go to rows of their own and the tree keeps their hashes (20).
@@ -121,7 +132,12 @@ export const commitFlush = mutation({
     // The flush payload is the whole document, not a delta, so the restore
     // point is that same tile set written down under a time (§9.4) — no
     // second pass over the tile rows, and no pixels duplicated.
-    const ladder = await recordVersion(ctx, documentId, { structure, tiles })
+    const ladder = await recordVersion(ctx, documentId, {
+      structure,
+      tiles,
+      createdAt: updatedAt,
+      beforeRestore,
+    })
     // The chunks the previous tree and the thinned points named, less any a
     // tree still standing names, are named by nothing now.
     await releaseScenes(

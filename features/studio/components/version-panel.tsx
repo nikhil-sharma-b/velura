@@ -1,364 +1,303 @@
 "use client"
 
-import { XIcon } from "@phosphor-icons/react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { ArrowsClockwiseIcon, XIcon } from "@phosphor-icons/react"
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react"
 
-import { Button } from "@/components/ui/button"
-import { Spinner } from "@/components/ui/spinner"
-import type { Engine, RestorePoint } from "@/engine"
+import { Skeleton } from "@/components/ui/skeleton"
+import type { RestorePoint } from "@/engine"
+import { lastInputWasPointer } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
 import {
   groupRestorePointsByDay,
-  restorePointAge,
   restorePointLabel,
   restorePointTimes,
 } from "../lib/restore-point-label"
+import type { VersionHistory } from "../lib/use-version-history"
 import { IconButton } from "./icon-button"
+import { TipHint } from "./studio-bar"
 
-/** What the host needs to know to close the panel safely. */
-export type VersionPreviewState = {
-  /** A version is being opened or taken back; closing now would race it. */
-  busy: boolean
-  /** A version is on the canvas on trial, not yet restored. */
-  onTrial: boolean
-}
+/** Puts the tooltip of the panel's × 8 clear of the panel, past its edge. */
+const BESIDE_PANEL = 17
+
+/** How the rows still to come are grouped, and how long each one's name is. */
+const TO_COME = [[64, 48, 56], [44, 60], [50]]
 
 /**
- * The way back into the document's own past (§9.4), drawn as the timeline it
- * is: the canvas as it is now at the top, then every restore point under the
- * day it was made.
- *
- * Picking a point *previews* it: the engine applies it as one undoable step,
- * so the artist looks at the real thing at full size rather than at a
- * thumbnail of it, and either keeps it or takes it back. That is why nothing
- * here is destructive and why restoring only has to save — the restore has
- * already happened, and undo is still holding everything it covered.
+ * What the sync icon opens (app redesign 11): the document as it is, and its
+ * restore points under the days they were made. Pressing one puts it on the
+ * canvas, to be looked at; the bar over the painting says what then.
  */
 export function VersionPanel({
-  engine,
+  history,
   onClose,
-  onPreviewStateChange,
-  locked = false,
+  backTo,
 }: {
-  engine: Engine
-  /**
-   * The host closes the panel, and owns going back to now as it does (see
-   * `onPreviewStateChange`): it is the one party present for every way the
-   * panel can go, leaving the canvas included.
-   */
-  onClose: () => void
-  /**
-   * Told synchronously, in the same call that changes it, so a host acting on
-   * a close that follows at once — "Restore this version" ends the trial and
-   * then closes — never reads the state from before it.
-   */
-  onPreviewStateChange?: (state: VersionPreviewState) => void
-  /**
-   * The host is busy with the preview itself — taking one back as it closes
-   * — so nothing here may start another step until it has landed.
-   */
-  locked?: boolean
+  history: VersionHistory
+  onClose(): void
+  /** What opened it, which takes the keyboard's focus back from it. */
+  backTo: RefObject<HTMLButtonElement | null>
 }) {
-  const [points, setPoints] = useState<readonly RestorePoint[] | null>(null)
-  const [previewing, setPreviewingState] = useState<RestorePoint | null>(null)
-  const [busy, setBusyState] = useState(false)
-  const state = useRef<VersionPreviewState>({ busy: false, onTrial: false })
-  const report = useRef(onPreviewStateChange)
-  useEffect(() => {
-    report.current = onPreviewStateChange
-  })
-  const setPreviewing = useCallback((point: RestorePoint | null) => {
-    state.current = { ...state.current, onTrial: point !== null }
-    report.current?.(state.current)
-    setPreviewingState(point)
-  }, [])
-  const setBusy = useCallback((busy: boolean) => {
-    state.current = { ...state.current, busy }
-    report.current?.(state.current)
-    setBusyState(busy)
-  }, [])
-  const [problem, setProblem] = useState<string | null>(null)
-  // Read once when the panel opens: labels are relative to "now", and a
-  // clock re-read on every render would let a point silently change its name
-  // mid-session while the artist is looking at it.
-  const [now] = useState(() => Date.now())
+  const { points, unlisted, now, picture, doing, shown, failed } = history
+  const empty = points?.length === 0 || (!points && unlisted)
 
+  // "Back to now" goes with its bar, and the keyboard's place with it.
+  const nowRow = useRef<HTMLButtonElement>(null)
+  const wasShown = useRef(shown)
   useEffect(() => {
-    let live = true
-    void engine.restorePoints().then((found) => {
-      if (live) setPoints(found)
-    })
+    const back = wasShown.current && !shown
+    wasShown.current = shown
+    if (back && document.activeElement === document.body)
+      if (!lastInputWasPointer()) nowRow.current?.focus()
+  }, [shown])
+
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const going = panel.current
+    const opener = backTo.current
     return () => {
-      live = false
+      if (going?.contains(document.activeElement) && !lastInputWasPointer())
+        opener?.focus()
     }
-  }, [engine])
-
-  const preview = useCallback(
-    async (point: RestorePoint) => {
-      if (previewing?.id === point.id) return
-      setBusy(true)
-      setProblem(null)
-      try {
-        // Previewing a second point on top of a first would stack two steps,
-        // and one "Back to now" would only take back the newer of them. The
-        // preview in hand goes back before the next one is applied, so the
-        // artist is only ever one step away from where they started. The
-        // engine decides whether that is still possible; a preview painted
-        // over is the artist's own work now and is left where it is.
-        if (previewing) await engine.revertRestore()
-        // The engine throws for a version it cannot fetch: out of reach
-        // offline, or thinned out since the list was read.
-        const restored = await engine
-          .restoreVersion(point.id)
-          .catch(() => false)
-        if (!restored) {
-          setPreviewing(null)
-          setProblem("That version could not be opened. Try another one.")
-          return
-        }
-        setPreviewing(point)
-      } finally {
-        setBusy(false)
-      }
-    },
-    [engine, previewing, setBusy, setPreviewing]
-  )
-
-  // Painting during a preview buries the restore under the artist's own
-  // work, and one undo would then take back the stroke rather than the
-  // preview — silently keeping the restored state they meant to discard. The
-  // engine knows whether the restore is still the top step; the panel only
-  // has to say so instead of offering a button that would do the wrong thing.
-  const canGoBack = previewing !== null && engine.canRevertRestore()
-
-  const backToNow = useCallback(async () => {
-    setBusy(true)
-    try {
-      await engine.revertRestore()
-      setPreviewing(null)
-    } finally {
-      setBusy(false)
-    }
-  }, [engine, setBusy, setPreviewing])
-
-  const restore = useCallback(async () => {
-    setBusy(true)
-    try {
-      // Nothing to apply — the pixels are already on the canvas. Until now
-      // they were only on trial and saved nowhere; keeping them saves them,
-      // here and to the cloud, without waiting for an idle.
-      const { synced } = await engine.keepRestore()
-      setPreviewing(null)
-      if (!synced) {
-        // Kept, and safe on this device; the next sync takes it the rest of
-        // the way. Said here rather than closed on, so it is not missed.
-        setProblem(
-          "Restored on this device. It will reach your other devices once the connection is back."
-        )
-        return
-      }
-    } catch {
-      // Still on the canvas and still on trial, so nothing is lost: say so
-      // and leave the choice with the artist rather than closing on it.
-      setProblem("That version could not be saved. Try restoring it again.")
-      return
-    } finally {
-      setBusy(false)
-    }
-    // After the panel stops reporting itself busy: the host will not close a
-    // panel that is still mid-step, and this one no longer is.
-    onClose()
-  }, [engine, onClose, setBusy, setPreviewing])
-
-  const groups = points ? groupRestorePointsByDay(points, now) : []
-  const inert = busy || locked
+  }, [backTo])
 
   return (
     <aside
+      ref={panel}
       aria-label="Version history"
       data-testid="version-panel"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return
-        event.stopPropagation()
-        if (!inert) onClose()
-      }}
-      className="z-10 flex max-h-[calc(100dvh-6rem)] w-72 max-w-[calc(100vw-11rem)] flex-col rounded-xl raised"
+      className={cn(
+        "flex max-h-[calc(100dvh-5.625rem-var(--rulers))] w-75 flex-col rounded-xl raised",
+        // One height for as long as there is a list or one on its way, so that
+        // nothing moves when it comes.
+        !empty && "h-130"
+      )}
     >
-      {/* Points up at the toolbar button, so the panel reads as opened by it
-          rather than as something that appeared elsewhere. */}
-      <span
-        aria-hidden
-        className="absolute -top-1.5 left-3 size-3 rotate-45 border-t border-l border-studio-edge bg-studio-surface"
-      />
-      <header className="flex items-center justify-between border-b border-studio-edge/70 py-2 pr-2 pl-3">
-        <h2 className="text-sm font-medium">Version history</h2>
+      <header className="flex h-12 shrink-0 items-center justify-between pr-2 pl-4">
+        <h2 className="text-body leading-5 font-medium">Version history</h2>
         <IconButton
-          variant="ghost"
-          size="icon-sm"
-          label="Close version history"
-          disabled={inert}
+          label="Close"
+          aria-label="Close version history"
+          shortcut={<TipHint>Esc</TipHint>}
+          side="right"
+          sideOffset={BESIDE_PANEL}
           onClick={onClose}
+          className="[&_svg]:size-4.5!"
         >
           <XIcon />
         </IconButton>
       </header>
 
-      <div className="scroll-rounded overflow-y-auto p-2 [--scroll-inset:0.25rem]">
-        {problem && (
-          <p role="alert" className="px-2 pt-1 pb-2 text-xs text-destructive">
-            {problem}
-          </p>
+      <div
+        className={cn(
+          "scroll-rounded min-h-0 flex-1 overflow-y-auto px-1.5",
+          empty ? "pb-1.5" : "pb-5"
         )}
-
-        {/* The rail runs behind every node, so the points read as one line
-            through time rather than as a list of unrelated buttons. */}
-        <ol className="relative before:absolute before:top-4 before:bottom-4 before:left-3.5 before:w-px before:bg-studio-edge">
-          <li>
-            <button
-              type="button"
-              disabled={!canGoBack || inert}
-              onClick={() => void backToNow()}
-              className="group relative flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left enabled:hover:bg-foreground/5 disabled:cursor-default"
-            >
-              <Node
-                state={previewing ? "left" : "current"}
-                className="mt-[3px]"
-              />
-              <span className="flex min-w-0 flex-col">
-                <span className="text-sm font-medium">Now</span>
-                <span className="text-xs text-muted-foreground">
-                  {previewing
-                    ? canGoBack
-                      ? "Go back to your canvas as you left it"
-                      : "Includes what you painted over the version"
-                    : "Your canvas as it is"}
-                </span>
-              </span>
-            </button>
-          </li>
-
-          {points === null && (
-            <li className="flex items-center gap-3 px-2 py-3 text-xs text-muted-foreground">
-              <Spinner className="ml-0.5 size-3.5" />
-              Looking for earlier versions
-            </li>
-          )}
-
-          {points?.length === 0 && (
-            <li className="py-3 pr-2 pl-9 text-xs text-muted-foreground">
-              No earlier versions yet. One is kept each time this document syncs
-              to the cloud.
-            </li>
-          )}
-
-          {groups.map((group) => {
+      >
+        <Row
+          ref={nowRow}
+          name="Now"
+          picture={picture}
+          current={!shown}
+          lit={!shown && !failed}
+          onClick={() => void history.backToNow()}
+        >
+          Your canvas as it is
+        </Row>
+        {points ? (
+          groupRestorePointsByDay(points, now).map((group) => {
             const times = restorePointTimes(group.points)
             return (
-              <li key={group.day}>
-                <p className="pt-3 pr-2 pb-1 pl-9 text-xs text-muted-foreground">
+              <section key={group.day} aria-label={group.day}>
+                <h3 className="px-2.5 pt-3 pb-1 text-meta text-ink-2">
                   {group.day}
-                </p>
-                <ol>
-                  {group.points.map((point) => {
-                    const active = previewing?.id === point.id
-                    const age = restorePointAge(point.createdAt, now)
-                    return (
-                      <li key={point.id}>
-                        <button
-                          type="button"
-                          disabled={inert}
-                          aria-pressed={active}
-                          aria-label={`Preview ${restorePointLabel(point.createdAt, now)}`}
-                          onClick={() => void preview(point)}
-                          className={cn(
-                            "relative flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left disabled:opacity-100",
-                            active
-                              ? "bg-ink/6"
-                              : "enabled:hover:bg-foreground/5"
-                          )}
-                        >
-                          <Node state={active ? "previewing" : "past"} />
-                          <span className="text-sm tabular-nums">
-                            {times.get(point.id)}
-                          </span>
-                          {age && (
-                            <span className="text-xs text-muted-foreground">
-                              {age}
-                            </span>
-                          )}
-                          {active && busy && (
-                            <Spinner className="ml-auto size-3.5" />
-                          )}
-                        </button>
-
-                        {active && (
-                          <div className="animate-in space-y-2.5 pt-1.5 pr-2 pb-3 pl-9 duration-200 fade-in-0 slide-in-from-top-1 motion-reduce:animate-none">
-                            <p className="text-xs text-muted-foreground">
-                              {canGoBack
-                                ? "This version is on your canvas now. Restore it to keep it, or go back to where you were."
-                                : "You painted on top of this version, so it is part of your canvas now. Undo steps back through that painting."}
-                            </p>
-                            <div className="flex gap-1.5">
-                              <Button
-                                size="sm"
-                                disabled={inert}
-                                onClick={() => void restore()}
-                                className="rounded-lg"
-                              >
-                                {canGoBack ? "Restore this version" : "Done"}
-                              </Button>
-                              {canGoBack && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  disabled={inert}
-                                  onClick={() => void backToNow()}
-                                  className="rounded-lg"
-                                >
-                                  Back to now
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-              </li>
+                </h3>
+                {group.points.map((point) => (
+                  <PointRow
+                    key={point.id}
+                    point={point}
+                    time={times.get(point.id)!}
+                    now={now}
+                    current={shown?.id === point.id}
+                    failed={failed === point.id}
+                    lit={failed ? failed === point.id : shown?.id === point.id}
+                    opening={doing?.is === "opening" && doing.id === point.id}
+                    onClick={() => history.preview(point)}
+                  />
+                ))}
+              </section>
             )
-          })}
-        </ol>
+          })
+        ) : unlisted ? null : (
+          <RowsToCome />
+        )}
+        {/* What a button holds is its name, and is not read out as news. */}
+        <span role="alert" className="sr-only">
+          {failed && "That version couldn’t be opened. Try another one."}
+        </span>
+        {empty && (
+          <div className="space-y-0.5 px-2.5 pt-3 pb-2.5">
+            <p className="text-label leading-4">
+              {unlisted && !points
+                ? "Earlier versions could not be loaded"
+                : "No earlier versions yet"}
+            </p>
+            <p className="text-meta text-ink-2">
+              {unlisted && !points
+                ? "Close this and open it again to try again."
+                : "One is kept each time this document syncs to the cloud."}
+            </p>
+          </div>
+        )}
       </div>
     </aside>
   )
 }
 
-/**
- * A point on the rail. "Now" is solid while the canvas shows it and hollow
- * once a preview has taken its place, so the timeline says which moment is
- * on screen without a word of copy.
- */
-function Node({
-  state,
-  className,
+function PointRow({
+  point,
+  time,
+  now,
+  failed,
+  opening,
+  ...row
 }: {
-  state: "current" | "left" | "past" | "previewing"
-  className?: string
+  point: RestorePoint
+  time: string
+  now: number
+  current: boolean
+  failed: boolean
+  lit: boolean
+  opening: boolean
+  onClick(): void
 }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "relative z-10 size-3.5 shrink-0 rounded-full border-2 bg-studio-surface transition-colors",
-        state === "current" && "border-primary bg-primary",
-        state === "left" && "border-primary",
-        state === "past" && "mx-0.5 size-2.5 border-muted-foreground/60",
-        state === "previewing" &&
-          "border-primary bg-primary ring-4 ring-primary/25",
-        className
+    <Row
+      {...row}
+      name={time}
+      label={`Preview ${restorePointLabel(point.createdAt, now)}`}
+      picture={point.picture}
+      busy={opening}
+    >
+      {failed ? (
+        <span className="text-vermilion-ink">
+          Couldn’t open. Try another one.
+        </span>
+      ) : (
+        point.beforeRestore && "Saved before a restore"
       )}
-    />
+    </Row>
+  )
+}
+
+/** A moment of the document: what it looked like, and when. */
+function Row({
+  ref,
+  name,
+  label,
+  picture,
+  current,
+  lit,
+  busy = false,
+  onClick,
+  children,
+}: {
+  ref?: Ref<HTMLButtonElement>
+  name: string
+  /** What it is called out of sight of its day. */
+  label?: string
+  picture: ArrayBuffer | undefined
+  /** It is what the canvas shows. */
+  current: boolean
+  /** It is the one to look at: that, or the one that would not open. */
+  lit: boolean
+  busy?: boolean
+  onClick(): void
+  children?: ReactNode
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-pressed={current}
+      aria-busy={busy || undefined}
+      onClick={onClick}
+      className={cn(
+        "focus-ring-inset flex h-[51px] w-full items-center gap-2.5 rounded-md px-2.5 text-left transition-colors duration-tooltip",
+        lit ? "bg-ink/6" : "hover:bg-ink/4 active:bg-ink/6"
+      )}
+    >
+      <Picture bytes={picture} />
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className={cn("text-label leading-4", current && "font-medium")}>
+          {label ? (
+            <>
+              <span className="sr-only">{label}</span>
+              <span aria-hidden>{name}</span>
+            </>
+          ) : (
+            name
+          )}
+        </span>
+        {children && <span className="text-meta text-ink-2">{children}</span>}
+      </span>
+      {busy && (
+        <ArrowsClockwiseIcon
+          aria-hidden
+          className="size-4 shrink-0 text-ink-2 motion-safe:animate-spin"
+        />
+      )}
+    </button>
+  )
+}
+
+/** A point from before pictures were kept has a blank one. */
+function Picture({ bytes }: { bytes: ArrayBuffer | undefined }) {
+  const image = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (!bytes || !image.current) return
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }))
+    image.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [bytes])
+  return (
+    <span className="relative h-[35px] w-14 shrink-0 overflow-hidden rounded-[4px] bg-ink/6 after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-hairline">
+      {bytes && (
+        // oxlint-disable-next-line next/no-img-element
+        <img ref={image} alt="" className="size-full object-cover" />
+      )}
+    </span>
+  )
+}
+
+/** The list at its final size while it is on its way. */
+function RowsToCome() {
+  return (
+    <div role="status">
+      <span className="sr-only">Looking for earlier versions</span>
+      {TO_COME.map((group, index) => (
+        <div key={index} aria-hidden className="pt-4">
+          {group.map((width) => (
+            <div
+              key={width}
+              className="flex h-[51px] items-center gap-2.5 px-2.5"
+            >
+              <Skeleton className="h-[35px] w-14 rounded-[4px] bg-ink/6" />
+              <Skeleton
+                className="h-2.5 rounded-[3px] bg-ink/6"
+                style={{ width }}
+              />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }

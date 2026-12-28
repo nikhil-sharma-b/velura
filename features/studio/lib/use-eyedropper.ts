@@ -36,7 +36,10 @@ export type Eyedropper = Readonly<{
 export function useEyedropper(
   engine: Pick<Engine, "takeEyedropper"> | null,
   canvas: HTMLCanvasElement | null,
-  { tool }: Pick<EngineSnapshot, "tool">
+  {
+    tool,
+    previewingVersion,
+  }: Pick<EngineSnapshot, "previewingVersion" | "tool">
 ): Eyedropper {
   const [held, setHeld] = useState(false)
   // ⌥ as the pointer has it: a field with the keyboard keeps the key from the
@@ -44,9 +47,12 @@ export function useEyedropper(
   const [altOver, setAltOver] = useState(false)
   // The tool it was taken up over: another tool taken up puts it down again.
   const [armedOver, setArmedOver] = useState<Tool | null>(null)
-  if (armedOver !== null && armedOver !== tool) setArmedOver(null)
+  // An earlier version on the canvas is only looked at.
+  if (armedOver !== null && (armedOver !== tool || previewingVersion))
+    setArmedOver(null)
   const armed = armedOver === tool
-  const over = armed || ((held || altOver) && samplesWithAlt(tool))
+  const over =
+    !previewingVersion && (armed || ((held || altOver) && samplesWithAlt(tool)))
 
   const [picked, setPicked] = useState<Picked | null>(null)
   useEffect(() => {

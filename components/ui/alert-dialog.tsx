@@ -45,16 +45,20 @@ function AlertDialogOverlay({
 
 /**
  * Asks before something that costs work: 360 wide, on a paper veil. The body
- * says "You can undo it afterwards." where that is true.
+ * says "You can undo it afterwards." where that is true. One that asks about
+ * what is behind it goes without the veil.
  */
 function AlertDialogContent({
   className,
+  veil = true,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<typeof AlertDialogPrimitive.Content> & {
+  veil?: boolean
+}) {
   return (
     <AlertDialogPortal>
-      <AlertDialogOverlay />
+      <AlertDialogOverlay className={veil ? undefined : "bg-transparent"} />
       <AlertDialogPrimitive.Content
         data-slot="alert-dialog-content"
         className={cn(
