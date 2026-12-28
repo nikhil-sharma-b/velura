@@ -393,10 +393,10 @@ From the note of the same name on Studio — empty paper (frames 38a–38l, 38o,
 ### Shared view (14)
 
 - Plain paper, like a wall label beside a hung painting: the logo top-left (the vermilion pen-stroke V starting the wordmark), the painting contained in a fixed stage on the left, a label column on the right whose bottom sits level with the painting's. No mat, no shadow, so the painting stays the only object.
-- Label: a 24 × 2 vermilion accent mark, the document name (32 Medium, two lines at most, then an ellipsis), "Shared from Velura", "<width> × <height> · view only", a hairline, then "Open Velura →" (to "/"), the one quiet way in. The logo is not a link.
-- Stage: x 80, y 128, 880 × 692 at 1440×900, the painting aligned bottom-left; label column x 1008, 352 wide. Phone 390×844: stage 16 / 72, 358 × 520, the painting centred and bottom-aligned; the label sits under it at fixed slots. Nothing moves between states or image shapes. At 1280 only the stage narrows, so there is no 1280 frame.
-- Painting: hairline inside edge, radius 2, never upscaled past its own pixels, never cropped.
-- Loading (14f, 14n): hairline block at the painting's size and bars for the name and the two lines. The page needs the name and size before the image (app redesign code 03).
+- Label: a 24 × 2 vermilion accent mark, the document name (32 Medium with no tracking, two lines at most, then an ellipsis; on a phone 20 Medium, one line), "Shared from Velura", "<width> × <height> · view only", a hairline, then "Open Velura →" (to "/"), the one quiet way in. The logo is not a link.
+- Stage: x 80, y 128, 880 × 692 at 1440×900, the painting aligned bottom-left; label column x 1008, 352 wide. Phone 390×844: stage 16 / 72, 358 × 520, the painting centred and bottom-aligned; the label sits under it at fixed slots. Nothing moves between states or image shapes. At 1280 only the stage narrows, so there is no 1280 frame. Under 1024 wide the page takes the phone layout.
+- Painting: hairline inside edge, radius 2, never upscaled past its own pixels, never cropped. "Its own" are the document's: the preview it is drawn from is at most 512 on its long side (app redesign code 54).
+- Loading (14f, 14n): hairline block (#262420 in dark) at the painting's size and bars for the name (200 × 20, phone 140 × 14) and the two lines (140 × 10, 180 × 10). The accent mark sits lower over the shorter name bar. The page needs the name and size before the image (app redesign code 03).
 - Image failed (14g–14k, 14o): the library's failed-to-load illustration in the stage, "Couldn't load this painting.", "Check your connection and try again.", Try again; busy reads "Trying…", same width. The label stays.
 - No empty state: a blank painting shows as blank paper. Revoked or unknown links are ticket 16.
 - No icon-only controls, so no tooltips. Phone targets are 40 high.

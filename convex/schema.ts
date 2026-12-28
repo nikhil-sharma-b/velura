@@ -67,8 +67,8 @@ export default defineSchema({
     .index("by_owner_counted", ["ownerId", "counted"]),
 
   // One opaque capability per shared document. Public readers resolve this
-  // row to the flattened preview only; the document id, owner and structure
-  // never cross the public query boundary.
+  // row to the flattened preview, the name and the size only; the document id,
+  // owner and structure never cross the public query boundary.
   shareLinks: defineTable({
     documentId: v.id("documents"),
     token: v.string(),

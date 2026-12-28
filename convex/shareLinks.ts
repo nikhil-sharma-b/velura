@@ -63,7 +63,14 @@ export const publicView = query({
     if (document === null) return null
 
     if (document.previewVersion === undefined) return null
-    return { previewVersion: document.previewVersion }
+    // What the wall label says, and the size the page holds for the painting
+    // while its preview is on the way. The preview has the same shape.
+    return {
+      previewVersion: document.previewVersion,
+      name: document.name,
+      width: document.width,
+      height: document.height,
+    }
   },
 })
 

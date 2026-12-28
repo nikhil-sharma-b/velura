@@ -5,6 +5,9 @@ import { api } from "@/convex/_generated/api"
 
 export type PublicShare = {
   previewVersion: number
+  name: string
+  width: number
+  height: number
 }
 
 function client(): ConvexHttpClient | null {
