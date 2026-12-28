@@ -6,12 +6,11 @@ import { useEffect, useRef } from "react"
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import { createLocalBlobStore } from "@/engine/store/blob-store"
+import { carryBrushes } from "@/features/library/lib/carry-brushes"
 import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
 import { createLocalPalettes } from "@/features/color/lib/local-palette-store"
 import { migrateLocalPalettes } from "@/features/color/lib/palette-migration"
 import { migrateAnonymousDocuments } from "@/features/studio/lib/anonymous-migration"
-import { createLocalBrushes } from "@/features/studio/lib/local-brush-store"
-import { migrateLocalBrushes } from "@/features/studio/lib/brush-migration"
 import { resetAnonymousDocumentId } from "@/features/studio/lib/anonymous-document"
 import { toast } from "@/lib/toast"
 
@@ -58,27 +57,9 @@ export function AnonymousMigration() {
 
     // Brushes go up the same way and for the same reason: a brush shaped
     // before signing in is work, and it should be on the account rather than
-    // stranded on the browser that made it (25).
-    const brushes = createLocalBrushes(localStorage)
-    void migrateLocalBrushes({
-      local: brushes,
-      remote: {
-        save: async (name, set, definition) =>
-          await convex.mutation(api.brushes.save, { name, set, definition }),
-        saveTexture: async (name, texture) =>
-          await convex.mutation(api.brushes.saveTexture, {
-            name,
-            width: texture.width,
-            height: texture.height,
-            ...(texture.frameCount === undefined
-              ? {}
-              : { frameCount: texture.frameCount }),
-            data: texture.data.slice().buffer as ArrayBuffer,
-          }),
-        setFavourite: (brushId, favourite) =>
-          convex.mutation(api.brushes.setFavourite, { brushId, favourite }),
-      },
-    }).then(
+    // stranded on the browser that made it (25). Both kinds are one library
+    // to the artist, so one toast counts them.
+    void carryBrushes(convex, localStorage).then(
       ({ migrated, remaining }) => {
         if (migrated > 0)
           toast.success(

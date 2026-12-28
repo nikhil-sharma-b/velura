@@ -136,6 +136,10 @@ export function createLocalVectorBrushes(storage?: KeyValueStorage) {
     async setFavourite(id: string, favourite: boolean) {
       commit({ favourites: starred(state.favourites, id, favourite) })
     },
+    /** Drops what has been carried into an account (41). */
+    keepOnly(brushes: readonly Stored[], favourites: readonly string[]) {
+      commit({ brushes, favourites })
+    },
   }
 }
 

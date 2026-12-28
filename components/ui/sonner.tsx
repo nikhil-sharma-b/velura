@@ -55,9 +55,10 @@ function Toaster(props: ToasterProps) {
         closeButtonAriaLabel: "Dismiss",
         classNames: {
           toast: cn(
-            // As wide as what it says. With buttons it is one width, and they
-            // go on a line of their own under the message.
-            "group/toast pointer-events-auto right-auto! left-1/2! flex w-max! max-w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-start gap-x-2.5 gap-y-3 rounded-xl raised py-[11px] pr-4 pl-3.5 font-sans text-label has-data-button:w-[24.875rem]! has-data-button:py-3.5",
+            // As wide as what it says: the longest is one line (13s). With
+            // buttons it is one width, and they go on a line of their own
+            // under the message.
+            "group/toast pointer-events-auto right-auto! left-1/2! flex w-max! max-w-[min(48rem,calc(100vw-2rem))] -translate-x-1/2 flex-wrap items-start gap-x-2.5 gap-y-3 rounded-xl raised py-[11px] pr-4 pl-3.5 font-sans text-label has-data-button:w-[24.875rem]! has-data-button:py-3.5",
             // It fades where it stands: no sliding in, out or along.
             "transition-opacity! duration-toast! ease-appear! data-[removed=true]:[--y:translateY(calc(var(--lift)*var(--offset)))]!",
             "focus-visible:shadow-dialog! focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-focus-ring! focus-visible:outline-solid!"

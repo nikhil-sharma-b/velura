@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Carry-over test harness</title>
+    <!-- As studio.html: only Next supplies `process.env`. -->
+    <script>
+      window.process = { env: {} }
+    </script>
+  </head>
+  <body>
+    <div id="library"></div>
+    <script type="module" src="./carry-over.tsx"></script>
+  </body>
+</html>
