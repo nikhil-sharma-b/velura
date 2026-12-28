@@ -10,6 +10,7 @@ import {
   type Command,
 } from "../../features/commands/lib/registry"
 import {
+  chordIn,
   createKeybindResolver,
   type KeyEventLike,
 } from "../../features/commands/lib/resolver"
@@ -46,6 +47,25 @@ describe("chords", () => {
   test("a modifier pressed alone is a chord of that modifier", () => {
     expect(chordFromEvent(key({ key: "Alt", altKey: true }))).toBe("alt")
     expect(chordFromEvent(key({ key: "Shift", shiftKey: true }))).toBe("shift")
+  })
+
+  test("a Mac's Option leaves a key its name", () => {
+    const option = (init: { key: string; code: string; metaKey?: boolean }) =>
+      key({ altKey: true, ...init })
+    const mac = (event: ReturnType<typeof option>) =>
+      chordFromEvent(event, "mac")
+    expect(mac(option({ key: "π", code: "KeyP", metaKey: true }))).toBe(
+      "mod+alt+p"
+    )
+    expect(mac(option({ key: "Dead", code: "KeyE" }))).toBe("alt+e")
+    expect(mac(option({ key: "¡", code: "Digit1" }))).toBe("alt+1")
+    // These are bound as they are typed.
+    expect(mac(option({ key: "≤", code: "Comma" }))).toBe("alt+≤")
+    // A layout's own letters are not Option's doing.
+    expect(mac(key({ key: "é", code: "Digit2" }))).toBe("é")
+    expect(chordFromEvent(option({ key: "ф", code: "KeyA" }), "other")).toBe(
+      "alt+ф"
+    )
   })
 
   test("format per platform", () => {
@@ -254,15 +274,33 @@ describe("text input suppression", () => {
   })
 })
 
+describe("an older choice", () => {
+  test("stored as what Option typed still answers", () => {
+    const { ran, registry, resolver } = setup([
+      {
+        id: "tool.pen",
+        label: "Pen",
+        category: "Tools",
+        keybinds: ["alt+π"],
+        run: () => void ran.push("pen"),
+      },
+    ])
+    const event = key({ key: "π", code: "KeyP", altKey: true })
+    expect(chordIn(registry, event)).toBe("alt+π")
+    resolver.keydown(event)
+    expect(ran).toEqual(["pen"])
+  })
+})
+
 describe("momentary bindings", () => {
-  function held() {
+  function held(chord = "alt") {
     const log: string[] = []
     const { resolver } = setup([
       {
         id: "tool.eyedropper",
         label: "Eyedropper",
         category: "Tools",
-        keybinds: ["alt"],
+        keybinds: [chord],
         run: () => void log.push("run"),
         momentary: {
           start: () => void log.push("start"),
@@ -272,6 +310,29 @@ describe("momentary bindings", () => {
     ])
     return { log, resolver }
   }
+
+  test("a hold on a Mac's Option and a letter ends whichever goes first", () => {
+    const platform = navigator.platform
+    const on = (value: string) =>
+      Object.defineProperty(navigator, "platform", {
+        value,
+        configurable: true,
+      })
+    on("MacIntel")
+    try {
+      for (const release of [
+        { key: "π", code: "KeyP", altKey: true },
+        { key: "p", code: "KeyP" },
+      ]) {
+        const { log, resolver } = held("alt+p")
+        resolver.keydown(key({ key: "π", code: "KeyP", altKey: true }))
+        resolver.keyup(key(release))
+        expect(log).toEqual(["start", "end"])
+      }
+    } finally {
+      on(platform)
+    }
+  })
 
   test("hold starts, release ends", () => {
     const { log, resolver } = held()
