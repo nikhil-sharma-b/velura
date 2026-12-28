@@ -32,6 +32,8 @@ export type ToolNumber = Range &
     label: string
     /** The tool has nothing it applies to, as a shape with no outline. */
     disabled: boolean
+    /** The selected objects differ in it, and setting it sets them all. */
+    mixed?: boolean
     set(value: number): EngineCommand
   }>
 
@@ -48,6 +50,11 @@ export const shapeStyleOf = (
   snapshot: Pick<HandSettings, "selectionStyle" | "shapeStyle" | "tool">
 ): ShapeStyle =>
   snapshot.selectionStyle ?? toolShapeStyle(snapshot.tool, snapshot.shapeStyle)
+
+const isMixed = (
+  { selectionStyle }: Pick<HandSettings, "selectionStyle">,
+  key: keyof ShapeStyle
+) => !!selectionStyle?.mixed.includes(key)
 
 /**
  * What the next shape is given, as the vector bar shows it. A line takes no
@@ -84,6 +91,7 @@ export function toolSize(snapshot: HandSettings): ToolNumber {
       label: snapshot.tool === "pressure" ? "Size" : "Outline width",
       value: strokeWidth,
       disabled: !stroke,
+      mixed: isMixed(snapshot, "strokeWidth"),
       set: (width) => ({ type: "setShapeStyle", strokeWidth: width }),
     }
   }
@@ -115,6 +123,7 @@ export function toolOpacity(snapshot: HandSettings): ToolNumber {
       label: "Opacity",
       value: opacity,
       disabled: !!snapshot.selectionStyle && !fill && !stroke,
+      mixed: isMixed(snapshot, "opacity"),
       set: (next) => ({ type: "setShapeStyle", opacity: next }),
     }
   }

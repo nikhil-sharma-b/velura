@@ -84,7 +84,7 @@ import {
   ConfirmLayerDialog,
   type LayerConfirmation,
 } from "./confirm-layer-dialog"
-import { DrawBox } from "./draw-box"
+import { DrawnShape } from "./drawn-shape"
 import { EraserTrail } from "./eraser-trail"
 import { EyedropperLoupe } from "./eyedropper-loupe"
 import { FeatherCard, LayerFilterCard } from "./filter-card"
@@ -1061,14 +1061,11 @@ export function CanvasHost({
                   onInserting={setInserting}
                 />
               )}
-              {(snapshot.tool === "rectangle" ||
-                snapshot.tool === "ellipse") && (
-                <DrawBox
-                  engine={engine}
-                  snapshot={snapshot}
-                  canvas={canvasElement}
-                />
-              )}
+              <DrawnShape
+                engine={engine}
+                snapshot={snapshot}
+                canvas={canvasElement}
+              />
               {(snapshot.tool === "lasso" ||
                 snapshot.tool === "polygonLasso") && (
                 <LassoPath

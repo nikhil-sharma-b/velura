@@ -9,13 +9,10 @@ import {
   type LassoPath as Path,
 } from "@/engine"
 
+import { CORNER, squareMark } from "../lib/canvas-marks"
 import { SELECTION_INK, SELECTION_PAPER } from "../lib/tool-cursor"
-import { type Point, usePointerAt } from "../lib/use-pointer-at"
+import { overCanvas, type Point, usePointerAt } from "../lib/use-pointer-at"
 import { useDocumentToCss } from "./image-transform"
-
-/** A 6 px square about a point, its 1 px line inside its edge. */
-const square = ({ x, y }: Point) =>
-  `M${Math.round(x) - 2.5},${Math.round(y) - 2.5}h5v5h-5z`
 
 const line = (points: readonly Point[]) =>
   points.length > 1 ? `M${points.map(({ x, y }) => `${x},${y}`).join("L")}` : ""
@@ -49,18 +46,13 @@ export function LassoPath({
     if (!canvas) return
     let path: Path | null = null
 
-    const pointer = (): Point | null => {
-      if (!at.current) return null
-      const bounds = canvas.getBoundingClientRect()
-      return { x: at.current.x - bounds.left, y: at.current.y - bounds.top }
-    }
-
     const draw = () => {
       const points = path?.points.map(toCss) ?? []
       const first = points.at(0)
       const last = points.at(-1)
       const polygon = path?.shape === "polygon"
-      const hand = polygon && !path?.placing ? pointer() : null
+      const hand =
+        polygon && !path?.placing ? overCanvas(canvas, at.current) : null
       const closes =
         !!first &&
         !!hand &&
@@ -80,7 +72,7 @@ export function LassoPath({
         polygon
           ? points
               .slice(closes ? 1 : 0)
-              .map(square)
+              .map((point) => squareMark(point, CORNER))
               .join("")
           : ""
       )

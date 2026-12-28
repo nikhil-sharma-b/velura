@@ -69,6 +69,7 @@ import {
   paintsOf,
   selectionStyle,
   selectObjects,
+  type SelectionStyle,
   type ShapeStyle,
   objectsBounds,
   objectBounds as vectorObjectBounds,
@@ -699,8 +700,10 @@ export function toolShapeStyle(tool: Tool, style: ShapeStyle): ShapeStyle {
   return Object.freeze({ ...style, fill: false, stroke: true })
 }
 
-const sameShapeStyle = (a: ShapeStyle, b: ShapeStyle) =>
-  (Object.keys(a) as (keyof ShapeStyle)[]).every((key) => a[key] === b[key])
+const sameSelectionStyle = (a: SelectionStyle, b: SelectionStyle) =>
+  (Object.keys(a) as (keyof SelectionStyle)[]).every((key) =>
+    key === "mixed" ? a.mixed.join() === b.mixed.join() : a[key] === b[key]
+  )
 
 export const DEFAULT_SHAPE_STYLE: ShapeStyle = Object.freeze({
   fill: true,
@@ -1342,7 +1345,7 @@ export type EngineSnapshot = Readonly<{
    * The selected objects' own style, which the shape options show and edit
    * in place of `shapeStyle` while there is one; null with none selected.
    */
-  selectionStyle: ShapeStyle | null
+  selectionStyle: SelectionStyle | null
   vectorSelection: readonly string[]
   vectorPaths: readonly VectorObject[]
   penNodes: readonly PathNode[]
@@ -1463,11 +1466,18 @@ export const LASSO_CLOSE_REACH = 8
 
 /** How near a node or a segment the node tool takes hold, in canvas pixels. */
 export const NODE_REACH = 6
-/** How near the pen's first node a click closes the path, in the same. */
-export const PEN_CLOSE_REACH = 6
+/** How near a pen path's or a polygon's start a click closes it, in the same. */
+export const PATH_CLOSE_REACH = 6
 
-/** A shape being dragged out, in document pixels: its box, and the pointer. */
-export type DrawnBox = Readonly<{ box: Extent; at: Point }>
+/**
+ * A shape being drawn, in document pixels: the box a rectangle or an ellipse
+ * is dragged out in, and the pointer; the two ends of a line; or the corners a
+ * polygon has been given.
+ */
+export type DrawnShape =
+  | Readonly<{ kind: "box"; box: Extent; at: Point }>
+  | Readonly<{ kind: "line"; from: Point; to: Point }>
+  | Readonly<{ kind: "polygon"; corners: readonly Point[] }>
 
 /**
  * Hears of the paths being edited and the pen's nodes as they change, and
@@ -1701,10 +1711,11 @@ export interface Engine {
   /** Live path controls bypass React snapshots during gestures. */
   observeVectorControls(observer: VectorControlObserver): () => void
   /**
-   * Called with the box a rectangle or an ellipse is being dragged out in, for
-   * the host to show with its size, and with null once it is drawn or let go.
+   * Called with the shape being drawn with a shape tool, for the host to show
+   * what is not the shape itself, as its size, and with null once it is drawn
+   * or let go. A polygon's corners are the engine's own: read, never kept.
    */
-  observeDrawBox(observer: (drawn: DrawnBox | null) => void): () => void
+  observeDrawnShape(observer: (drawn: DrawnShape | null) => void): () => void
   /**
    * Called with the lasso's or polygonal lasso's path as it is drawn, for the
    * host to show, and with null once it is closed or let go of. The points are
@@ -1924,7 +1935,7 @@ export function createEngine(
 ): Engine {
   let snapshot: EngineSnapshot = INITIAL_SNAPSHOT
   const vectorControlObservers = new Set<VectorControlObserver>()
-  const drawBoxObservers = new Set<(drawn: DrawnBox | null) => void>()
+  const drawnShapeObservers = new Set<(drawn: DrawnShape | null) => void>()
   const lassoObservers = new Set<(path: LassoPath | null) => void>()
   const listeners = new Set<() => void>()
   let device: GPUDevice | undefined
@@ -2424,7 +2435,7 @@ export function createEngine(
       next.selectionStyle =
         style &&
         snapshot.selectionStyle &&
-        sameShapeStyle(style, snapshot.selectionStyle)
+        sameSelectionStyle(style, snapshot.selectionStyle)
           ? snapshot.selectionStyle
           : style && Object.freeze(style)
     }
@@ -3542,18 +3553,24 @@ export function createEngine(
       }
     | undefined
 
-  /** The box a shape is being dragged out in, once there is one to see. */
-  function drawnBox(): DrawnBox | null {
+  /** The shape being drawn, once there is one to see. */
+  function drawnShape(): DrawnShape | null {
     const drag = shapeDrag
-    if (drag?.tool !== "rectangle" && drag?.tool !== "ellipse") return null
+    if (!drag) return null
+    if (drag.tool === "polygon")
+      return { kind: "polygon", corners: drag.points! }
+    if (!["rectangle", "ellipse", "line"].includes(drag.tool)) return null
     const box = dragRect(drag.anchor, drag.point, constrained())
-    return box.width < 1 && box.height < 1 ? null : { box, at: drag.point }
+    if (box.width < 1 && box.height < 1) return null
+    return drag.tool === "line"
+      ? { kind: "line", from: drag.anchor, to: drag.point }
+      : { kind: "box", box, at: drag.point }
   }
 
-  function notifyDrawBox() {
-    if (!drawBoxObservers.size) return
-    const drawn = drawnBox()
-    drawBoxObservers.forEach((observer) => observer(drawn))
+  function notifyDrawnShape() {
+    if (!drawnShapeObservers.size) return
+    const drawn = drawnShape()
+    drawnShapeObservers.forEach((observer) => observer(drawn))
   }
 
   function notifyVectorControls() {
@@ -3889,7 +3906,7 @@ export function createEngine(
     o: VectorObject,
     width: number | undefined
   ): { geometry?: VectorObject["geometry"] } {
-    const was = o.style.stroke?.width
+    const was = paintsOf(o.style).stroke?.width
     if (
       width === undefined ||
       !was ||
@@ -3927,53 +3944,50 @@ export function createEngine(
       o.style[part === "fill" ? "stroke" : "fill"]?.opacity ??
       paintsOf(o.style)[part]?.opacity ??
       paint.opacity
-    const commands: SceneCommand[] = layer.scene.objects
+    const restyled = (
+      o: VectorObject,
+      kept: VectorStyle,
+      next: VectorStyle
+    ): SceneCommand => ({
+      type: "update",
+      id: o.id,
+      patch: {
+        ...widthScaled(o, change?.strokeWidth),
+        style: keepingPaints(kept, next),
+      },
+    })
+    const commands = layer.scene.objects
       .filter((o) => snapshot.vectorSelection.includes(o.id))
       .map((o) => {
         const was = paintsOf(o.style)
-        const next: VectorStyle = color
-          ? {
-              fill: o.style.fill ? { ...o.style.fill, color } : null,
-              stroke: o.style.stroke ? { ...o.style.stroke, color } : null,
-            }
-          : {
-              fill:
-                (change?.fill ?? !!o.style.fill)
-                  ? {
-                      ...(was.fill ?? { ...paint, rule: "nonzero" as const }),
-                      color:
-                        change?.fillColor ?? was.fill?.color ?? paint.color,
-                      opacity: opacityOf(o, "fill"),
-                    }
-                  : null,
-              stroke:
-                (change?.stroke ?? !!o.style.stroke)
-                  ? {
-                      ...(was.stroke ?? paint),
-                      color:
-                        change?.strokeColor ?? was.stroke?.color ?? paint.color,
-                      opacity: opacityOf(o, "stroke"),
-                      width:
-                        change?.strokeWidth ??
-                        was.stroke?.width ??
-                        style.strokeWidth,
-                      cap:
-                        change?.strokeCap ?? was.stroke?.cap ?? style.strokeCap,
-                      join:
-                        change?.strokeJoin ??
-                        was.stroke?.join ??
-                        style.strokeJoin,
-                    }
-                  : null,
-            }
-        return {
-          type: "update",
-          id: o.id,
-          patch: {
-            ...widthScaled(o, change?.strokeWidth),
-            style: keepingPaints(o.style, next),
-          },
+        if (color)
+          return restyled(o, o.style, {
+            fill: o.style.fill && { ...o.style.fill, color },
+            stroke: o.style.stroke && { ...o.style.stroke, color },
+          })
+        const fill = {
+          ...(was.fill ?? { ...paint, rule: "nonzero" as const }),
+          color: change?.fillColor ?? was.fill?.color ?? paint.color,
+          opacity: opacityOf(o, "fill"),
         }
+        const stroke = {
+          ...(was.stroke ?? paint),
+          color: change?.strokeColor ?? was.stroke?.color ?? paint.color,
+          opacity: opacityOf(o, "stroke"),
+          width: change?.strokeWidth ?? was.stroke?.width ?? style.strokeWidth,
+          cap: change?.strokeCap ?? was.stroke?.cap ?? style.strokeCap,
+          join: change?.strokeJoin ?? was.stroke?.join ?? style.strokeJoin,
+        }
+        return restyled(
+          o,
+          // Of several objects, one with the paint off comes back on with
+          // what the others were given meanwhile.
+          { fill: was.fill && fill, stroke: was.stroke && stroke },
+          {
+            fill: (change?.fill ?? !!o.style.fill) ? fill : null,
+            stroke: (change?.stroke ?? !!o.style.stroke) ? stroke : null,
+          }
+        )
       })
     // What a new shape is given is left as it was: the selection's own
     // style is read back from the scene as it is published.
@@ -4273,7 +4287,7 @@ export function createEngine(
                 : drag.tool === "polygon"
                   ? {
                       kind: "polygon",
-                      points: [...(drag.points ?? [drag.anchor]), drag.point],
+                      points: [...drag.points!],
                       closed: true,
                     }
                   : { kind: "rect", ...box },
@@ -4630,7 +4644,7 @@ export function createEngine(
     if (drag.ended) {
       shapeDrag = undefined
       forgetGestureInput()
-      notifyDrawBox()
+      notifyDrawnShape()
       publish({ penNodes: [] })
       if (isBand(drag)) {
         if (drag.nodeBox) endNodeBox(drag)
@@ -4695,11 +4709,14 @@ export function createEngine(
       : drag.node
         ? applySceneEdit(layer.scene, nodeDragEdits(drag, layer.scene)).scene
         : shape
-          ? applySceneEdit(layer.scene, [{ type: "add", object: shape }]).scene
+          ? applySceneEdit(
+              layer.scene,
+              shownWhileDrawn(shape).map((object) => ({ type: "add", object }))
+            ).scene
           : layer.scene
     drawScene(layer.id, drag.preview)
     notifyVectorControls()
-    notifyDrawBox()
+    notifyDrawnShape()
     if (isBand(drag)) {
       const band = boxSelection(drag.anchor, drag.point)
       holdSelection(Array.isArray(band) ? lassoSelection(document, band) : null)
@@ -4726,14 +4743,25 @@ export function createEngine(
       (drag.points?.length ?? 0) < 3
     )
       return
-    endPolygon(drag)
+    drag.ended = true
     drawShapeDrag()
   }
 
-  /** Ends a polygon at its first corner, to be kept as the next frame draws. */
-  function endPolygon(drag: NonNullable<typeof shapeDrag>) {
-    drag.point = drag.anchor
-    drag.ended = true
+  /**
+   * A shape being drawn, as it is shown: itself, but a polygon as the fill
+   * Enter would close and, over that, only the sides it has so far.
+   */
+  function shownWhileDrawn(shape: VectorObject): readonly VectorObject[] {
+    const { geometry, style } = shape
+    if (geometry.kind !== "polygon" || !geometry.closed) return [shape]
+    const filled = { ...shape, style: { ...style, stroke: null } }
+    const sides = {
+      ...shape,
+      id: `${shape.id}-sides`,
+      geometry: { ...geometry, closed: false },
+      style: { ...style, fill: null },
+    }
+    return [...(style.fill ? [filled] : []), ...(style.stroke ? [sides] : [])]
   }
 
   /** A drag that draws a selection band rather than a shape. */
@@ -4746,7 +4774,7 @@ export function createEngine(
     if (!drag) return
     shapeDrag = undefined
     forgetGestureInput()
-    notifyDrawBox()
+    notifyDrawnShape()
     publish({
       penNodes: [],
       vectorSelection: snapshot.vectorSelection,
@@ -6472,7 +6500,7 @@ export function createEngine(
           if (
             shapeDrag.nodes!.length >= 2 &&
             Math.hypot(anchor.x - first.x, anchor.y - first.y) <
-              PEN_CLOSE_REACH / snapshot.view.zoom
+              PATH_CLOSE_REACH / snapshot.view.zoom
           ) {
             shapeDrag.closed = true
             shapeDrag.ended = true
@@ -6554,13 +6582,15 @@ export function createEngine(
           anchor,
           shapeDrag.clickedAt!,
           time,
-          6 / snapshot.view.zoom
+          PATH_CLOSE_REACH / snapshot.view.zoom
         )
-        if (points.length >= 3 && (onFirst || doubled)) endPolygon(shapeDrag)
+        if (points.length >= 3 && (onFirst || doubled)) shapeDrag.ended = true
         else if (!doubled) {
           points.push(anchor)
           shapeDrag.point = anchor
           shapeDrag.clickedAt = time
+          // It has a corner more, though the pointer has not moved since.
+          shapeDrag.previewAt = undefined
         }
       } else
         shapeDrag = {
@@ -9139,11 +9169,11 @@ export function createEngine(
         vectorControlObservers.delete(observer)
       }
     },
-    observeDrawBox(observer) {
-      drawBoxObservers.add(observer)
-      observer(drawnBox())
+    observeDrawnShape(observer) {
+      drawnShapeObservers.add(observer)
+      observer(drawnShape())
       return () => {
-        drawBoxObservers.delete(observer)
+        drawnShapeObservers.delete(observer)
       }
     },
     observeLasso(observer) {
@@ -9590,7 +9620,7 @@ export function createEngine(
       } else release()
       publish({ status: "disposed" })
       vectorControlObservers.clear()
-      drawBoxObservers.clear()
+      drawnShapeObservers.clear()
       lassoObservers.clear()
       listeners.clear()
     },

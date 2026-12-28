@@ -286,7 +286,7 @@ describe("the size keys", () => {
     expect(
       resized("objectSelect", "]", {
         shapeStyle: DEFAULT_SHAPE_STYLE,
-        selectionStyle: { ...outlined, strokeWidth: 40 },
+        selectionStyle: { ...outlined, strokeWidth: 40, mixed: [] },
       })
     ).toEqual([{ type: "setShapeStyle", strokeWidth: 46 }])
   })

@@ -15,7 +15,7 @@ import {
   TrashIcon,
 } from "@phosphor-icons/react"
 import { ToggleGroup } from "radix-ui"
-import { type ReactNode, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -45,7 +45,7 @@ import { cn } from "@/lib/utils"
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { nextShapeStyle, OUTLINE_WIDTH } from "../lib/tool-settings"
 import { DIMMED_TOOL } from "./left-edge"
-import { PaintSwatch, ShapeStylePanel } from "./shape-style-panel"
+import { paintMixed, PaintSwatch, ShapeStylePanel } from "./shape-style-panel"
 import { SliderSetting } from "./slider-setting"
 import {
   BarButton,
@@ -90,7 +90,7 @@ type BarSnapshot = Pick<
 >
 
 type BarProps = {
-  engine: Pick<Engine, "dispatch">
+  engine: Pick<Engine, "dispatch" | "observeDrawnShape">
   snapshot: BarSnapshot
   /** One function for good: the style panel is memoised on it. */
   runCommand: RunCommand
@@ -166,6 +166,8 @@ function ShapeOptions({
     () => selectionStyle ?? nextShapeStyle(tool, shapeStyle),
     [selectionStyle, shapeStyle, tool]
   )
+  const mixed = selectionStyle?.mixed
+  const widthMixed = !!mixed?.includes("strokeWidth")
   const [open, setOpen] = useState(false)
   /** The chip that opened the panel, which the focus goes back to. */
   const opener = useRef<HTMLButtonElement | null>(null)
@@ -177,10 +179,11 @@ function ShapeOptions({
     const hex =
       (part === "fill" ? style.fillColor : style.strokeColor) ?? color.hex
     const label = part === "fill" ? "Fill" : "Outline"
+    const differs = paintMixed(part, mixed)
     return (
       <BarButton
         label={label}
-        aria-label={`${label}: ${on ? hex : "off"}`}
+        aria-label={`${label}: ${!on ? "off" : differs ? "mixed" : hex}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={(event) => {
@@ -189,7 +192,14 @@ function ShapeOptions({
         }}
         className="aria-expanded:not-hover:bg-transparent"
       >
-        <PaintSwatch part={part} hex={hex} on={on} className="size-5" ring />
+        <PaintSwatch
+          part={part}
+          hex={hex}
+          on={on}
+          mixed={differs}
+          className="size-5"
+          ring
+        />
       </BarButton>
     )
   }
@@ -220,6 +230,7 @@ function ShapeOptions({
             <ShapeStylePanel
               engine={engine}
               style={style}
+              mixed={mixed}
               selected={selectionStyle !== null}
               alwaysOutlined={selectionStyle === null && tool === "line"}
               currentColor={color.hex}
@@ -236,8 +247,8 @@ function ShapeOptions({
           <BarField
             label="Width"
             value={
-              <span className="text-ink">
-                {Math.round(style.strokeWidth)} px
+              <span className={widthMixed ? "text-ink-2" : "text-ink"}>
+                {widthMixed ? "Mixed" : `${Math.round(style.strokeWidth)} px`}
               </span>
             }
             tip={
@@ -265,6 +276,7 @@ function ShapeOptions({
               {...OUTLINE_WIDTH}
               unit="px"
               value={style.strokeWidth}
+              mixed={widthMixed}
               onChange={(strokeWidth) =>
                 void engine.dispatch({ type: "setShapeStyle", strokeWidth })
               }
@@ -272,8 +284,28 @@ function ShapeOptions({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      {tool === "polygon" && <PolygonSides engine={engine} />}
       <ShapeTip tool={tool} empty={empty} />
     </>
+  )
+}
+
+/** How many sides Enter would close the polygon being drawn with, if it can. */
+function PolygonSides({ engine }: Pick<BarProps, "engine">) {
+  const [sides, setSides] = useState(0)
+  useEffect(
+    () =>
+      engine.observeDrawnShape((shape) =>
+        setSides(shape?.kind === "polygon" ? shape.corners.length : 0)
+      ),
+    [engine]
+  )
+  if (sides < 3) return null
+  return (
+    <output className="flex h-9 items-center gap-2 px-2.5 text-label text-ink-2">
+      Sides
+      <span className="text-ink tabular-nums">{sides}</span>
+    </output>
   )
 }
 

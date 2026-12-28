@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
+import { DEFAULT_SHAPE_STYLE, type EngineSnapshot } from "../../engine"
 import {
   draggedSize,
   steppedSize,
+  toolOpacity,
+  toolSize,
 } from "../../features/studio/lib/tool-settings"
 
 const TIP = { min: 1, max: 400, step: 1 }
@@ -39,4 +42,17 @@ describe("a drag along the brush dot", () => {
     expect(draggedSize({ ...TIP, value: 1 }, 350)).toBe(400)
     expect(draggedSize({ ...TIP, value: 400 }, -350)).toBe(1)
   })
+})
+
+test("the size and opacity of selected objects are mixed where they differ", () => {
+  const hand = (mixed: (keyof typeof DEFAULT_SHAPE_STYLE)[]) =>
+    ({
+      tool: "objectSelect",
+      shapeStyle: DEFAULT_SHAPE_STYLE,
+      selectionStyle: { ...DEFAULT_SHAPE_STYLE, stroke: true, mixed },
+    }) as unknown as EngineSnapshot
+  expect(toolSize(hand(["strokeWidth"])).mixed).toBe(true)
+  expect(toolOpacity(hand(["strokeWidth"])).mixed).toBe(false)
+  expect(toolSize(hand(["opacity"])).mixed).toBe(false)
+  expect(toolOpacity(hand(["opacity"])).mixed).toBe(true)
 })

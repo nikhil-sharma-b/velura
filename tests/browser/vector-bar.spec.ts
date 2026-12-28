@@ -4,7 +4,7 @@ import { expect, hideLayers, showLayers, test } from "./studio-test"
 
 /**
  * The bar at the top of the painting on a vector layer, what it opens, and
- * what its tools draw over the painting (8a to 8e, 24f to 24j, 24l).
+ * what its tools draw over the painting (8a to 8e, 24d to 24l).
  */
 
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -233,6 +233,305 @@ test("a rectangle or an ellipse is drawn in a dashed box, with its size by the p
     await expect(box).toHaveAttribute("points", "")
     await page.keyboard.press("ControlOrMeta+z")
   }
+})
+
+/** The middle of each square a path of marks is made of. */
+const marksAt = (path: Locator) =>
+  path.evaluate((el) =>
+    [...(el.getAttribute("d") ?? "").matchAll(/M([\d.-]+),([\d.-]+)h5v5/g)].map(
+      ([, x, y]) => [Number(x) + 2.5, Number(y) + 2.5]
+    )
+  )
+
+/** The points a path of straight sides goes through, to the nearest pixel. */
+const sidesOf = (path: Locator) =>
+  path.evaluate((el) =>
+    [...(el.getAttribute("d") ?? "").matchAll(/([\d.-]+),([\d.-]+)/g)].map(
+      ([, x, y]) => [Math.round(Number(x)), Math.round(Number(y))]
+    )
+  )
+
+test("a line shows where it starts, how long it is and at what angle", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Line").click()
+  const size = page.getByTestId("draw-size")
+  const start = page.getByTestId("line-start")
+  const zoom = parseFloat(
+    await page.getByRole("textbox", { name: "Zoom level" }).inputValue()
+  )
+  await drag(page, [500, 500], [866, 340], false)
+  await expect(size).toHaveText(/^\d+ px · 24°$/)
+  const length = parseFloat(await size.innerText())
+  expect(Math.abs(length - 399.4 / (zoom / 100))).toBeLessThan(5)
+  expect(await marksAt(start)).toEqual([[500, 500]])
+  const pill = (await size.boundingBox())!
+  expect(pill.y).toBeCloseTo(354, 0)
+  expect(pill.x + pill.width / 2).toBeCloseTo(886, 0)
+  // Below level it is a minus, and straight back is half a turn.
+  await page.mouse.move(600, 600)
+  await expect(size).toHaveText(/ px · -45°$/)
+  await page.mouse.move(400, 500)
+  await expect(size).toHaveText(/ px · 180°$/)
+  await page.mouse.up()
+  await expect(size).toBeHidden()
+  await expect(start).toHaveAttribute("d", "")
+})
+
+/** The colour of the painting at a point of the page. */
+async function paintAt(page: Page, [x, y]: Spot) {
+  const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } })
+  return page.evaluate(async (png) => {
+    const image = new Image()
+    image.src = `data:image/png;base64,${png}`
+    await image.decode()
+    const context = new OffscreenCanvas(1, 1).getContext("2d")!
+    context.drawImage(image, 0, 0)
+    return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+  }, shot.toString("base64"))
+}
+
+const CORNERS: readonly Spot[] = [
+  [560, 500],
+  [660, 350],
+  [840, 400],
+  [800, 550],
+]
+
+test("a polygon shows its corners, its sides so far, and what Enter closes", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Polygon").click()
+  await chip(page, "Fill").click()
+  await panel(page).getByLabel("Fill colour").fill("#9aa38e")
+  await panel(page).getByRole("switch", { name: "Outline" }).click()
+  await panel(page).getByLabel("Outline colour").fill("#c02000")
+  await page.keyboard.press("Escape")
+
+  const sides = bar(page).getByRole("status")
+  const placed = page.getByTestId("polygon-placed")
+  const current = page.getByTestId("polygon-current")
+  const next = page.getByTestId("polygon-next")
+  const closes = page.getByTestId("polygon-closes")
+  // Two corners are not a shape, so there are no sides to count yet.
+  for (const corner of CORNERS.slice(0, 2)) await page.mouse.click(...corner)
+  await expect.poll(() => marksAt(current)).toEqual([[...CORNERS[1]]])
+  await expect(sides).toHaveCount(0)
+  await page.mouse.click(...CORNERS[2])
+  await expect(sides).toHaveText(/^Sides\s*3$/)
+  await page.mouse.click(...CORNERS[3])
+  await expect(sides).toHaveText(/^Sides\s*4$/)
+  await expect(tip(page)).toHaveText([/Close$/])
+
+  await page.mouse.move(690, 600, { steps: 4 })
+  expect(await marksAt(placed)).toEqual(CORNERS.slice(0, 3).map((c) => [...c]))
+  expect(await marksAt(current)).toEqual([[...CORNERS[3]]])
+  await expect.poll(() => sidesOf(next)).toEqual([[...CORNERS[3]], [690, 600]])
+  await expect(next).toHaveCSS("stroke-dasharray", "2px, 4px")
+  // The fill is that of the four corners, and the pointer is not a fifth. The
+  // side that would close it has no outline until it does.
+  const [fill, outline] = [
+    [0x9a, 0xa3, 0x8e],
+    [0xc0, 0x20, 0x00],
+  ]
+  expect(await paintAt(page, [700, 450])).toEqual(fill)
+  expect(await paintAt(page, [750, 375])).toEqual(outline)
+  const beyond = [740, 560] as const
+  expect(await paintAt(page, beyond)).not.toEqual(fill)
+  expect(await paintAt(page, [680, 524])).toEqual(fill)
+
+  // The pointer gone from the painting, so is the dash to it.
+  await page.mouse.move(720, 50)
+  await expect(next).toHaveAttribute("d", "")
+
+  // Over the first corner a click would close it, which is said there.
+  await expect(closes).toBeHidden()
+  await page.mouse.move(562, 502, { steps: 4 })
+  await expect(closes).toBeVisible()
+  expect(await marksAt(placed)).toHaveLength(2)
+  await expect
+    .poll(() => sidesOf(next))
+    .toEqual([[...CORNERS[3]], [...CORNERS[0]]])
+  await page.keyboard.press("Enter")
+  await expect(sides).toHaveCount(0)
+  await expect(closes).toBeHidden()
+  await expect(current).toHaveAttribute("d", "")
+  await page.mouse.move(690, 650)
+  await expect.poll(() => paintAt(page, [680, 525])).toEqual(outline)
+})
+
+test("a polygon with no outline shows its first side, and the bar holds a long count", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Polygon").click()
+  const sides = page.getByTestId("polygon-sides")
+  for (const corner of CORNERS.slice(0, 2)) await page.mouse.click(...corner)
+  await expect
+    .poll(() => sidesOf(sides))
+    .toEqual([[...CORNERS[0]], [...CORNERS[1]]])
+  await page.keyboard.press("Escape")
+  await expect(sides).toHaveAttribute("d", "")
+
+  await chip(page, "Outline").click()
+  await panel(page).getByRole("switch", { name: "Outline" }).click()
+  await page.keyboard.press("Escape")
+  await widthField(page).click()
+  const width = page
+    .getByRole("dialog", { name: "Outline width" })
+    .getByRole("textbox", { name: "Width" })
+  await width.fill("64")
+  await width.press("Enter")
+  await page.keyboard.press("Escape")
+  for (let i = 0; i < 12; i++)
+    await page.mouse.click(
+      720 + 200 * Math.cos((i * Math.PI) / 6),
+      450 + 200 * Math.sin((i * Math.PI) / 6)
+    )
+  await expect(bar(page).getByRole("status")).toHaveText(/12$/)
+  await expect(sides).toHaveAttribute("d", "")
+  expect(
+    await bar(page).evaluate((el) => el.scrollWidth - el.clientWidth)
+  ).toBeLessThanOrEqual(0)
+  const end = (await tip(page).boundingBox())!
+  const all = (await bar(page).boundingBox())!
+  expect(end.x + end.width).toBeLessThan(all.x + all.width - 1)
+})
+
+/** Two objects that agree in nothing the bar sets but their outline's colour. */
+async function selectUnlike(page: Page) {
+  const styles = panel(page)
+  const outline = styles.getByRole("switch", { name: "Outline" })
+  await tool(page, "Rectangle").click()
+  await chip(page, "Fill").click()
+  await styles.getByLabel("Fill colour").fill("#9aa38e")
+  await outline.click()
+  await styles.getByLabel("Outline colour").fill("#1e1c19")
+  await page.keyboard.press("Escape")
+  await drag(page, [400, 500], [600, 620])
+
+  await chip(page, "Fill").click()
+  await styles.getByLabel("Fill colour").fill("#b8ae9c")
+  await styles.getByRole("radio", { name: "Square" }).click()
+  await styles.getByRole("radio", { name: "Bevel" }).click()
+  const opacity = styles.getByRole("textbox", { name: "Opacity" })
+  await opacity.fill("60")
+  await opacity.press("Enter")
+  await page.keyboard.press("Escape")
+  await widthField(page).click()
+  const width = page
+    .getByRole("dialog", { name: "Outline width" })
+    .getByRole("textbox", { name: "Width" })
+  await width.fill("9")
+  await width.press("Enter")
+  await page.keyboard.press("Escape")
+  await drag(page, [700, 500], [900, 620])
+
+  await tool(page, "Object selection").click()
+  await drag(page, [350, 480], [950, 680])
+  await expect(chip(page, "Fill")).toHaveAttribute("aria-label", "Fill: mixed")
+}
+
+test("where several objects differ the bar and the panel say Mixed, and one change sets all", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await selectUnlike(page)
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #1e1c19"
+  )
+  await expect(widthField(page)).toHaveText(/^Width\s*Mixed$/)
+
+  await chip(page, "Fill").click()
+  const styles = panel(page)
+  const opacity = styles.getByRole("textbox", { name: "Opacity" })
+  const slider = styles.getByRole("slider", { name: "Opacity" })
+  const ends = styles.getByRole("radiogroup", { name: "Line ends" })
+  const corners = styles.getByRole("radiogroup", { name: "Corners" })
+  await expect(styles.getByText("Mixed", { exact: true })).toHaveCount(1)
+  await expect(styles.locator("[data-mixed].rounded-full")).toHaveCount(1)
+  await expect(opacity).toHaveValue("Mixed")
+  await expect(slider).toHaveAttribute("aria-valuetext", "Mixed")
+  for (const choice of [ends, corners])
+    await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0)
+
+  await ends.getByRole("radio", { name: "Butt" }).click()
+  await expect(ends.getByRole("radio", { name: "Butt" })).toBeChecked()
+  await expect(corners.getByRole("radio", { checked: true })).toHaveCount(0)
+  // A key goes on from what one of them has, not from nothing.
+  await slider.focus()
+  await page.keyboard.press("ArrowLeft")
+  await expect(opacity).toHaveValue(/^9[89]$/)
+  await styles.getByLabel("Fill colour").fill("#5e6b73")
+  await expect(chip(page, "Fill")).toHaveAttribute(
+    "aria-label",
+    "Fill: #5e6b73"
+  )
+  await expect(styles.getByText("Mixed", { exact: true })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  // Even the width one of them has already is a change.
+  await widthField(page).click()
+  const width = page
+    .getByRole("dialog", { name: "Outline width" })
+    .getByRole("textbox", { name: "Width" })
+  await expect(width).toHaveValue("Mixed")
+  await width.fill("4")
+  await width.press("Enter")
+  await page.keyboard.press("Escape")
+  await expect(widthField(page)).toHaveText(/4 px$/)
+  await page.mouse.click(800, 560)
+  await expect(widthField(page)).toHaveText(/4 px$/)
+  await expect(chip(page, "Fill")).toHaveAttribute(
+    "aria-label",
+    "Fill: #5e6b73"
+  )
+})
+
+test("an outline only some of the objects have is Mixed, and one switch gives it to all", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  await drag(page, [400, 500], [600, 620])
+  await chip(page, "Outline").click()
+  const outline = panel(page).getByRole("switch", { name: "Outline" })
+  await outline.click()
+  await panel(page).getByLabel("Outline colour").fill("#1e1c19")
+  await page.keyboard.press("Escape")
+  await drag(page, [700, 500], [900, 620])
+  await tool(page, "Object selection").click()
+  await drag(page, [350, 480], [950, 680])
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: mixed"
+  )
+  await expect(widthField(page)).toBeEnabled()
+  await chip(page, "Outline").click()
+  await expect(outline).not.toBeChecked()
+  await expect(outline).toHaveAccessibleDescription("Mixed")
+  // A colour is for them all too, and so gives one to those without.
+  await panel(page).getByLabel("Outline colour").fill("#c02000")
+  await expect(outline).toBeChecked()
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #c02000"
+  )
+  await outline.click()
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: off"
+  )
+  await outline.click()
+  await page.keyboard.press("Escape")
+  await page.mouse.click(500, 560)
+  await expect(chip(page, "Outline")).toHaveAttribute(
+    "aria-label",
+    "Outline: #c02000"
+  )
 })
 
 test("fill, outline and width set in the bar are the next shape's, and are kept while off", async ({

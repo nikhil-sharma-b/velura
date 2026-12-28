@@ -14,6 +14,16 @@ export function backingPoint(
   }
 }
 
+/** A point on the screen in the canvas's CSS pixels, from its corner. */
+export function overCanvas(
+  canvas: HTMLCanvasElement,
+  at: Point | null
+): Point | null {
+  if (!at) return null
+  const bounds = canvas.getBoundingClientRect()
+  return { x: at.x - bounds.left, y: at.y - bounds.top }
+}
+
 /**
  * Where the pointer last was over the canvas, in CSS px, or null once it has
  * left. Kept in a ref and not in state, as it moves several times a frame.

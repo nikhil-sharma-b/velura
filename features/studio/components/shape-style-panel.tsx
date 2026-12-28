@@ -34,23 +34,52 @@ const JOINS = [
   ["bevel", "Bevel"],
 ] as const
 
+/** Nothing differs: one object, several that agree, or none selected. */
+const NOTHING: readonly (keyof ShapeStyle)[] = []
+
+/** Whether some of the objects have a paint others lack, or not its colour. */
+export const paintMixed = (
+  part: "fill" | "outline",
+  mixed: readonly (keyof ShapeStyle)[] = NOTHING
+) =>
+  part === "fill"
+    ? mixed.includes("fill") || mixed.includes("fillColor")
+    : mixed.includes("stroke") || mixed.includes("strokeColor")
+
 /**
  * A fill's or an outline's colour, faint while that is off, as it comes back
- * in it. As a `ring` an outline is drawn as one.
+ * in it. As a `ring` an outline is drawn as one. Of several objects that
+ * differ, a dash in place of a colour.
  */
 export function PaintSwatch({
   part,
   hex,
   on,
+  mixed = false,
   ring = false,
   className,
 }: {
   part: "fill" | "outline"
   hex: string
   on: boolean
+  mixed?: boolean
   ring?: boolean
   className?: string
 }) {
+  if (mixed)
+    return (
+      <span
+        aria-hidden
+        data-mixed
+        className={cn(
+          "flex shrink-0 items-center justify-center rounded-full border border-ink/24 bg-paper-raised transition-opacity duration-tooltip",
+          !on && "opacity-35",
+          className
+        )}
+      >
+        <span className="h-[1.5px] w-2 rounded-full bg-ink-2" />
+      </span>
+    )
   const hollow = ring && part === "outline"
   return (
     <span
@@ -74,11 +103,12 @@ export function PaintSwatch({
 /**
  * What the selected objects are filled and outlined with, changed in place,
  * and what else is done to them; or with none selected, what the shape tools
- * give the next one.
+ * give the next one. Where they differ it says so, and a change sets them all.
  */
 export const ShapeStylePanel = memo(function ShapeStylePanel({
   engine,
   style,
+  mixed = NOTHING,
   selected,
   alwaysOutlined = false,
   currentColor,
@@ -90,6 +120,8 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
   engine: Pick<Engine, "dispatch">
   /** The selection's style while there is one, else the next shape's. */
   style: ShapeStyle
+  /** What the selected objects differ in. */
+  mixed?: readonly (keyof ShapeStyle)[]
   selected: boolean
   /** The tool in the hand draws lines, whose outline cannot be turned off. */
   alwaysOutlined?: boolean
@@ -116,20 +148,32 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
         part="fill"
         label="Fill"
         on={style.fill}
+        someOff={mixed.includes("fill")}
+        mixed={paintMixed("fill", mixed)}
         editable={!selected || style.fill}
         color={style.fillColor ?? currentColor}
         onToggle={(fill) => setStyle({ fill })}
-        onColor={(fillColor) => setStyle({ fillColor })}
+        onColor={(fillColor) =>
+          // Of several objects, one with no fill is given it as well.
+          setStyle({ fillColor, ...(mixed.includes("fill") && { fill: true }) })
+        }
       />
       <PaintRow
         part="outline"
         label="Outline"
         on={style.stroke}
+        someOff={mixed.includes("stroke")}
+        mixed={paintMixed("outline", mixed)}
         locked={alwaysOutlined}
         editable={!selected || style.stroke}
         color={style.strokeColor ?? currentColor}
         onToggle={(stroke) => setStyle({ stroke })}
-        onColor={(strokeColor) => setStyle({ strokeColor })}
+        onColor={(strokeColor) =>
+          setStyle({
+            strokeColor,
+            ...(mixed.includes("stroke") && { stroke: true }),
+          })
+        }
       />
       {/* One opacity for the fill and the outline together: shading on a
           vector layer is this, a brush and the layer's blend mode. */}
@@ -143,20 +187,21 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
           scale={100}
           unit="%"
           disabled={selected && !style.fill && !style.stroke}
+          mixed={mixed.includes("opacity")}
           onChange={(opacity) => setStyle({ opacity })}
         />
       </div>
       <Choice
         label="Line ends"
         options={CAPS}
-        value={style.strokeCap}
+        value={mixed.includes("strokeCap") ? null : style.strokeCap}
         disabled={!style.stroke}
         onChange={(strokeCap) => setStyle({ strokeCap })}
       />
       <Choice
         label="Corners"
         options={JOINS}
-        value={style.strokeJoin}
+        value={mixed.includes("strokeJoin") ? null : style.strokeJoin}
         disabled={!style.stroke}
         onChange={(strokeJoin) => setStyle({ strokeJoin })}
       />
@@ -256,6 +301,8 @@ function PaintRow({
   part,
   label,
   on,
+  someOff,
+  mixed,
   locked = false,
   editable,
   color,
@@ -264,7 +311,12 @@ function PaintRow({
 }: {
   part: "fill" | "outline"
   label: string
+  /** Whether any of the objects has it. */
   on: boolean
+  /** Some have it and some do not: the switch turns it on for them all. */
+  someOff: boolean
+  /** They differ in it, or in its colour. */
+  mixed: boolean
   /** Whether the paint is kept on by the tool, not the artist. */
   locked?: boolean
   /** Whether the colour can be chosen now. */
@@ -273,6 +325,7 @@ function PaintRow({
   onToggle(on: boolean): void
   onColor(hex: string): void
 }) {
+  const mixedId = useId()
   const input = useRef<HTMLInputElement>(null)
   // Every move of the picker restyles at once, as the colour is chosen, not
   // when the picker is closed or Enter pressed; the engine folds the run into
@@ -312,18 +365,30 @@ function PaintRow({
   return (
     <div className="flex h-6 items-center gap-2.5">
       <span className="flex-1 text-label text-ink-2">{label}</span>
+      {mixed && (
+        <span id={mixedId} className="text-label text-ink-2">
+          Mixed
+        </span>
+      )}
       <label
         className={cn(
           "relative rounded-full focus-ring-within",
           editable && "cursor-pointer"
         )}
-        title={color}
+        title={mixed ? undefined : color}
       >
-        <PaintSwatch part={part} hex={color} on={on} className="size-6" />
+        <PaintSwatch
+          part={part}
+          hex={color}
+          on={on}
+          mixed={mixed}
+          className="size-6"
+        />
         <input
           ref={input}
           type="color"
           aria-label={`${label} colour`}
+          aria-describedby={mixed ? mixedId : undefined}
           className="sr-only"
           disabled={!editable}
           defaultValue={color.toLowerCase()}
@@ -331,7 +396,8 @@ function PaintRow({
       </label>
       <Switch
         aria-label={label}
-        checked={on}
+        aria-describedby={someOff ? mixedId : undefined}
+        checked={on && !someOff}
         disabled={locked}
         onCheckedChange={onToggle}
         className="w-8 [&>span]:data-checked:translate-x-3.5"
@@ -349,7 +415,8 @@ function Choice<T extends string>({
 }: {
   label: string
   options: readonly (readonly [T, string])[]
-  value: T
+  /** Null while the objects differ, with nothing picked. */
+  value: T | null
   disabled?: boolean
   onChange(value: T): void
 }) {

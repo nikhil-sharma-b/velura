@@ -9,11 +9,12 @@ import {
   insertPoint,
   NODE_REACH,
   type PathNode,
-  PEN_CLOSE_REACH,
+  PATH_CLOSE_REACH,
   type VectorObject,
 } from "@/engine"
 
-import { type Point, usePointerAt } from "../lib/use-pointer-at"
+import { squareMark } from "../lib/canvas-marks"
+import { overCanvas, type Point, usePointerAt } from "../lib/use-pointer-at"
 import { useDocumentToCss } from "./image-transform"
 
 type OverlayProps = {
@@ -26,9 +27,6 @@ type OverlayProps = {
 // whole pixels so that the line is one.
 
 /** `reach` is half the mark's width, less half its line. */
-const square = ({ x, y }: Point, reach: number) =>
-  `M${Math.round(x) - reach},${Math.round(y) - reach}h${2 * reach}v${2 * reach}h${-2 * reach}z`
-
 const circle = ({ x, y }: Point, reach: number) =>
   `M${x - reach},${y}a${reach},${reach} 0 1,0 ${2 * reach},0a${reach},${reach} 0 1,0 ${-2 * reach},0z`
 
@@ -45,14 +43,7 @@ const NODE = 4.5
 /** Each type has its own marker, as in Inkscape. */
 function marker(type: PathNode["type"], at: Point) {
   if (type === "cusp") return diamond(at, NODE)
-  return type === "auto" ? circle(at, NODE) : square(at, NODE)
-}
-
-/** Where the pointer is over the canvas, in its CSS pixels. */
-function overCanvas(canvas: HTMLCanvasElement, at: Point | null): Point | null {
-  if (!at) return null
-  const bounds = canvas.getBoundingClientRect()
-  return { x: at.x - bounds.left, y: at.y - bounds.top }
+  return type === "auto" ? circle(at, NODE) : squareMark(at, NODE)
 }
 
 /** Calls `follow` as the pointer moves over the canvas, and as it leaves. */
@@ -99,7 +90,7 @@ export function PenPath({ engine, snapshot, canvas }: OverlayProps) {
         !!under &&
         nodes.length > 1 &&
         Math.hypot(under.x - first.x, under.y - first.y) <
-          PEN_CLOSE_REACH / zoom
+          PATH_CLOSE_REACH / zoom
       const anchors = nodes.map(toCss)
       const end = closing ? anchors[0] : hand
       next.current?.setAttribute(
@@ -122,7 +113,7 @@ export function PenPath({ engine, snapshot, canvas }: OverlayProps) {
           !pulling && ahead && circle(ahead, HANDLE),
           ...anchors
             .slice(closing ? 1 : 0, -1)
-            .map((anchor) => square(anchor, ANCHOR)),
+            .map((anchor) => squareMark(anchor, ANCHOR)),
         ]
           .filter(Boolean)
           .join("")
@@ -130,7 +121,7 @@ export function PenPath({ engine, snapshot, canvas }: OverlayProps) {
       current.current?.setAttribute(
         "d",
         [
-          last && square(anchors.at(-1)!, ANCHOR),
+          last && squareMark(anchors.at(-1)!, ANCHOR),
           pulling && ahead && circle(ahead, HANDLE + 1),
         ]
           .filter(Boolean)
