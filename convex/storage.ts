@@ -8,6 +8,7 @@ import {
   type MutationCtx,
   mutation,
   query,
+  type QueryCtx,
 } from "./_generated/server"
 import { isStorageFull, STORAGE_FULL, tally } from "./lib/storage"
 
@@ -26,6 +27,12 @@ import { isStorageFull, STORAGE_FULL, tally } from "./lib/storage"
 
 /** Two reads apiece, which leaves a batch well inside its own budget. */
 const BATCH = 1000
+
+/** A restore point names every tile of its document, and may be 1 MiB. */
+const VERSION_BATCH = 4
+
+/** Long enough for a deletion's own `releaseDocument` to have finished. */
+const RELEASE_SETTLED_MS = 5 * 60 * 1000
 
 /**
  * Hands the ledger what a change to tile rows did: how many more, or fewer,
@@ -165,8 +172,9 @@ export const countAccount = internalMutation({
 })
 
 /**
- * Drops a deleted document's tile rows, and with them what they counted for.
- * The blobs are left to orphan collection, as ever.
+ * Drops what a deleted document leaves behind: its restore points, its tile
+ * rows, and with those what they counted for. The blobs are left to orphan
+ * collection, as ever, which takes the ones nothing else names.
  */
 export const releaseDocument = internalMutation({
   args: {
@@ -175,16 +183,84 @@ export const releaseDocument = internalMutation({
     ownerId: v.optional(v.id("users")),
   },
   handler: async (ctx, { documentId, ownerId }) => {
+    const versions = await ctx.db
+      .query("versions")
+      .withIndex("by_document_created", (q) => q.eq("documentId", documentId))
+      .take(VERSION_BATCH)
+    for (const version of versions) await ctx.db.delete(version._id)
     const rows = await ctx.db
       .query("tiles")
       .withIndex("by_document", (q) => q.eq("documentId", documentId))
       .take(BATCH)
     for (const row of rows) await ctx.db.delete(row._id)
     if (ownerId) await holdTiles(ctx, ownerId, tally(rows, -1))
-    if (rows.length === BATCH)
+    if (versions.length === VERSION_BATCH || rows.length === BATCH)
       await ctx.scheduler.runAfter(0, internal.storage.releaseDocument, {
         documentId,
         ownerId,
       })
   },
 })
+
+/**
+ * Run by hand, once, with `bunx convex run storage:clearDeleted`: clears the
+ * restore points and tile rows of documents deleted before deleting one took
+ * them with it (app redesign code 52). Nothing calls it.
+ *
+ * It reads one row of each document, to find those that are gone, and releases
+ * them a few minutes later. One deleted just now may still be having its rows
+ * counted off, and taking them first would leave them counted for good.
+ */
+export const clearDeleted = internalMutation({
+  args: {
+    table: v.optional(v.union(v.literal("versions"), v.literal("tiles"))),
+    after: v.optional(v.id("documents")),
+  },
+  handler: async (ctx, { table = "versions", after }) => {
+    let documentId = after
+    // As few as a release reads, as these may be restore points too.
+    for (let looked = 0; looked < VERSION_BATCH; looked++) {
+      const row = await firstRowPast(ctx, table, documentId)
+      if (row === null) {
+        if (table === "versions")
+          await ctx.scheduler.runAfter(0, internal.storage.clearDeleted, {
+            table: "tiles",
+          })
+        return
+      }
+      documentId = row.documentId
+      if ((await ctx.db.get(documentId)) !== null) continue
+      console.log(`Clearing what deleted document ${documentId} left`)
+      await ctx.scheduler.runAfter(
+        RELEASE_SETTLED_MS,
+        internal.storage.releaseDocument,
+        { documentId }
+      )
+    }
+    await ctx.scheduler.runAfter(0, internal.storage.clearDeleted, {
+      table,
+      after: documentId,
+    })
+  },
+})
+
+/** A row of the first document past `after` that has any in the table. */
+async function firstRowPast(
+  ctx: QueryCtx,
+  table: "versions" | "tiles",
+  after: Id<"documents"> | undefined
+) {
+  return table === "versions"
+    ? await ctx.db
+        .query("versions")
+        .withIndex("by_document_created", (q) =>
+          after ? q.gt("documentId", after) : q
+        )
+        .first()
+    : await ctx.db
+        .query("tiles")
+        .withIndex("by_document", (q) =>
+          after ? q.gt("documentId", after) : q
+        )
+        .first()
+}

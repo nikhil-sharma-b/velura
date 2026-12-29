@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, jest, test } from "bun:test"
 import { convexTest } from "convex-test"
 
 import { api, internal } from "@/convex/_generated/api"
@@ -170,6 +170,37 @@ describe("marking", () => {
       { cursor: null }
     )
     expect(afterRemove.hashes).toEqual(["new.png"])
+  })
+
+  test("deleting a document unmarks only the tiles no other one names", async () => {
+    jest.useFakeTimers()
+    try {
+      const t = setup()
+      const artist = asUser(t, await createUser(t, "artist@example.com"))
+      const gone = await createDocument(t, artist)
+      const kept = await createDocument(t, artist)
+      // `shared-past` and `gone-past` are left only in restore points.
+      for (const [documentId, hash] of [
+        [gone, "shared-past"],
+        [kept, "shared-past"],
+        [gone, "gone-past"],
+        [gone, "shared-now"],
+        [kept, "shared-now"],
+      ] as const) {
+        await flush(artist, documentId, hash)
+        await ageVersions(t, 2 * 60 * 60 * 1000)
+      }
+
+      await artist.mutation(api.documents.remove, { documentId: gone })
+      await t.finishAllScheduledFunctions(() => jest.runAllTimers())
+
+      expect([...new Set(await markedHashes(t))].sort()).toEqual([
+        "shared-now",
+        "shared-past",
+      ])
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   test("a tile a live document still points at is marked", async () => {

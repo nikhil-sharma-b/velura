@@ -223,6 +223,112 @@ describe("an account from before the count", () => {
   })
 })
 
+describe("what a deleted document leaves", () => {
+  type Account = Awaited<ReturnType<typeof setup>>
+
+  /** Restore points put in directly: flushes in one hour are thinned to one. */
+  const addPoints = (
+    { t }: Account,
+    documentId: Id<"documents">,
+    count: number
+  ) =>
+    t.run(async (ctx) => {
+      for (let createdAt = 0; createdAt < count; createdAt++)
+        await ctx.db.insert("versions", {
+          documentId,
+          createdAt,
+          structure: {},
+          tiles: [{ surfaceId: "layer-1", x: 0, y: 0, hash: "a" }],
+        })
+    })
+
+  /** Which documents still have restore points, and which have tile rows. */
+  const named = ({ t }: Account) =>
+    t.run(async (ctx) => {
+      const ids = async (table: "versions" | "tiles") =>
+        [
+          ...new Set(
+            (await ctx.db.query(table).collect()).map((row) => row.documentId)
+          ),
+        ].sort()
+      return { versions: await ids("versions"), tiles: await ids("tiles") }
+    })
+
+  /** Deleted as it once was: the row, and nothing that hung from it. */
+  const deleteAsBefore = ({ t }: Account, documentId: Id<"documents">) =>
+    t.run(async (ctx) => await ctx.db.delete(documentId))
+
+  test("deleting drops its restore points, a few at a time", async () => {
+    const account = await setup()
+    const { t, artist, used, create, paint } = account
+    const kept = await create()
+    await paint(kept, ["a"])
+    const gone = await create()
+    await paint(gone, ["a", "bb"])
+    await addPoints(account, gone, 10)
+    const points = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("versions").collect()).filter(
+          (version) => version.documentId === gone
+        )
+      )
+    await used()
+    const before = (await points()).length
+
+    await artist.mutation(api.documents.remove, { documentId: gone })
+    jest.runOnlyPendingTimers()
+    await t.finishInProgressScheduledFunctions()
+    expect(await points()).toHaveLength(before - 4)
+    await used()
+
+    expect(await named(account)).toEqual({ versions: [kept], tiles: [kept] })
+  })
+
+  test("documents deleted earlier are cleared, and no other", async () => {
+    const account = await setup()
+    const { t, used, create, paint } = account
+    // More than a batch of each, living and deleted alternately.
+    const kept: Id<"documents">[] = []
+    const gone: Id<"documents">[] = []
+    for (let at = 0; at < 12; at++) {
+      const documentId = await create()
+      await paint(documentId, ["a", "bb"])
+      ;(at % 2 === 0 ? kept : gone).push(documentId)
+    }
+    await addPoints(account, gone[0]!, 9)
+    for (const documentId of gone) await deleteAsBefore(account, documentId)
+    const bytes = await used()
+
+    await t.mutation(internal.storage.clearDeleted, {})
+
+    expect(await used()).toBe(bytes)
+    expect(await named(account)).toEqual({
+      versions: [...kept].sort(),
+      tiles: [...kept].sort(),
+    })
+  })
+
+  test("a deletion still being counted off is left to finish", async () => {
+    const account = await setup()
+    const { t, artist, used, create, paint } = account
+    const documentId = await create()
+    await paint(documentId, ["a", "bb"])
+    expect(await used()).toBe(300)
+
+    await artist.mutation(api.documents.remove, { documentId })
+    await t.mutation(internal.storage.clearDeleted, {})
+
+    expect(await used()).toBe(0)
+  })
+
+  test("with nothing stored, clearing does nothing", async () => {
+    const account = await setup()
+    await account.t.mutation(internal.storage.clearDeleted, {})
+    await account.used()
+    expect(await named(account)).toEqual({ versions: [], tiles: [] })
+  })
+})
+
 describe("full", () => {
   async function full() {
     const made = await setup()
