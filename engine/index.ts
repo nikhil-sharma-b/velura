@@ -6260,10 +6260,14 @@ export function createEngine(
    * to the frame.
    */
   function landStroke() {
+    const lifted = landing
+    landing = false
+    // A command can land a stroke ahead of the frame the lift asked for, which
+    // then finds nothing in hand and a path already closed.
+    if (!stroking && !lifted) return
     samples.drain(consumeSample)
     // A stroke that ended before its opening sample was drained drew nothing.
-    if (!stroking && !opening) {
-      landing = false
+    if (lifted && !opening) {
       // The string is released on pen-up, so the mark reaches where the pen
       // lifted instead of stopping a pull radius short of it.
       resampler.extend(
@@ -7124,9 +7128,7 @@ export function createEngine(
    * outside the frame (architecture §6.2).
    */
   function landLiftedStroke() {
-    if (!landing) return
-    landing = false
-    landStroke()
+    if (landing) landStroke()
   }
 
   /**
