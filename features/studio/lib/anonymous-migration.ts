@@ -1,3 +1,9 @@
+import {
+  structureAssets,
+  type DocumentStructure,
+  type NodeStructure,
+} from "@/engine/doc/structure"
+import type { ImageAssetRef } from "@/engine/doc/image-source"
 import type { BlobStore } from "@/engine/store/blob-store"
 import { isAnonymousDocumentId } from "@/lib/anonymous-document-id"
 import {
@@ -8,6 +14,7 @@ import {
 import {
   createDocumentStore,
   type DocumentManifest,
+  type DocumentStore,
 } from "@/engine/store/document-store"
 
 export interface AnonymousMigrationRemote {
@@ -20,6 +27,32 @@ export type AnonymousMigrationResult = Readonly<{
   migrated: number
   remaining: number
 }>
+
+/**
+ * The originals a painting's placed images name (06): those this device can
+ * send, and the layers whose original nobody has, gone from here and never on
+ * the account either.
+ */
+async function originalsOf(
+  structure: DocumentStructure,
+  local: DocumentStore,
+  remote: RemoteIndex
+) {
+  const held: ImageAssetRef[] = []
+  const gone = new Set<string>()
+  for (const asset of structureAssets(structure))
+    if (await local.readAsset(asset.id)) held.push(asset)
+    else gone.add(asset.id)
+  const lost = new Set(
+    gone.size > 0 ? await remote.missingHashes([...gone]) : []
+  )
+  const named = (nodes: readonly NodeStructure[]): string[] =>
+    nodes.flatMap((node) => [
+      ...(node.placed && lost.has(node.placed.asset.id) ? [node.name] : []),
+      ...named(node.children ?? []),
+    ])
+  return { held, without: named(structure.layers) }
+}
 
 /**
  * Moves every anonymous manifest into the current account through the normal
@@ -48,8 +81,16 @@ export async function migrateAnonymousDocuments(options: {
   ) => void
   /** It has not moved, and stays on this device. */
   onFailed?: (manifest: DocumentManifest) => void
-  /** It has moved, all of it, and this is its id on the account. */
-  onMoved?: (manifest: DocumentManifest, documentId: string) => void
+  /**
+   * It has moved, and this is its id on the account. All of it has, but for
+   * the originals of the layers named in `without`, which were not on this
+   * device to send.
+   */
+  onMoved?: (
+    manifest: DocumentManifest,
+    documentId: string,
+    without: readonly string[]
+  ) => void
 }): Promise<AnonymousMigrationResult> {
   const local = createDocumentStore(options.blobs)
   const found = (await local.list()).filter((document) =>
@@ -71,16 +112,25 @@ export async function migrateAnonymousDocuments(options: {
       let failure: unknown
       // A drawing moves with or without its picture.
       const picture = await options.picture?.(manifest).catch(() => undefined)
+      const remote = options.remote.forDocument(documentId)
+      const originals = await originalsOf(manifest.structure, local, remote)
       const sync = createCloudSync({
-        remote: options.remote.forDocument(documentId),
+        remote,
         snapshot: () => ({
           structure: manifest.structure,
           surfaces: manifest.surfaces,
+          // Only what can be sent: the painting moves without the rest.
+          assets: originals.held,
         }),
         tiles: async (hash) => {
           const tile = await local.readTile(hash)
           if (!tile) throw new Error(`Local tile ${hash} is missing.`)
           return tile
+        },
+        assets: async (id) => {
+          const original = await local.readAsset(id)
+          if (!original) throw new Error(`Local image ${id} is missing.`)
+          return original
         },
         ...(options.put ? { put: options.put } : {}),
         ...(picture ? { preview: async () => picture } : {}),
@@ -97,7 +147,7 @@ export async function migrateAnonymousDocuments(options: {
       await options.onConfirmed?.(manifest)
       if (await local.removeIfUnchanged(manifest)) {
         migrated++
-        options.onMoved?.(manifest, documentId)
+        options.onMoved?.(manifest, documentId, originals.without)
       } else options.onFailed?.(manifest)
     } catch {
       // One damaged or temporarily offline document must not prevent the rest

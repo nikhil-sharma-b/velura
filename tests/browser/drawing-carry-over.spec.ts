@@ -69,3 +69,25 @@ test("neither is one that is not on this device", async ({ page }) => {
   ).toBeVisible(DRAWN)
   await expect.poll(() => told(page)).toEqual([null])
 })
+
+test("one whose photo has lost its original moves, and says what it lost", async ({
+  page,
+}) => {
+  await page.route("https://account.test/**", (route) =>
+    route.fulfill({ json: {} })
+  )
+  await page.goto(PAGE)
+  await page.evaluate(() => window.keepDrawing("local-one", "Gull"))
+  await page.goto(PAGE)
+
+  await expect(
+    page.getByText("Your local drawing is now in your library.")
+  ).toBeVisible(DRAWN)
+  const lost = page.locator("[data-sonner-toast][data-type=error]")
+  await expect(lost).toHaveText(
+    "“local-one” moved without the original of Gull, so that photo can’t be resized."
+  )
+  // It stays, as it cannot be had back.
+  await page.keyboard.press("Escape")
+  await expect(lost).toBeHidden()
+})

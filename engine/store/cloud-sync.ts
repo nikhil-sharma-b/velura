@@ -618,8 +618,23 @@ export async function hydrateFromRemote(options: {
   }))
 
   // The originals the tree names (06), so a document opened on a second
-  // machine can be moved and scaled there, not only looked at.
-  const assets = structureAssets(meta.structure)
+  // machine can be moved and scaled there, not only looked at. One already on
+  // this device is not fetched again: same content addressing, same rule as
+  // the tiles below. One that never reached the account, the device it was
+  // placed on having lost it, is not asked for: the painting opens with the
+  // picture as its tiles have it, which cannot be moved.
+  const named = structureAssets(meta.structure)
+  const absent = (
+    await Promise.all(
+      named.map(async (asset) =>
+        (await options.local.readAsset(asset.id)) ? null : asset.id
+      )
+    )
+  ).filter((id): id is string => id !== null)
+  const neverSent = new Set(
+    absent.length > 0 ? await options.remote.missingHashes(absent) : []
+  )
+  const assets = named.filter((asset) => !neverSent.has(asset.id))
   const manifest: DocumentManifest = {
     version: 1,
     id: options.documentId,
@@ -657,15 +672,7 @@ export async function hydrateFromRemote(options: {
       : []
   )
 
-  // An original this device already holds is not fetched again: same content
-  // addressing, same rule as the tiles above.
-  const neededAssets = (
-    await Promise.all(
-      assets.map(async (asset) =>
-        (await options.local.readAsset(asset.id)) ? null : asset.id
-      )
-    )
-  ).filter((id): id is string => id !== null)
+  const neededAssets = absent.filter((id) => !neverSent.has(id))
   const urlByAsset = new Map(
     neededAssets.length > 0
       ? (await options.remote.presignAssetDownloads(neededAssets)).map(
