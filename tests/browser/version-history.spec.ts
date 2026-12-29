@@ -165,6 +165,30 @@ test("a previewed version is on the canvas until Back to now", async ({
   await expect(historyPanel(page)).toBeVisible()
 })
 
+test("what was undone before a preview can still be redone after it", async ({
+  page,
+}) => {
+  await openHistory(page)
+  await undoButton(page).click()
+  await expectStrokes(page, ["earlier"])
+  await undoButton(page).click()
+  await expectStrokes(page, [])
+  const redo = page.getByRole("button", { name: "Redo" })
+  await expect(redo).not.toHaveAttribute("aria-disabled", "true")
+
+  await previewEarlier(page)
+  await expect(redo).toHaveAttribute("aria-disabled", "true")
+  await backToNow(page).click()
+  await expectStrokes(page, [])
+
+  await redo.click()
+  await expectStrokes(page, ["earlier"])
+  await redo.click()
+  await expectStrokes(page, ["earlier", "later"])
+  // Only the steps there were: the version is not there to be redone.
+  await expect(redo).toHaveAttribute("aria-disabled", "true")
+})
+
 test("closing the history during a preview brings the painting back", async ({
   page,
 }) => {

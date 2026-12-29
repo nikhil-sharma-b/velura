@@ -1871,9 +1871,9 @@ export interface Engine {
    */
   restorePoints(): Promise<readonly RestorePoint[]>
   /**
-   * Puts the document back to how it looked at a restore point, as a single
-   * undoable step (D9): the artist can look at an earlier state and take the
-   * look back, which is what makes previewing one safe. One on trial already
+   * Puts the document back to how it looked at a restore point, on trial
+   * (D9): no step of history, so the artist can look at an earlier state and
+   * take the look back with undo and redo as they were. One on trial already
    * goes back first, once this one is known to have come. Answers false where
    * there is nothing to restore from, or where this session is not allowed to
    * write over what it read, and rejects where the version can't be fetched;
@@ -1892,9 +1892,9 @@ export interface Engine {
    */
   keepRestore(): Promise<{ synced: boolean }>
   /**
-   * Takes back the last restore, where it is still the top step. This is what
-   * makes looking at an old state safe: the caller does not have to know how
-   * many entries a restore costs, or whether history has moved since.
+   * Takes back the restore on trial, where nothing has been recorded over it.
+   * This is what makes looking at an old state safe: undo and redo come back
+   * as they were, and neither puts the version back.
    */
   revertRestore(): Promise<boolean>
   /**
@@ -2075,13 +2075,8 @@ export function createEngine(
   let persistence: DocumentPersistence | undefined
   let documents: DocumentStore | undefined
   let cloudSync: CloudSync | undefined
-  /**
-   * The history step the last restore made, by identity. Whether it is still
-   * the step undo would reach is the whole of what "this preview is still
-   * reversible" means — and asked by identity rather than by depth, because
-   * a depth is fooled by old steps trimmed from the bottom of the stack.
-   */
-  let restoreStep: object | undefined
+  /** Set while `keepRestore` saves the version as the document it now is. */
+  let keepingRestore = false
   /** Set while `revertRestore` takes the trial back through undo. */
   let revertingRestore = false
   /** True from the moment a restore starts writing until it is on trial. */
@@ -2097,9 +2092,8 @@ export function createEngine(
   const previewing = () =>
     openingVersion || revertingRestore || restoreOnTrial()
   /**
-   * Undo and redo are closed with it: "Back to now" is the way out, and an
-   * undo that slipped past would leave the next step landing where the version
-   * stood, mistaken for it.
+   * Undo and redo are closed while a version is on the canvas: history answers
+   * no to both until the version is kept or taken back.
    */
   function publishHistory() {
     const previewingVersion = previewing()
@@ -2110,16 +2104,16 @@ export function createEngine(
     })
   }
   /**
-   * A restore applied but not kept, and still the step one undo takes back.
-   * Nothing saves while one is — not the commit hook, not an idle flush, not
-   * a tab going hidden, not leaving the canvas — because what is on screen is
-   * a look at the past, not the document.
+   * A restore applied but not kept. Nothing saves while one is — not the
+   * commit hook, not an idle flush, not a tab going hidden, not leaving the
+   * canvas — because what is on screen is a look at the past, not the
+   * document.
    */
   function restoreOnTrial(): boolean {
     return applyingRestore || restoreRevertible()
   }
   function restoreRevertible(): boolean {
-    return restoreStep !== undefined && history?.topStep() === restoreStep
+    return !applyingRestore && !keepingRestore && !!history?.trying()
   }
   /**
    * Stored tiles still arriving in the background, by surface and slot.
@@ -2629,7 +2623,6 @@ export function createEngine(
     cloudSync = undefined
     documents = undefined
     doc = undefined
-    restoreStep = undefined
     covered = undefined
     if (snapshot.previewingVersion) publish({ previewingVersion: false })
     contentBounds.clear()
@@ -7299,19 +7292,9 @@ export function createEngine(
           publishEmptiness()
           if (!restored) return
           // Nothing the artist does lands on a version on trial. What was on
-          // its way before it might, a picture still being decoded: the trial
-          // is over then, as undo would take back that step and not the
-          // version, and what is on the canvas is the document.
-          if (
-            restoreStep !== undefined &&
-            !applyingRestore &&
-            !revertingRestore &&
-            history?.topStep() !== restoreStep
-          ) {
-            restoreStep = undefined
-            covered = undefined
-            publishHistory()
-          }
+          // its way before it might, a picture still being decoded: history
+          // keeps the version as a step under that one, the trial is over,
+          // and what is on the canvas is the document.
           if (restoreOnTrial()) {
             publishSyncStatus()
             return
@@ -7692,7 +7675,7 @@ export function createEngine(
     // A graphics device lost on the way has the document started over.
     const gone = () => disposed || history !== past
     if (gone()) return false
-    // Two on trial would take two steps back to the document under them.
+    // One at a time: two on trial would leave no way back past the second.
     if (restoreRevertible()) await engine.revertRestore()
     if (gone()) return false
     covered = under
@@ -7727,23 +7710,18 @@ export function createEngine(
     uploadLayers()
 
     applyingRestore = true
-    past.recordReplacement(
-      "restore",
-      { before, after: structure },
-      replacement,
-      { width: snapshot.width, height: snapshot.height }
-    )
-    try {
-      await past.settle()
-    } finally {
-      applyingRestore = false
-    }
+    past.tryReplacement("restore", { before, after: structure }, replacement, {
+      width: snapshot.width,
+      height: snapshot.height,
+    })
+    // Recorded, and not settled: this cannot fail with the version half on.
+    await past.recorded()
+    applyingRestore = false
     if (gone()) return false
 
     const remaining = structureSurfaceIds(captureStructure(document))
     for (const id of previous) if (!remaining.has(id)) releaseSurface(id)
     applyLayerChange()
-    restoreStep = past.topStep()
     publishHistory()
     return true
   }
@@ -9152,8 +9130,9 @@ export function createEngine(
             break
           }
           if (!history) break
-          // See `publishHistory`: only the revert itself may undo a trial.
-          if (restoreRevertible() && command !== TAKE_BACK) break
+          // See `publishHistory`: only the revert itself may take back a
+          // trial.
+          if (history.trying() && command !== TAKE_BACK) break
           // Undo with an outline half drawn takes back the outline, not the
           // selection step beneath it.
           if (marquee) {
@@ -9198,7 +9177,9 @@ export function createEngine(
           const document = requireDocument()
           const previous = structureSurfaceIds(captureStructure(document))
           let restoredSelection: string | null | undefined
-          const applied = await history[command.type](
+          const applied = await history[
+            command === TAKE_BACK ? "discardTrial" : command.type
+          ](
             (structure) => {
               restoredSelection = structure.selection
               restoreStructure(document, structure)
@@ -9604,20 +9585,18 @@ export function createEngine(
       // The way back from this restore. Not lost to a failure here: the
       // version is still on trial, and the document under it as it was.
       if (restoreRevertible()) await cloudSync?.flushBeforeRestore()
-      // Ended first, because a save refuses while one is on trial; put back
-      // if the save throws, so the preview is still one to keep or take back.
-      const step = restoreStep
-      const under = covered
-      restoreStep = undefined
-      covered = undefined
+      // The trial is lifted for the save, which refuses one, and it is made a
+      // step only after: a save that throws leaves it to keep or take back,
+      // with what could be redone still there.
+      keepingRestore = true
       publishHistory()
       try {
         await this.save()
-      } catch (error) {
-        restoreStep = step
-        covered = under
+        history?.keepTrial()
+        covered = undefined
+      } finally {
+        keepingRestore = false
         publishHistory()
-        throw error
       }
       // A failed upload does not throw — it is reported, and retried by the
       // next flush — so whether this reached the cloud is read back instead.
@@ -9632,7 +9611,6 @@ export function createEngine(
       } finally {
         revertingRestore = false
       }
-      restoreStep = undefined
       covered = undefined
       publishHistory()
       return true
