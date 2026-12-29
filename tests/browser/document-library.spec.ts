@@ -163,6 +163,40 @@ test("documents are cards in four columns, in the account's order", async ({
   })
 })
 
+test("the header fits a phone, from 320 up", async ({ page }) => {
+  await library(page)
+  const parts = [
+    page.getByRole("img", { name: "Velura" }),
+    page.getByRole("heading", { name: "Documents" }),
+    page.getByRole("button", { name: "New document" }),
+    page.getByRole("button", { name: /^Account/ }),
+  ]
+  // Either side of the width where the buttons come down beside the title.
+  for (const width of [320, 390, 439, 440]) {
+    await page.setViewportSize({ width, height: 700 })
+    const boxes = await Promise.all(
+      parts.map(async (part) => (await part.boundingBox())!)
+    )
+    const [, title, create, account] = boxes
+    for (const [at, a] of boxes.entries()) {
+      expect(a.x).toBeGreaterThanOrEqual(28)
+      expect(a.x + a.width).toBeLessThanOrEqual(width - 28)
+      for (const b of boxes.slice(at + 1))
+        expect(
+          a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y
+        ).toBe(true)
+    }
+    expect(account.x + account.width).toBe(width - 28)
+    expect(create.y < title.y).toBe(width < 440)
+    expect(
+      await page.evaluate(() => window.document.documentElement.scrollWidth)
+    ).toBe(width)
+  }
+})
+
 test("the pointer opens a document, or its menu from the corner", async ({
   page,
 }) => {
