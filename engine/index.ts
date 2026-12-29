@@ -6058,6 +6058,21 @@ export function createEngine(
         })
       if (disposed) return true
       stored = await persistence?.load()
+      // An original held here that the account was never sent, as for a
+      // painting carried over before its originals went with it: nothing
+      // else would send it until the next change, so this session does too.
+      const named = meta && stored ? structureAssets(stored.structure) : []
+      if (!cloudBehind && named.length > 0) {
+        const unsent = await remote
+          .missingHashes(named.map((asset) => asset.id))
+          .catch((error) => {
+            onCloudError(error)
+            return []
+          })
+        cloudBehind = (
+          await Promise.all(unsent.map((id) => store.readAsset(id)))
+        ).some(Boolean)
+      }
       inStep = !cloudBehind && !!meta && meta.updatedAt === stored?.updatedAt
     }
     if (!stored || disposed) return true
@@ -9750,7 +9765,9 @@ export function createEngine(
         height: snapshot.height,
         structure: exported,
         surfaces,
-        assets: structureAssets(exported),
+        // One this device has lost cannot be packed, and naming it would
+        // leave the file unreadable.
+        assets: writableAssets(exported),
         updatedAt: Date.now(),
       }
       return encodeVeluraFile(

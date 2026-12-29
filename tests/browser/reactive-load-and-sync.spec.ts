@@ -675,3 +675,82 @@ test("reopening an untouched, synced document uploads nothing", async ({
     )
   ).toBe(versionsAfterSave)
 })
+
+test("opening a painting sends an original the account was never sent", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await openWithCloud(page, documentId)
+  const asset = await page.evaluate(async (id) => {
+    const cloud = window.fakeCloud
+    // As a painting carried over without its originals was: the account has
+    // the tree that names one, and no file for it.
+    const originals = new Set<string>()
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: {
+        remote: {
+          ...cloud.remote,
+          presignAssetUploads: (ids) => {
+            for (const original of ids) originals.add(original)
+            return cloud.remote.presignAssetUploads(ids)
+          },
+          commitFlush: (payload) =>
+            cloud.remote.commitFlush({
+              ...payload,
+              uploaded: payload.uploaded.filter(
+                (blob) => !originals.has(blob.hash)
+              ),
+            }),
+        },
+        idleMs: 60_000,
+      },
+    })
+    await window.engine.dispatch({
+      type: "resize",
+      width: 200,
+      height: 120,
+      devicePixelRatio: 1,
+    })
+    await window.engine.dispatch({ type: "initialize" })
+    await window.engine.dispatch({
+      type: "placeImage",
+      name: "Reference",
+      image: {
+        width: 4,
+        height: 4,
+        pixels: new Uint8ClampedArray(64).fill(255),
+      },
+    })
+    await window.engine.save()
+    window.engine.dispose()
+    return [...originals][0]!
+  }, documentId)
+  const unsent = () =>
+    page.evaluate(
+      async (id) => window.fakeCloud.remote.missingHashes([id]),
+      asset
+    )
+  await page.waitForFunction(() => window.fakeCloud.previewVersion()! >= 1)
+  expect(await unsent()).toEqual([asset])
+
+  await page.evaluate(async (id) => {
+    // The carry-over takes the manifest and leaves the files.
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle("velura")
+    await dir.removeEntry(encodeURIComponent(`documents/${id}`))
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({
+      type: "resize",
+      width: 200,
+      height: 120,
+      devicePixelRatio: 1,
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+
+  await expect.poll(unsent).toEqual([])
+})

@@ -50,6 +50,24 @@ async function report(
   }
 }
 
+/**
+ * A painting that moved without a placed image's original, which was not on
+ * this device to send. It cannot be had back, so it stays until dismissed.
+ */
+function sayWithoutOriginals(
+  id: string,
+  painting: string,
+  layers: readonly string[]
+) {
+  const lost =
+    layers.length === 1
+      ? `the original of ${layers[0]}, so that photo can’t be resized`
+      : `the originals of ${layers.length} photos, so they can’t be resized`
+  toast.error(`“${painting}” moved without ${lost}.`, {
+    id: `carry-original-${id}`,
+  })
+}
+
 /** Runs once after authentication; local manifests themselves are retry state. */
 export function AnonymousMigration({
   first,
@@ -157,8 +175,10 @@ export function AnonymousMigration({
         onConfirmed: () => resetAnonymousDocumentId(),
         first,
         onFailed: ({ id }) => carryingFailed(id),
-        onMoved: ({ id }, documentId) => {
+        onMoved: ({ id, name }, documentId, without) => {
           arrived(id)
+          if (without.length > 0)
+            sayWithoutOriginals(id, name ?? DEFAULT_DOCUMENT_NAME, without)
           if (id !== first) return
           firstMoved = true
           onFirst?.(documentId)

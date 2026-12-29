@@ -32,8 +32,11 @@ declare global {
     answer(): void
     /** Drawings the account turns away, by their ids here. */
     refusedDrawings?: string[]
-    /** Leaves a drawing with nothing on it on this device. */
-    keepDrawing(id: string): Promise<void>
+    /**
+     * Leaves a drawing with nothing on it on this device. `lost` names a
+     * photo in it whose original is not here.
+     */
+    keepDrawing(id: string, lost?: string): Promise<void>
     /** What was said of the painting that is waited for: its id there, or null. */
     toldOfFirst: (string | null)[]
   }
@@ -41,7 +44,7 @@ declare global {
 
 window.accountCalls = []
 window.toldOfFirst = []
-window.keepDrawing = async (id) => {
+window.keepDrawing = async (id, lost) => {
   const layer = `layer-${id}`
   await createDocumentStore(createLocalBlobStore()).save(
     {
@@ -62,6 +65,28 @@ window.keepDrawing = async (id) => {
             visible: true,
             locked: false,
             clip: false,
+            ...(lost && {
+              name: lost,
+              image: true,
+              placed: {
+                // The id the account below says it has never been sent.
+                asset: {
+                  id: "lost-original",
+                  mime: "image/jpeg",
+                  width: 100,
+                  height: 50,
+                },
+                placement: {
+                  x: 0,
+                  y: 0,
+                  width: 100,
+                  height: 50,
+                  rotation: 0,
+                  flipX: false,
+                  flipY: false,
+                },
+              },
+            }),
           },
         ],
         paintingMask: false,
@@ -95,11 +120,18 @@ const account = {
     if (window.heldBrush === brushName(args)) await answered
     return row
   },
-  /** Asked for its textures, and which tiles it lacks: none to lack. */
-  query: async (query: FunctionReference<"query">) =>
-    getFunctionName(query) === "brushes:listTextures"
-      ? (window.accountTextures ?? [])
-      : [],
+  /**
+   * Asked for its textures, and which tiles it lacks: none to lack, but for
+   * an original that is on no device either.
+   */
+  query: async (
+    query: FunctionReference<"query">,
+    args: { hashes?: string[] } = {}
+  ) => {
+    if (getFunctionName(query) === "brushes:listTextures")
+      return window.accountTextures ?? []
+    return args.hashes?.filter((hash) => hash === "lost-original") ?? []
+  },
   /** Asked only where a drawing's picture goes; a test answers there. */
   action: async () => ({ url: "https://account.test/preview", key: "preview" }),
 } as unknown as ConvexReactClient

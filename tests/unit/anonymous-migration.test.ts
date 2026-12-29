@@ -6,8 +6,12 @@ import {
   migrateAnonymousDocuments,
   type AnonymousMigrationRemote,
 } from "../../features/studio/lib/anonymous-migration"
-import type { RemoteIndex } from "../../engine/store/cloud-sync"
+import {
+  hydrateFromRemote,
+  type RemoteIndex,
+} from "../../engine/store/cloud-sync"
 import { emptyStructure } from "./helpers/anonymous-migration-fixtures"
+import { createFakeCloud } from "./helpers/fake-cloud"
 
 const manifest = (id: string, hash: string) => ({
   version: 1 as const,
@@ -317,5 +321,117 @@ describe("anonymous account migration", () => {
     expect(committed).toEqual(["cloud-local-one"])
     expect(told).toEqual(["cloud-local-one"])
     expect(uploads).toContain("put:preview-cloud-local-one")
+  })
+})
+
+describe("a carried painting with placed images", () => {
+  const photo = new Uint8Array([255, 216, 255, 224])
+  const asset = (id: string) => ({
+    id,
+    mime: "image/jpeg",
+    width: 100,
+    height: 50,
+  })
+
+  const placed = (id: string, name: string) => ({
+    ...emptyStructure(id).layers[0]!,
+    name,
+    image: true,
+    placed: {
+      asset: asset(id),
+      placement: {
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+      },
+    },
+  })
+
+  /** A painting with two photos in it, one of them in a group. */
+  const painting = {
+    ...manifest("local-one", "hash-1"),
+    structure: {
+      ...emptyStructure("local-one"),
+      layers: [
+        placed("photo-1", "Harbour"),
+        {
+          ...emptyStructure("group").layers[0]!,
+          kind: "group" as const,
+          children: [placed("photo-2", "Gull")],
+        },
+      ],
+    },
+    assets: [asset("photo-1"), asset("photo-2")],
+  }
+
+  /** Carries it, from a device that still holds the originals `held` names. */
+  async function carry(held: string[], cloud = createFakeCloud()) {
+    const blobs = createMemoryBlobStore()
+    await createDocumentStore(blobs).save(
+      { ...painting, assets: held.map(asset) },
+      async () => new Uint16Array([1]),
+      async () => photo
+    )
+    const without: (readonly string[])[] = []
+    const result = await migrateAnonymousDocuments({
+      blobs,
+      remote: {
+        claimDocument: async () => "cloud-one",
+        forDocument: () => cloud.remote,
+      },
+      put: cloud.put,
+      onMoved: (_, __, layers) => without.push(layers),
+    })
+    return { result, without, cloud }
+  }
+
+  /** Opens it on a device that has never seen it. */
+  async function openElsewhere(cloud: ReturnType<typeof createFakeCloud>) {
+    const local = createDocumentStore(createMemoryBlobStore())
+    const opened = await hydrateFromRemote({
+      documentId: "cloud-one",
+      remote: cloud.remote,
+      local,
+      get: cloud.get,
+    })
+    return { local, opened }
+  }
+
+  test("takes their originals with it", async () => {
+    const { result, without, cloud } = await carry(["photo-1", "photo-2"])
+    expect(result).toEqual({ migrated: 1, remaining: 0 })
+    expect(without).toEqual([[]])
+
+    const { local, opened } = await openElsewhere(cloud)
+    expect(opened?.assets).toEqual([asset("photo-1"), asset("photo-2")])
+    expect(await local.readAsset("photo-1")).toEqual(photo)
+    expect(await local.readAsset("photo-2")).toEqual(photo)
+  })
+
+  test("moves without one this device has lost, names it, and still opens", async () => {
+    const { result, without, cloud } = await carry(["photo-1"])
+    expect(result).toEqual({ migrated: 1, remaining: 0 })
+    expect(without).toEqual([["Gull"]])
+
+    const { local, opened } = await openElsewhere(cloud)
+    expect(opened?.assets).toEqual([asset("photo-1")])
+    expect(await local.readAsset("photo-1")).toEqual(photo)
+    expect(await local.readAsset("photo-2")).toBeNull()
+    // The tree still names it, for a device that may hold it.
+    expect(opened?.structure).toEqual(painting.structure)
+    expect(await local.readTile("hash-1")).not.toBeNull()
+  })
+
+  test("has lost nothing where the account already holds the original", async () => {
+    const cloud = createFakeCloud()
+    await cloud.put("put:photo-2", photo)
+    const { without } = await carry(["photo-1"], cloud)
+    expect(without).toEqual([[]])
+    const { local } = await openElsewhere(cloud)
+    expect(await local.readAsset("photo-2")).toEqual(photo)
   })
 })

@@ -250,3 +250,51 @@ test("a document keeps its stored size when opened in a smaller window", async (
   expect(isInk(reopened, { x: 70, y: 60 })).toBe(true)
   expect(reopened).not.toEqual(marked)
 })
+
+test("a painting that has lost a placed image's original still exports", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await openDocument(page, documentId)
+  const asset = await page.evaluate(async () => {
+    await window.engine.dispatch({
+      type: "placeImage",
+      name: "Reference",
+      image: {
+        width: 4,
+        height: 4,
+        pixels: new Uint8ClampedArray(64).fill(255),
+      },
+    })
+    await window.engine.save()
+    const snapshot = window.engine.getSnapshot()
+    const photo = snapshot.layers.find(
+      (layer) => layer.id === snapshot.activeLayerId
+    )!
+    return photo.kind === "raster" ? photo.placed!.asset.id : ""
+  })
+  // As a device that lost the file, or never had it, holds the painting.
+  await page.evaluate(async (id) => {
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle("velura")
+    await dir.removeEntry(encodeURIComponent(`assets/${id}`))
+  }, asset)
+
+  await page.reload()
+  await openDocument(page, documentId)
+  const reopened = await page.evaluate(async () => {
+    const engine = window.engine
+    const photo = () => {
+      const layer = engine
+        .getSnapshot()
+        .layers.find((found) => found.name === "Reference")!
+      if (layer.kind !== "raster") throw new Error("Not a photo.")
+      return layer
+    }
+    const movable = !!photo().placed
+    await engine.importDocument(await engine.exportDocument())
+    return { movable, image: photo().image }
+  })
+
+  expect(reopened).toEqual({ movable: false, image: true })
+})
