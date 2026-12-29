@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from "@playwright/test"
+import { ConvexError } from "convex/values"
 
 /**
  * An account made up in the browser, which answers for the deployment on the
@@ -149,7 +150,10 @@ export async function fakeAccount(
             return { ...said, type: "QueryUpdated", value }
           } catch (error) {
             const errorMessage = String(error)
-            return { ...said, type: "QueryFailed", errorMessage }
+            // What a `ConvexError` carries reaches the page; nothing else does.
+            const errorData =
+              error instanceof ConvexError ? error.data : undefined
+            return { ...said, type: "QueryFailed", errorMessage, errorData }
           }
         })
       )

@@ -13,7 +13,12 @@ export async function generateMetadata({
 }: SharePageProps): Promise<Metadata> {
   const { token } = await params
   const share = await getPublicShare(token)
-  if (share === null) return { title: `Unavailable | ${APP_NAME}` }
+  if (share === null) {
+    return {
+      title: `Unavailable | ${APP_NAME}`,
+      robots: { index: false, follow: false },
+    }
+  }
 
   const requestHeaders = await headers()
   const host =

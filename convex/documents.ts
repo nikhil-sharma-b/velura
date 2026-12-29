@@ -12,6 +12,7 @@ import {
 import {
   canvasSizeProblem,
   DEFAULT_DOCUMENT_NAME,
+  DOCUMENT_MISSING,
   duplicateName,
   normaliseDocumentName,
 } from "./lib/documents"
@@ -43,7 +44,7 @@ export async function requireOwnDocument(
   const userId = await requireUserId(ctx)
   const document = await ctx.db.get(documentId)
   if (document === null || document.ownerId !== userId) {
-    throw new ConvexError("That document does not exist.")
+    throw new ConvexError(DOCUMENT_MISSING)
   }
   return document
 }
@@ -64,8 +65,12 @@ export const list = query({
 })
 
 export const get = query({
-  args: { documentId: v.id("documents") },
-  handler: async (ctx, { documentId }) => {
+  // Text, not an id: the page passes what is in its address, and one that names
+  // no document is answered as a painting that is not there.
+  args: { documentId: v.string() },
+  handler: async (ctx, args) => {
+    const documentId = ctx.db.normalizeId("documents", args.documentId)
+    if (documentId === null) throw new ConvexError(DOCUMENT_MISSING)
     const document = await requireOwnDocument(ctx, documentId)
     // The tree as a session reads it: scenes back inside their layers (20).
     return document.structure === undefined

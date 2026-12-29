@@ -1,17 +1,15 @@
-import Link from "next/link"
+import { ErrorPage, OpenVelura } from "@/components/error-page"
+import { LinkUnavailableIllustration } from "@/components/error-illustrations"
 
-import { Button } from "@/components/ui/button"
-
+/** An unknown link and a stopped one look the same: a guess learns nothing. */
 export default function ShareNotFound() {
   return (
-    <main className="mx-auto flex min-h-svh max-w-sm flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="text-page-title">This shared work is unavailable</h1>
-      <p className="text-muted-foreground">
-        The link may have been revoked by its artist.
-      </p>
-      <Button asChild>
-        <Link href="/">Open Velura</Link>
-      </Button>
-    </main>
+    <ErrorPage
+      picture={<LinkUnavailableIllustration />}
+      title="This shared painting isn't available."
+      body="The artist may have stopped sharing it, or the link is incomplete."
+    >
+      <OpenVelura />
+    </ErrorPage>
   )
 }
