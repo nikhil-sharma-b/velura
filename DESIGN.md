@@ -359,7 +359,7 @@ From the note of the same name on Studio — empty paper (frames 38a–38l, 38o,
 
 ### Document library (12, 28)
 
-1. The library is its own screen (the SquaresFour icon top-left of the studio opens it). Documents are a 4-column grid of 4:3 thumbnails, most recently edited first. Name in label 13, then "Edited … · width × height" in meta 12. A document without a preview shows "Blank canvas" (the code's words).
+1. The library is its own screen (the SquaresFour icon top-left of the studio opens it). Documents are a 4-column grid of 4:3 thumbnails, most recently edited first. Name in label 13, then "Edited … · width × height" in meta 12. A document without a preview shows "Blank canvas" (the code's words). On a phone (under 440 wide, which no frame draws) New document and the avatar go up to the logo's line, at the right margin, and the title starts 8 lower.
 2. Pressing a card darkens the thumbnail and insets it by 4 px (12q). Hover a card: a More actions button (DotsThree) appears in the thumbnail's top-right corner. Click the thumbnail to open the document. The keyboard focuses whole cards (the vermilion ring, 2px with a 2px gap, goes round the thumbnail); Enter opens, F2 renames, ⌘D duplicates, ⌫ asks to delete, Shift+F10 or the context key opens the menu.
 3. Card menu: Open, Rename, Duplicate, Copy share link, Delete. Share link reuses ticket 11's create-and-copy; signed out it is hidden (ticket 13).
 4. Rename happens in place: the name becomes a field of the same height, its text selected, with ↵ Save and Esc Cancel as key hints under it. Enter saves, Esc puts the old name back, clicking away saves. A blank name becomes "Untitled" (normaliseDocumentName). Nothing else on the card moves.
