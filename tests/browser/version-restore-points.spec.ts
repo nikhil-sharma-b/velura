@@ -127,32 +127,160 @@ test("a flush writes a restore point, and restoring one brings back the earlier 
   expect(await painted(page, 30, 90)).toBe(false)
 })
 
-test("a restore is one undo step, so previewing an old state is reversible", async ({
+test("looking at a version leaves undo and redo as they were", async ({
   page,
 }) => {
   const origin = await openWithCloud(page, newId())
   await paint(page, origin, 30)
   await page.evaluate(() => window.engine.save())
   const [earlier] = await restorePoints(page)
+  await paint(page, origin, 60)
   await paint(page, origin, 90)
+  const dispatch = (type: "undo" | "redo") =>
+    page.evaluate((type) => window.engine.dispatch({ type }), type)
+  await dispatch("undo")
+  await dispatch("undo")
 
-  const steps = await page.evaluate(() => window.engine.historyUsage().steps)
+  const history = () =>
+    page.evaluate(() => {
+      const { canUndo, canRedo } = window.engine.getSnapshot()
+      return { canUndo, canRedo, steps: window.engine.historyUsage().steps }
+    })
+  const before = await history()
+  expect(before).toMatchObject({ canRedo: true })
+
   await page.evaluate(
     (versionId) => window.engine.restoreVersion(versionId as string),
     earlier!.id
   )
-  expect(await page.evaluate(() => window.engine.historyUsage().steps)).toBe(
-    steps + 1
+  expect(await history()).toEqual({
+    canUndo: false,
+    canRedo: false,
+    steps: before.steps,
+  })
+  // Back to now.
+  await revert(page)
+  await expect.poll(history).toEqual(before)
+
+  await dispatch("redo")
+  expect(await painted(page, 30, 60)).toBe(true)
+  await dispatch("redo")
+  expect(await painted(page, 30, 90)).toBe(true)
+  // Those steps and nothing else: the version is not one of them.
+  expect(await history()).toMatchObject({ canRedo: false })
+  await dispatch("redo")
+  expect(await painted(page, 30, 90)).toBe(true)
+})
+
+test("an undone layer and its shape are redone after a version that had them", async ({
+  page,
+}) => {
+  const origin = await openWithCloud(page, newId())
+  await paint(page, origin, 30)
+  const steps = () => page.evaluate(() => window.engine.historyUsage().steps)
+  const layers = () =>
+    page.evaluate(() => window.engine.getSnapshot().layers.length)
+  const dispatch = (type: "undo" | "redo") =>
+    page.evaluate((type) => window.engine.dispatch({ type }), type)
+  const before = await layers()
+  const paintLayer = await page.evaluate(
+    () => window.engine.getSnapshot().activeLayerId
   )
 
-  // Taken back the way "Back to now" does it: a plain undo is refused while
-  // a preview is on trial (see the undo-waits-out-a-preview test).
-  await page.evaluate(() => window.engine.revertRestore())
+  const id = await page.evaluate(async () => {
+    await window.engine.dispatch({ type: "addVectorLayer" })
+    return window.engine.getSnapshot().activeLayerId
+  })
+  await page.evaluate(
+    (id) =>
+      window.engine.dispatch({
+        type: "editVectorLayer",
+        id,
+        commands: [
+          {
+            type: "add",
+            object: {
+              id: "square",
+              geometry: {
+                kind: "rect",
+                x: 20,
+                y: 70,
+                width: 40,
+                height: 30,
+              },
+              transform: [1, 0, 0, 1, 0, 0],
+              style: {
+                fill: { color: "#000000", opacity: 1, rule: "nonzero" },
+                stroke: null,
+              },
+            },
+          },
+        ],
+      }),
+    id
+  )
+  await expect.poll(steps).toBe(3)
+  await page.evaluate(
+    (id) => window.engine.dispatch({ type: "selectLayer", id }),
+    paintLayer
+  )
+  await paint(page, origin, 50)
+  await page.evaluate(() => window.engine.save())
+  const [withShape] = await restorePoints(page)
+  await dispatch("undo")
+  await dispatch("undo")
+  await dispatch("undo")
+  expect(await layers()).toBe(before)
 
-  // The work the restore covered is back, and so is the restore, by redo.
-  expect(await painted(page, 30, 90)).toBe(true)
-  await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
-  expect(await painted(page, 30, 90)).toBe(false)
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    withShape!.id
+  )
+  expect(await painted(page, 40, 85)).toBe(true)
+  expect(await revert(page)).toBe(true)
+  expect(await layers()).toBe(before)
+  expect(await painted(page, 40, 85)).toBe(false)
+
+  // Step by step: the version itself would bring the last stroke at once.
+  await dispatch("redo")
+  await dispatch("redo")
+  expect(await layers()).toBe(before + 1)
+  expect(await painted(page, 40, 85)).toBe(true)
+  expect(await painted(page, 30, 50)).toBe(false)
+  await dispatch("redo")
+  expect(await painted(page, 30, 50)).toBe(true)
+  expect(await painted(page, 30, 30)).toBe(true)
+})
+
+test("looking at the painting as it is takes nothing back with it", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  const current = await flushedPoint(page, origin)
+  const steps = () => page.evaluate(() => window.engine.historyUsage().steps)
+  const before = await steps()
+
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    current.id
+  )
+  expect(await canRevert(page)).toBe(true)
+  expect(await revert(page)).toBe(true)
+
+  expect(await steps()).toBe(before)
+  expect(await painted(page, 30, 30)).toBe(true)
+
+  // Nor with nothing drawn since it was opened, when there is no step at all.
+  await reopen(page, documentId)
+  await page.evaluate(
+    (versionId) => window.engine.restoreVersion(versionId as string),
+    current.id
+  )
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().previewingVersion)
+  ).toBe(true)
+  expect(await revert(page)).toBe(true)
   expect(await painted(page, 30, 30)).toBe(true)
 })
 
@@ -289,7 +417,7 @@ test("a preview takes no paint, and nothing else that changes the document", asy
   expect(await painted(page, 30, 30)).toBe(true)
   expect(await steps()).toBe(before)
 
-  // So there is always one step to take back, and it is the preview's.
+  // So there is always one thing to take back, and it is the preview.
   expect(await revert(page)).toBe(true)
   expect(await previewing()).toBe(false)
   expect(await painted(page, 30, 90)).toBe(true)
@@ -297,7 +425,7 @@ test("a preview takes no paint, and nothing else that changes the document", asy
   expect(await painted(page, 30, 60)).toBe(true)
 })
 
-test("previewing a second point leaves one step over the artist's work, not two", async ({
+test("previewing a second point leaves one to take back, not two", async ({
   page,
 }) => {
   const origin = await openWithCloud(page, newId())
@@ -320,7 +448,7 @@ test("previewing a second point leaves one step over the artist's work, not two"
   )
 
   expect(await page.evaluate(() => window.engine.historyUsage().steps)).toBe(
-    own + 1
+    own
   )
   expect(await painted(page, 30, 60)).toBe(true)
 

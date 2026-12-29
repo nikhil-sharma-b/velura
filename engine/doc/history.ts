@@ -171,13 +171,14 @@ export interface DocumentHistory {
     options?: OperationPixels
   ): void
   /**
-   * Puts a whole stored state back as one step: every surface named becomes
-   * exactly the tiles given, every surface not named is emptied, and the tree
-   * moves with them. This is what a version restore point is applied through
-   * (§9.4) — one entry, so the artist can take the restore back the way they
-   * take back a stroke.
+   * Puts a whole stored state on the canvas on trial: every surface named
+   * becomes exactly the tiles given, every surface not named is emptied, and
+   * the tree moves with them. This is what a version restore point is applied
+   * through (§9.4). It is no step until kept, so that looking leaves undo and
+   * redo as they were, and both are closed while it is in hand. A step
+   * recorded over it keeps it first.
    */
-  recordReplacement(
+  tryReplacement(
     label: string,
     structure: { before: DocumentStructure; after: DocumentStructure },
     surfaces: readonly {
@@ -186,6 +187,21 @@ export interface DocumentHistory {
     }[],
     canvas: { width: number; height: number }
   ): void
+  /**
+   * Makes what is on trial one step, which is then taken back the way a
+   * stroke is. As any step, it ends what could be redone.
+   */
+  keepTrial(): void
+  /**
+   * Puts back what the trial stands over, leaving undo and redo as they were.
+   * Answers false with nothing on trial.
+   */
+  discardTrial(
+    applyStructure: (structure: DocumentStructure) => void,
+    applyScenes?: ApplyScenes
+  ): Promise<boolean>
+  /** Whether something is on trial. */
+  trying(): boolean
   undo(
     applyStructure: (structure: DocumentStructure) => void,
     applyScenes?: ApplyScenes
@@ -199,12 +215,6 @@ export interface DocumentHistory {
   depth(): number
   /** Steps that can still be taken back, which is where the cursor sits. */
   stepsBack(): number
-  /**
-   * The step undo would take back next, as an opaque identity: the same
-   * object for as long as that step exists, whatever is trimmed from the
-   * bottom of the stack or pushed and undone above it.
-   */
-  topStep(): object | undefined
   /** How many of the steps that can be taken back are wet strokes. */
   wetSteps(): number
   /** Bytes of the wet copies history is holding, which are GPU memory. */
@@ -328,6 +338,11 @@ export function createDocumentHistory(options: {
    * instead of two.
    */
   const index = new Map<string, Map<string, string>>()
+  /**
+   * The replacement on the canvas that is no step yet. It claims the tiles of
+   * both its sides, as the stack does for a step.
+   */
+  let trial: UndoEntry | undefined
   /** Recording is serialized: a readback must not overtake the step after it. */
   let queue: Promise<void> = Promise.resolve()
   /**
@@ -376,19 +391,30 @@ export function createDocumentHistory(options: {
   }
 
   /**
+   * A command that left the document exactly as it found it is not a step: a
+   * slider nudged back to where it started must not cost an undo.
+   */
+  function isEmpty(entry: UndoEntry) {
+    return (
+      entry.surfaces.every((surface) => surface.tiles.length === 0) &&
+      !entry.scenes?.some((change) => change.forward.length > 0) &&
+      (!entry.structure ||
+        sameStructure(entry.structure.before, entry.structure.after))
+    )
+  }
+
+  /**
    * Pushes a step and lets go of the references recording was holding on the
    * pixels it displaced. The stack takes its own on the way in, so a tile the
    * document no longer shows survives exactly as long as a step names it.
    */
   function pushEntry(entry: UndoEntry) {
-    // A command that left the document exactly as it found it is not a step:
-    // a slider nudged back to where it started must not cost an undo.
-    const empty =
-      entry.surfaces.every((surface) => surface.tiles.length === 0) &&
-      !entry.scenes?.some((change) => change.forward.length > 0) &&
-      (!entry.structure ||
-        sameStructure(entry.structure.before, entry.structure.after))
-    if (!empty) stack.push(entry)
+    const empty = isEmpty(entry)
+    if (!empty) {
+      // What was recorded over a trial is on top of it: it is the document.
+      keepTrial()
+      stack.push(entry)
+    }
     for (const surface of entry.surfaces)
       for (const tile of surface.tiles)
         if (tile.before) store.release(tile.before)
@@ -396,6 +422,25 @@ export function createDocumentHistory(options: {
       options.onChange?.()
       options.onCommit?.()
     }
+  }
+
+  /** Lets go of the claims a trial holds on its tiles. */
+  function releaseTrial(entry: UndoEntry) {
+    for (const surface of entry.surfaces)
+      for (const tile of surface.tiles) {
+        if (tile.before) store.release(tile.before)
+        if (tile.after) store.release(tile.after)
+      }
+  }
+
+  function keepTrial() {
+    const entry = trial
+    if (!entry) return
+    trial = undefined
+    // Before the claims are let go: the stack takes its own on the way in.
+    if (!isEmpty(entry)) stack.push(entry)
+    releaseTrial(entry)
+    options.onChange?.()
   }
 
   /** Every tile a surface currently holds, as an entry that empties it. */
@@ -607,6 +652,7 @@ export function createDocumentHistory(options: {
         throw new Error("A wet stroke needs the wet fields to restore it to.")
       enqueue(
         () => {
+          keepTrial()
           stack.push({
             label,
             surfaces: [],
@@ -640,8 +686,9 @@ export function createDocumentHistory(options: {
         if (stack.dropWet()) options.onChange?.()
       })
     },
-    recordReplacement(label, structure, surfaces, canvas) {
-      enqueue(async () => {
+    tryReplacement(label, structure, surfaces, canvas) {
+      enqueue(async (stillCurrent) => {
+        keepTrial()
         const named = new Set(surfaces.map((surface) => surface.surfaceId))
         // A surface the stored state does not have is not left as it was:
         // "how the document looked then" has to mean the layers too, or a
@@ -655,9 +702,16 @@ export function createDocumentHistory(options: {
 
         const entry: UndoEntry = { label, surfaces: changes, structure }
         // The index is already where the entry says it should be, so only the
-        // GPU needs telling; `pushEntry` then drops the claims recording took.
+        // GPU needs telling.
         await writePixels(entry, "after")
-        pushEntry(entry)
+        // Recording holds the side displaced; the trial holds the other too.
+        for (const surface of changes)
+          for (const tile of surface.tiles)
+            if (tile.after) store.retain(tile.after)
+        if (!stillCurrent()) return releaseTrial(entry)
+        trial = entry
+        options.onChange?.()
+        options.onCommit?.()
       })
     },
     recordOperation(label, structure, operation) {
@@ -707,6 +761,7 @@ export function createDocumentHistory(options: {
         // is where undoing the whole run has to land.
         if (
           key &&
+          !trial &&
           surfaces.length === 0 &&
           stack.extendTop(key, structure.after, scenes)
         )
@@ -720,8 +775,24 @@ export function createDocumentHistory(options: {
         })
       })
     },
+    keepTrial,
+    async discardTrial(applyStructure, applyScenes) {
+      await recorded()
+      const entry = trial
+      if (!entry) return false
+      trial = undefined
+      if (entry.structure) applyStructure(entry.structure.before)
+      if (entry.scenes) applyScenes?.(entry.scenes, "undo")
+      await applyPixels(entry, "before")
+      releaseTrial(entry)
+      options.onChange?.()
+      options.onCommit?.()
+      return true
+    },
+    trying: () => !!trial,
     async undo(applyStructure, applyScenes) {
       await recorded()
+      if (trial) return false
       const entry = stack.undo()
       if (!entry) return false
       if (entry.wet) {
@@ -741,6 +812,7 @@ export function createDocumentHistory(options: {
     },
     async redo(applyStructure, applyScenes) {
       await recorded()
+      if (trial) return false
       const entry = stack.redo()
       if (!entry) return false
       if (entry.wet) {
@@ -766,11 +838,10 @@ export function createDocumentHistory(options: {
       })),
     occupiedTiles: (surfaceId) =>
       [...(index.get(surfaceId)?.keys() ?? [])].map(tileCoordFromKey),
-    canUndo: () => stack.canUndo(),
-    canRedo: () => stack.canRedo(),
+    canUndo: () => !trial && stack.canUndo(),
+    canRedo: () => !trial && stack.canRedo(),
     depth: () => stack.depth(),
     stepsBack: () => stack.stepsBack(),
-    topStep: () => stack.top(),
     wetSteps: () => stack.wetSteps(),
     wetBytes: () => stack.wetBytes(),
     recorded,
@@ -780,6 +851,8 @@ export function createDocumentHistory(options: {
     clear() {
       generation++
       stack.clear()
+      if (trial) releaseTrial(trial)
+      trial = undefined
       for (const [surfaceId, tiles] of index)
         for (const [key] of tiles) setTile(surfaceId, key, undefined)
       index.clear()

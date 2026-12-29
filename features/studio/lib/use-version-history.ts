@@ -63,9 +63,9 @@ export type VersionHistory = State &
 
 /**
  * The way back into the document's own past (§9.4): its restore points, and
- * the one being looked at. A version is applied by the engine as one step on
- * trial, so the artist looks at the real thing at full size; restoring keeps
- * it, and everything else takes it back.
+ * the one being looked at. A version is applied by the engine on trial, so the
+ * artist looks at the real thing at full size; restoring keeps it, as one step
+ * to undo, and everything else takes it back.
  */
 export function useVersionHistory({
   engine,

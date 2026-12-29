@@ -617,7 +617,7 @@ describe("restoring a stored state", () => {
     })
     await history.settle()
 
-    history.recordReplacement(
+    history.tryReplacement(
       "restore",
       { before: structure, after: structure },
       [{ surfaceId, tiles: [{ x: 0, y: 0, texels: filled(11) }] }],
@@ -630,7 +630,7 @@ describe("restoring a stored state", () => {
     expect(surfaces.read(surfaceId, { x: 1, y: 0 })).toBeNull()
   })
 
-  test("the restore is one undo step, so the artist can take it back", async () => {
+  test("a kept restore is one undo step, so the artist can take it back", async () => {
     const { surfaces, history, structure, surfaceId } = paintedDocument()
     history.recordUpload(
       surfaceId,
@@ -642,13 +642,16 @@ describe("restoring a stored state", () => {
     await history.settle()
     const stepsBefore = history.stepsBack()
 
-    history.recordReplacement(
+    history.tryReplacement(
       "restore",
       { before: structure, after: structure },
       [{ surfaceId, tiles: [{ x: 0, y: 0, texels: filled(11) }] }],
       CANVAS
     )
     await history.settle()
+    // Only looked at so far.
+    expect(history.stepsBack()).toBe(stepsBefore)
+    history.keepTrial()
     expect(history.stepsBack()).toBe(stepsBefore + 1)
 
     expect(await history.undo(() => {})).toBe(true)
@@ -669,7 +672,7 @@ describe("restoring a stored state", () => {
     )
     await history.settle()
 
-    history.recordReplacement(
+    history.tryReplacement(
       "restore",
       { before: structure, after: structure },
       [{ surfaceId, tiles: [{ x: 0, y: 0, texels: filled(11) }] }],
@@ -691,7 +694,7 @@ describe("restoring a stored state", () => {
     history.recordUpload(added, [{ x: 0, y: 0, texels: filled(44) }], CANVAS)
     await history.settle()
 
-    history.recordReplacement(
+    history.tryReplacement(
       "restore",
       { before: captureStructure(document), after: structure },
       [{ surfaceId: kept, tiles: [{ x: 0, y: 0, texels: filled(11) }] }],
@@ -716,15 +719,90 @@ describe("restoring a stored state", () => {
     await history.settle()
     const stepsBefore = history.stepsBack()
 
-    history.recordReplacement(
+    history.tryReplacement(
       "restore",
       { before: structure, after: structure },
       [{ surfaceId, tiles: [{ x: 0, y: 0, texels: filled(11) }] }],
       CANVAS
     )
     await history.settle()
+    // Still on trial, with nothing under it to take back by mistake.
+    expect(history.trying()).toBe(true)
+    history.keepTrial()
 
+    expect(history.trying()).toBe(false)
     expect(history.stepsBack()).toBe(stepsBefore)
+  })
+
+  /** Two strokes with the second undone, and a version of 33 on trial. */
+  async function onTrialOverAnUndoneStroke() {
+    const painting = paintedDocument()
+    const { surfaces, history, structure, surfaceId } = painting
+    for (const value of [11, 22]) {
+      surfaces.paint(surfaceId, ORIGIN, value)
+      history.recordStroke(surfaceId, wholeTile(ORIGIN))
+      // Read back before the next one paints over it.
+      await history.settle()
+    }
+    await history.undo(() => {})
+    const held = history.store.count()
+    history.tryReplacement(
+      "restore",
+      { before: structure, after: structure },
+      [{ surfaceId, tiles: [{ ...ORIGIN, texels: filled(33) }] }],
+      CANVAS
+    )
+    await history.settle()
+    return { ...painting, held }
+  }
+
+  test("a restore on trial closes undo and redo, and taking it back leaves them as they were", async () => {
+    const { surfaces, history, surfaceId, held } =
+      await onTrialOverAnUndoneStroke()
+    expect(history.canUndo()).toBe(false)
+    expect(history.canRedo()).toBe(false)
+    expect(await history.undo(() => {})).toBe(false)
+    expect(await history.redo(() => {})).toBe(false)
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(33))
+
+    expect(await history.discardTrial(() => {})).toBe(true)
+
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(11))
+    // Nothing of the version is left behind.
+    expect(history.store.count()).toBe(held)
+    expect(history.stepsBack()).toBe(1)
+    expect(await history.redo(() => {})).toBe(true)
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(22))
+    // And the version is not there to be redone.
+    expect(history.canRedo()).toBe(false)
+    expect(await history.discardTrial(() => {})).toBe(false)
+  })
+
+  test("a kept restore ends what could be redone, as any step does", async () => {
+    const { surfaces, history, surfaceId } = await onTrialOverAnUndoneStroke()
+
+    history.keepTrial()
+
+    expect(history.canRedo()).toBe(false)
+    await history.undo(() => {})
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(11))
+    await history.redo(() => {})
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(33))
+  })
+
+  test("a step recorded over a restore on trial keeps it under that step", async () => {
+    const { surfaces, history, surfaceId } = await onTrialOverAnUndoneStroke()
+
+    surfaces.paint(surfaceId, ORIGIN, 44)
+    history.recordStroke(surfaceId, wholeTile(ORIGIN))
+    await history.settle()
+
+    expect(history.trying()).toBe(false)
+    expect(history.stepsBack()).toBe(3)
+    await history.undo(() => {})
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(33))
+    await history.undo(() => {})
+    expect(surfaces.read(surfaceId, ORIGIN)).toEqual(filled(11))
   })
 })
 
