@@ -41,6 +41,26 @@ async function seed(page: Page) {
   )
 }
 
+/** One raster brush on a paper this browser keeps: two texels, 10 and 200. */
+const papered = JSON.stringify({
+  brushes: [
+    {
+      id: "a",
+      name: "Old ink",
+      set: "My inks",
+      order: 0,
+      brush: {
+        ...brush,
+        grain: { textureId: "t", scale: 1, depth: 0.5, movement: 0 },
+      },
+    },
+  ],
+  textures: [{ id: "t", name: "Paper", width: 2, height: 1, data: "Csg=" }],
+})
+
+const sent = (page: Page) =>
+  page.evaluate(() => window.accountCalls.map(({ name }) => name))
+
 const refuse = (page: Page, names: string[]) =>
   page.addInitScript((names) => {
     window.refusedBrushes = names
@@ -106,6 +126,49 @@ test("a vector brush that fails is safe here, said so, and moves next time", asy
   ).toBeVisible()
   expect(await given(page)).toEqual(["My nibs: Reed", "star row-1"])
   expect(await kept(page)).toEqual({ brushes: [], favourites: [] })
+})
+
+test("a texture that went up ahead of its brush is not sent again", async ({
+  page,
+}) => {
+  await page.addInitScript((raster) => {
+    if (localStorage.getItem("velura.brushes")) return
+    localStorage.setItem("velura.brushes", raster)
+  }, papered)
+  await refuse(page, ["Old ink"])
+  await page.goto(PAGE)
+  await expect(
+    page.locator("[data-sonner-toast][data-type=error]")
+  ).toBeVisible()
+  expect(await sent(page)).toEqual(["brushes:saveTexture"])
+
+  await refuse(page, [])
+  await page.addInitScript(() => {
+    window.accountTextures = [
+      {
+        _id: "held",
+        name: "Paper",
+        width: 2,
+        height: 1,
+        data: new Uint8Array([10, 200]).buffer,
+      },
+    ]
+  })
+  await page.reload()
+  await expect(
+    page.getByText("Your brush is now on your account.")
+  ).toBeVisible()
+  expect(await sent(page)).toEqual(["brushes:save"])
+  expect(
+    await page.evaluate(
+      () => (window.accountCalls[0].args.definition as { grain: object }).grain
+    )
+  ).toMatchObject({ textureId: "held" })
+  expect(
+    await page.evaluate(
+      () => JSON.parse(localStorage.getItem("velura.brushes")!).textures
+    )
+  ).toEqual([])
 })
 
 test("the library opened again mid-move waits, and moves nothing twice", async ({

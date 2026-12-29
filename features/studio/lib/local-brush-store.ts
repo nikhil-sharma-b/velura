@@ -159,6 +159,12 @@ export function createLocalBrushes(storage: KeyValueStorage) {
       }
       commit({})
     },
+    /** Drops the textures that have been carried into an account. */
+    dropTextures(ids: readonly string[]) {
+      commit({
+        textures: state.textures.filter(({ id }) => !ids.includes(id)),
+      })
+    },
     /** Drops what has been carried into an account (22/25). */
     keepOnly(brushes: readonly StoredBrush[], favourites: readonly string[]) {
       commit({ brushes, favourites })

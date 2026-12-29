@@ -10,14 +10,18 @@ import type { StoredBrush, StoredTexture } from "./brush-store"
  *
  * A brush is work — often more of it than a painting — and an artist who
  * shapes one anonymously and then signs in should not find it gone. A brush
- * that fails stays on this device and is retried on the next sign-in; one that
- * succeeded is dropped locally, so a retry cannot duplicate it.
+ * that fails stays on this device and is retried on the next visit to the
+ * library; one that succeeded is dropped locally, so a retry cannot duplicate
+ * it.
  *
  * Textures go up first and their new ids are threaded through the definitions
  * that named them. A local texture id means nothing on the account, so a brush
  * carried up unchanged would arrive pointing at a texture that does not exist
  * and draw untextured — the failure being invisible until the artist noticed
  * their paper had gone.
+ *
+ * A texture is sent only if the account has none like it, and leaves this
+ * device once no brush still waiting here names it.
  *
  * Vector brushes go up as they are: their art is in their definition. So is
  * the brush in every stroke drawn with one, which is why a drawing does not
@@ -46,10 +50,15 @@ type StarUpload = {
 export type LocalBrushes = LocalShelf<
   Brush,
   { textures: readonly StoredTexture[] }
->
+> & {
+  /** Forgets this device's copies of textures the account has. */
+  dropTextures(ids: readonly string[]): void
+}
 
 export type BrushUpload = StarUpload & {
   save(name: string, set: string, definition: Brush): Promise<string>
+  /** The textures already on the account. */
+  textures(): Promise<readonly StoredTexture[]>
   saveTexture(name: string, texture: GrayscaleTexture): Promise<string>
 }
 
@@ -63,6 +72,25 @@ export type BrushMigrationResult = Readonly<{
   migrated: number
   remaining: number
 }>
+
+/** The textures a brush names, for its tip and its grain. */
+const texturesOf = (brush: Brush) =>
+  [brush.shape.tipTextureId, brush.grain?.textureId].filter(
+    (id) => id !== undefined
+  )
+
+/** Whether the two are one texture under two ids: the same name and texels. */
+function alike(one: StoredTexture, other: StoredTexture): boolean {
+  const { width, height, frameCount, data } = one.texture
+  return (
+    one.name === other.name &&
+    width === other.texture.width &&
+    height === other.texture.height &&
+    frameCount === other.texture.frameCount &&
+    data.length === other.texture.data.length &&
+    data.every((texel, index) => texel === other.texture.data[index])
+  )
+}
 
 /** The same brush with its texture ids rewritten to what they became. */
 function rehomed(brush: Brush, ids: ReadonlyMap<string, string>): Brush {
@@ -129,11 +157,16 @@ export async function migrateLocalBrushes(options: {
   const { local, remote } = options
   const { textures } = local.read()
   const ids = new Map<string, string>()
+  let held: readonly StoredTexture[] | undefined
   for (const texture of textures) {
     try {
+      // The account is asked first: an earlier visit may have sent this one
+      // and kept it here for a brush that could not follow.
+      held ??= await remote.textures()
       ids.set(
         texture.id,
-        await remote.saveTexture(texture.name, texture.texture)
+        held.find((copy) => alike(copy, texture))?.id ??
+          (await remote.saveTexture(texture.name, texture.texture))
       )
     } catch {
       // Left out of `ids`, which is what strands the brushes naming it.
@@ -146,14 +179,12 @@ export async function migrateLocalBrushes(options: {
    * behind would arrive on the account naming a texture that does not exist
    * there and quietly draw untextured — a loss the artist would not see until
    * they next picked it up, by which time this device may have been cleared.
-   * Held back instead, and retried whole on the next sign-in.
+   * Held back instead, and retried whole on the next visit.
    */
   const assetsArrived = (brush: Brush) =>
-    [brush.shape.tipTextureId, brush.grain?.textureId].every(
-      (id) => !id || !kept.has(id) || ids.has(id)
-    )
+    texturesOf(brush).every((id) => !kept.has(id) || ids.has(id))
 
-  return await carryShelf(
+  const result = await carryShelf(
     local,
     async ({ name, set, brush }) => {
       if (!assetsArrived(brush))
@@ -162,6 +193,14 @@ export async function migrateLocalBrushes(options: {
     },
     remote.setFavourite
   )
+
+  // One a waiting brush names stays, so that brush still draws as it did here.
+  const named = new Set(
+    local.read().brushes.flatMap(({ brush }) => texturesOf(brush))
+  )
+  const done = [...ids.keys()].filter((id) => !named.has(id))
+  if (done.length > 0) local.dropTextures(done)
+  return result
 }
 
 export async function migrateLocalVectorBrushes(options: {

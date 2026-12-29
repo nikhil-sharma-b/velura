@@ -7,8 +7,9 @@ import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import { normaliseBrushDefinition } from "@/convex/lib/brush"
 
-import type { BrushStore, StoredBrush, StoredTexture } from "./brush-store"
+import type { BrushStore, StoredBrush } from "./brush-store"
 import { useKeepSetShape } from "./set-shape"
+import { textureFromRow } from "./texture-row"
 
 /**
  * Brushes on the account, which is what makes them follow the artist to
@@ -57,18 +58,7 @@ export function useConvexBrushStore(): BrushStore {
                 return []
               }
             }),
-            textures: (textures ?? []).map((row): StoredTexture => ({
-              id: row._id,
-              name: row.name,
-              texture: {
-                width: row.width,
-                height: row.height,
-                ...(row.frameCount === undefined
-                  ? {}
-                  : { frameCount: row.frameCount }),
-                data: new Uint8Array(row.data),
-              },
-            })),
+            textures: (textures ?? []).map(textureFromRow),
             favourites: favourites ?? [],
             lastUsed: lastUsed ?? null,
             loaded:
