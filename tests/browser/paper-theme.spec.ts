@@ -69,7 +69,8 @@ test("the app is set in Inter, and sizes and zoom in tabular figures", async ({
   const family = await page
     .locator("body")
     .evaluate((body) => getComputedStyle(body).fontFamily)
-  expect(family).toMatch(/^"?Inter/)
+  // Inter's key symbols come first; having no letters, they set no text.
+  expect(family).toMatch(/^"?keySymbols"?, "?Inter"?,/)
   await openBrushCard(page)
   for (const name of ["Zoom level", "Size"])
     await expect(

@@ -40,7 +40,9 @@
   --shadow-choice: var(--choice-shadow);
   --shadow-swatch: var(--swatch-shadow);
 
-  --font-sans: var(--font-sans);
+  /* The key symbols come first: the Latin cut of Inter has none of them, and
+     the fallback behind it would draw its own arrows (lib/fonts.ts). */
+  --font-sans: var(--font-key-symbols, var(--font-sans)), var(--font-sans);
 }
 
 /* The tokens that are the same in both themes: type, radii and motion, from

@@ -69,6 +69,7 @@ Inter, two weights only (Regular 400, Medium 500).
 | Meta         | 12 / Regular        | Tooltips, hex values, zoom %               |
 
 - Numbers use tabular figures (sizes, zoom, opacity).
+- Key symbols (⌘ ⇧ ⌥ ⌫ ↵ and the arrows) are Inter's own, set as text, never drawn as icons.
 - No uppercase labels, no eyebrows.
 
 ### Spacing
