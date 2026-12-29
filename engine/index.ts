@@ -504,6 +504,13 @@ const SLOW_PREVIEW_MS = 200
 const REACH_BATCH = 8
 
 /**
+ * Whether a tool's command changes its size and nothing else: what the size
+ * keys and sliders send.
+ */
+const sizeOnly = (command: EngineCommand): boolean =>
+  Object.keys(command).every((key) => key === "type" || key === "radius")
+
+/**
  * What may be sent with paint wet and leave it wet (D42): settings, the
  * view, how the layer is shown, and the commands that deal with wet paint
  * themselves. Anything else needs the layer's pixels to be final, moves the
@@ -6907,6 +6914,9 @@ export function createEngine(
     // A layer's lock covers its own mask, and not that of a group around it.
     const locked = layer.locked && masked?.kind !== "group"
     if (locked || (drawnFrom && !masked)) return
+    // Each stroke starts from the size in the hand now, which may have been
+    // set under the last one.
+    resampler = createStrokeResampler(toolSpacing())
     // The artist is painting, so the canvas shows what they are painting on.
     if (highlight) {
       highlight = undefined
@@ -8081,14 +8091,13 @@ export function createEngine(
               : (command.blot ?? undefined)
           if (blot) next.rendering.blot = copyBrushBlot(blot)
           validateBrushMedium(next.rendering)
-          // Spacing is fixed for the life of a resampler, so a brush that
-          // changes it needs a new one. Never mid-stroke: the pen is up.
-          if (tool === "brush" && brushSpacing(next) !== brushSpacing(brush))
-            resampler = createStrokeResampler(brushSpacing(next))
           // One that waited cancels nothing: the artist has moved on since
           // asking for it, and what the pen is doing now is not its to drop.
-          if (!waits) cancelStroke()
-          cleanBrush()
+          // Nor does a size alone, which its key sends with the pen down: the
+          // stroke goes on, at the new size from its next dab.
+          if (!waits && !sizeOnly(command)) cancelStroke()
+          // A stroke that goes on keeps its load (see `setInk`).
+          if (!stroking && !opening) cleanBrush()
           brush = next
           // Ahead of the pen: the wet fields are not allocated by a stroke.
           if (next.rendering.fluid || next.rendering.blot)
@@ -9466,12 +9475,11 @@ export function createEngine(
             command.radius ?? eraser.shape.radius,
             command.opacity ?? eraser.rendering.opacity
           )
-          cancelStroke()
+          // A size alone leaves the stroke in hand, as the brush's does. One
+          // erasing shapes keeps the width it began with.
+          if (!sizeOnly(command)) cancelStroke()
           eraser = next
-          if (tool === "eraser") {
-            resampler = createStrokeResampler(brushSpacing(eraser))
-            applyBrushTextures()
-          }
+          if (tool === "eraser") applyBrushTextures()
           if (snapshot.status === "ready") render()
           publish({ eraser: Object.freeze(cloneBrush(eraser)) })
           break
@@ -9485,10 +9493,14 @@ export function createEngine(
             throw new Error(
               "Smudge size must be positive and its strength in [0, 1]."
             )
-          cancelStroke()
+          if (!sizeOnly(command)) cancelStroke()
           smudge = Object.freeze(next)
-          if (tool === "smudge")
-            resampler = createStrokeResampler(toolSpacing())
+          // A brush's pitch is set dab by dab, a smudge's only here. One not
+          // yet begun would start over from the old one.
+          if (tool === "smudge") {
+            if (opening) resampler = createStrokeResampler(toolSpacing())
+            else if (stroking) resampler.setSpacing(toolSpacing())
+          }
           publish({ smudge })
           break
         }
@@ -9501,7 +9513,6 @@ export function createEngine(
           dropMarquee()
           cancelVectorTransform()
           tool = command.tool
-          resampler = createStrokeResampler(toolSpacing())
           applyBrushTextures()
           if (snapshot.status === "ready") render()
           // A stroke left selected as it was drawn is let go with the tool
