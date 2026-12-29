@@ -24,12 +24,29 @@ async function box(locator: Locator) {
 }
 
 /**
- * How far down a thing is, and how high. The harness pages have no Inter, so
- * how wide a label sets, and where that puts its button, says nothing there.
+ * How far down a thing is, and how high. How wide a label sets is the
+ * platform's, a pixel or two either way, and the harness pages have no Inter at
+ * all: a button that fits its label is not held to a width, or to where that
+ * puts it.
  */
 async function level(locator: Locator) {
   const [, y, , height] = await box(locator)
   return [y, height]
+}
+
+/** Open Velura as drawn: in the middle, with its own room round the label. */
+async function expectOpenVelura(
+  page: Page,
+  { middle, y, height }: { middle: number; y: number; height: number }
+) {
+  const open = page.getByRole("link", { name: "Open Velura" })
+  expect(await level(open)).toEqual([y, height])
+  const [x, , width] = await box(open)
+  expect(Math.abs(x + width / 2 - middle)).toBeLessThanOrEqual(1)
+  await expect(open).toHaveCSS("padding-left", "14px")
+  await expect(open).toHaveCSS("padding-right", "12px")
+  await expect(open).toHaveCSS("column-gap", "8px")
+  await expect(open).toHaveAttribute("href", "/")
 }
 
 const picture = (page: Page) => page.locator('main svg[viewBox="0 0 320 214"]')
@@ -45,9 +62,7 @@ test("an address Velura doesn't serve answers 404", async ({ page }) => {
   // As 16a draws it.
   expect(await box(logo(page))).toEqual([80, 64, 59, 24])
   expect(await box(picture(page))).toEqual([560, 244, 320, 214])
-  const open = page.getByRole("link", { name: "Open Velura" })
-  expect(await box(open)).toEqual([656, 560, 128, 32])
-  await expect(open).toHaveAttribute("href", "/")
+  await expectOpenVelura(page, { middle: 720, y: 560, height: 32 })
 })
 
 test("a link that shares nothing answers 404 and is not indexed", async ({
@@ -65,9 +80,7 @@ test("a link that shares nothing answers 404 and is not indexed", async ({
   // As 16l draws it on a phone.
   expect(await box(logo(page))).toEqual([16, 24, 59, 24])
   expect(await box(picture(page))).toEqual([35, 196, 320, 214])
-  expect(await box(page.getByRole("link", { name: "Open Velura" }))).toEqual([
-    131, 544, 128, 40,
-  ])
+  await expectOpenVelura(page, { middle: 195, y: 544, height: 40 })
 })
 
 test.describe("the server error page", () => {
