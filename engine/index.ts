@@ -2270,7 +2270,8 @@ export function createEngine(
    * waiting, a brush applies in the same turn it is dispatched, as it always
    * has. Other commands do not queue: a stroke begun while a texture is still
    * on its way paints with the brush already in the hand, which is the brush
-   * the artist can see they are holding.
+   * the artist can see they are holding, and the one that was waiting is
+   * taken up once that stroke has landed.
    */
   let brushTurn: Promise<void> | undefined
   /** A later sampling toggle supersedes one still waiting for GPU preparation. */
@@ -2286,6 +2287,12 @@ export function createEngine(
         textures.register(missing[i], texture)
     })
     publish({ textures: Object.freeze(textures.ids()) })
+  }
+
+  /** Resolves once the pen is up and the stroke it drew is in its layer. */
+  async function strokeLanded() {
+    while (!disposed && (stroking || opening || landing))
+      await new Promise(requestAnimationFrame)
   }
   const params: StampParams = { ...NEUTRAL_STAMP_PARAMS }
   // Evaluated once per stroke rather than per dab, so it is kept apart from
@@ -7922,14 +7929,15 @@ export function createEngine(
           break
         case "setBrush": {
           const wanted = [command.tipTextureId, command.grain?.textureId]
-          if (
-            brushTurn ||
-            (options.resolveTexture &&
+          const waits =
+            !!brushTurn ||
+            (!!options.resolveTexture &&
               wanted.some((id) => id && !textures.get(id)))
-          ) {
-            const turn = (brushTurn ?? Promise.resolve()).then(() =>
-              resolveBrushTextures(wanted)
-            )
+          if (waits) {
+            const turn = (brushTurn ?? Promise.resolve()).then(async () => {
+              await resolveBrushTextures(wanted)
+              await strokeLanded()
+            })
             const settled = turn.catch(() => {})
             brushTurn = settled
             try {
@@ -8069,7 +8077,9 @@ export function createEngine(
           // changes it needs a new one. Never mid-stroke: the pen is up.
           if (tool === "brush" && brushSpacing(next) !== brushSpacing(brush))
             resampler = createStrokeResampler(brushSpacing(next))
-          cancelStroke()
+          // One that waited cancels nothing: the artist has moved on since
+          // asking for it, and what the pen is doing now is not its to drop.
+          if (!waits) cancelStroke()
           cleanBrush()
           brush = next
           // Ahead of the pen: the wet fields are not allocated by a stroke.

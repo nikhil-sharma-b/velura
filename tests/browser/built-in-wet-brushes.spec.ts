@@ -4,6 +4,7 @@ import {
   expect,
   test,
   brushSet,
+  currentBrush,
   fromBrushMenu,
   openBrushEditor,
   openBrushLibrary,
@@ -164,6 +165,62 @@ for (const name of NAMES.filter((name) => name !== "Blender"))
     await expect(async () => {
       expect(await canvas.screenshot()).not.toEqual(before)
     }).toPass()
+  })
+
+/**
+ * A stroke begun before the picked brush's tip has arrived is made with the
+ * brush still in the hand, and the arriving one leaves it be. The last pick of
+ * a list is the one to end up with: Oil round fetches nothing of its own, so it
+ * waits only for the pick before it.
+ */
+for (const picks of [["Oil flat"], ["Dry bristle"], ["Oil flat", "Oil round"]])
+  test(`a stroke under way as ${picks.join(", then ")} arrives is kept`, async ({
+    page,
+  }) => {
+    await openStudio(page)
+    // The session's own brush has taken over from the engine's, so what is
+    // held back below is only what the picks ask for.
+    await expect(currentBrush(page)).not.toHaveAccessibleName(/Round/)
+    const held = await currentBrush(page).getAttribute("aria-label")
+    let arrive!: () => void
+    const arrival = new Promise<void>((resolve) => (arrive = resolve))
+    await page.route("**/brushes/krita/**", async (route) => {
+      await arrival
+      await route.continue()
+    })
+    for (const name of picks) {
+      await openLibrary(page)
+      await paintWith(page, name).click()
+      await expect(library(page)).toHaveCount(0)
+    }
+    await expect(currentBrush(page)).toHaveAccessibleName(held!)
+
+    const canvas = page.locator('canvas[aria-label="Drawing canvas"]')
+    const bounds = (await canvas.boundingBox())!
+    const x = bounds.x + bounds.width / 2
+    const y = bounds.y + bounds.height / 2
+    const where = { x, y: y - 40, width: 180, height: 110 }
+    const picture = async () => {
+      await page.mouse.move(x - 250, y)
+      return page.screenshot({ clip: where })
+    }
+    const before = await picture()
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 90, y + 15, { steps: 12 })
+    const tip = page.waitForResponse(/brushes\/krita/)
+    arrive()
+    await (await tip).finished()
+    // Long enough for the tip to be decoded and handed to the engine.
+    await page.waitForTimeout(500)
+    await page.mouse.move(x + 180, y + 30, { steps: 12 })
+    await page.mouse.up()
+
+    await expect(page.locator('button[aria-label="Undo"]')).toBeEnabled()
+    await expect(currentBrush(page)).toHaveAccessibleName(
+      `Choose brush: ${picks.at(-1)}`
+    )
+    await expect.poll(picture).not.toEqual(before)
   })
 
 type Box = { x: number; y: number; width: number; height: number }
