@@ -578,6 +578,7 @@ const WET_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "flipView",
   "fitView",
   "resetView",
+  "selectWand",
   "setWandOptions",
   "setSelectionMode",
   "previewFeather",
@@ -2177,8 +2178,10 @@ export function createEngine(
    * held until they are. A command that takes a layer's pixels would miss the
    * tiles not in, so it waits for them (61), and so does a magic wand click,
    * which selects by them (62). Presses and commands made meanwhile wait
-   * their turn too, so that it all applies in the order it was made. Moving
-   * the view does not wait: a held press keeps the view it was made at.
+   * their turn too, so that it all applies in the order it was made. So do
+   * those made while a wand click is still reading, which go by what it
+   * selects (63). Moving the view does not wait: a held press keeps the view
+   * it was made at.
    */
   interface PenDown {
     at: Parameters<typeof beginStroke>
@@ -2190,6 +2193,8 @@ export function createEngine(
   const heldPresses = createHeldPresses<PenDown>()
   /** Settles once all that waits has been done; unset while nothing does. */
   let penWait: Promise<void> | undefined
+  /** Settles once the wand click being read has selected; unset otherwise. */
+  let wandRead: Promise<void> | undefined
   /** A lifted stroke is still in the buffer, waiting for tiles under it. */
   let unlanded = false
   /** Settles once that stroke has landed. */
@@ -5582,28 +5587,44 @@ export function createEngine(
   }
 
   /**
-   * One click of the magic wand (10). Clicks are taken in turn, so a quick
-   * shift-click combines with the selection the click before it made rather
-   * than racing it; a document swapped out during the read is not selected in.
+   * One click of the magic wand (10). The read takes a while, so what is sent
+   * or pressed meanwhile waits its turn and goes by what this selects (63).
    */
-  let wandQueue: Promise<void> = Promise.resolve()
   function selectWand(point: Point, mode: SelectionMode): Promise<void> {
-    const run = wandQueue.then(async () => {
-      const document = doc
-      // The wand reads the layer's pixels, so they are final first (D42).
-      dryFluid()
-      const pixels = await wandPixels()
-      // Leaving, a click that waited is still made (62): what follows it may
-      // go by the selection.
-      if ((disposed && !penWait) || !doc || doc !== document) return
-      const shape = wandSelection(pixels, point, wand.tolerance)
-      // A click off the canvas picks nothing: a replacing wand lets go of the
-      // selection there, as a replacing marquee's click does.
-      const mask = combineSelections(doc, selection, shape, mode)
-      commitSelection(mask ? "select" : "deselect", mask)
-    })
-    wandQueue = run.catch(() => {})
-    return run
+    const generation = penGeneration
+    const run = readWand(point, mode)
+    const read: Promise<void> = run
+      .catch(() => {
+        // What waits was to go by a selection that was not made.
+        if (generation === penGeneration) discardWaiting()
+      })
+      .then(() => {
+        if (wandRead === read) wandRead = undefined
+      })
+    wandRead = read
+    publish({ selectionDue: true })
+    holdPen()
+    // After the queue has heard, so that it is clear by when the sender does.
+    return read.then(() => run)
+  }
+
+  /** A document swapped out during the read is not selected in. */
+  async function readWand(point: Point, mode: SelectionMode) {
+    const document = doc
+    // The wand reads the layer's pixels, so they are final first (D42), and
+    // in history ahead of the selection.
+    const wet = !!wetTargetId
+    dryFluid()
+    if (wet) await history?.settle()
+    const pixels = await wandPixels()
+    // Leaving, a click is still made (62): what follows it may go by the
+    // selection.
+    if (!doc || doc !== document) return
+    const shape = wandSelection(pixels, point, wand.tolerance)
+    // A click off the canvas picks nothing: a replacing wand lets go of the
+    // selection there, as a replacing marquee's click does.
+    const mask = combineSelections(doc, selection, shape, mode)
+    commitSelection(mask ? "select" : "deselect", mask)
   }
 
   /** Ends a selection gesture, its outline becoming the selection. */
@@ -6551,15 +6572,26 @@ export function createEngine(
       try {
         while (
           generation === penGeneration &&
-          (unlanded || heldPresses.first())
+          (unlanded || wandRead || heldPresses.first())
         ) {
           if (unlanded) {
             await landingWait
             continue
           }
+          if (wandRead) {
+            await wandRead
+            continue
+          }
           const turn = heldPresses.first()!
-          if (typeof turn !== "function" && !(await tilesIn(pressAwaitsTiles)))
+          if (
+            typeof turn !== "function" &&
+            !(await tilesIn(pressAwaitsTiles))
+          ) {
+            // What follows a click that is dropped goes with it.
+            if (generation === penGeneration && tool === "magicWand")
+              discardWaiting()
             break
+          }
           // A stroke is read back into history from its layer, so it is
           // recorded before anything else lands on it.
           await history?.recorded()
@@ -6567,11 +6599,7 @@ export function createEngine(
           if (heldPresses.first() !== turn) continue
           heldPresses.shift()
           if (typeof turn === "function") await turn()
-          else {
-            // Only a wand click is still going once made (62).
-            const selecting = replayPress(turn)
-            if (selecting) await selecting
-          }
+          else replayPress(turn)
         }
       } catch (error) {
         fail(error)
@@ -6583,8 +6611,18 @@ export function createEngine(
   }
 
   /**
+   * Drops all that waits behind a wand click that selected nothing: done now,
+   * it would take what the click was to leave alone.
+   */
+  function discardWaiting() {
+    for (let turn; (turn = heldPresses.shift());)
+      if (typeof turn === "function") void turn(true)
+  }
+
+  /**
    * Lets go of what waits: its document or its device has gone, or loading
-   * gave up. The presses go; the commands are still run.
+   * gave up. The presses go; the commands are still run, unless a wand click
+   * is being read, and there is not yet a selection for them to go by.
    */
   function dropWaitingPen() {
     penGeneration++
@@ -6593,7 +6631,7 @@ export function createEngine(
     if (snapshot.selectionDue) publish({ selectionDue: false })
     tilesArrived()
     for (let turn; (turn = heldPresses.shift());)
-      if (typeof turn === "function") void turn()
+      if (typeof turn === "function") void turn(!!wandRead)
   }
 
   /**
@@ -6648,12 +6686,19 @@ export function createEngine(
       }
       const owed = () => commandAwaitsTiles(command)
       if (command.type === "selectWand") publish({ selectionDue: true })
-      heldPresses.after(() => {
+      heldPresses.after((drop) => {
+        if (drop) return resolve()
         // At once where nothing is owed: letting go of what waits runs the
         // commands before anything is torn down.
         if (!owed()) return run()
-        // Loading gave up: run now, it would take only the part that is in.
-        return tilesIn(owed).then(() => (owed() ? resolve() : run()))
+        const generation = penGeneration
+        return tilesIn(owed).then(() => {
+          if (!owed()) return run()
+          // Loading gave up: run now, it would take only the part that is in.
+          if (command.type === "selectWand" && generation === penGeneration)
+            discardWaiting()
+          resolve()
+        })
       })
       holdPen()
     })
@@ -6665,10 +6710,15 @@ export function createEngine(
     holdPen()
   }
 
-  /**
-   * Makes a held press, and what followed it, as they were made. A magic wand
-   * click gives back the selecting, which is waited on.
-   */
+  /** Takes what the pen has sent into whatever it is drawing. */
+  function takeSamples() {
+    if (shapeDrag) drawShapeDrag()
+    else if (vectorErase) drawVectorErase()
+    else if (marquee) drawMarquee()
+    else landStroke()
+  }
+
+  /** Makes a held press, and what followed it, as they were made. */
   function replayPress({ down, samples: sent, lifted }: HeldPress<PenDown>) {
     const view = toDoc
     const shift = shiftHeld
@@ -6676,12 +6726,12 @@ export function createEngine(
     toDoc = down.view
     shiftHeld = down.shift
     altHeld = down.alt
-    const selecting = beginStroke(...down.at)
-    // A wand click draws nothing, so what it sent after is nothing to draw.
-    const drawn = selecting ? 0 : sent.length
+    // A wand click gives back its selecting: it draws nothing, so what it
+    // sent after is nothing to draw.
+    const drawn = beginStroke(...down.at) ? 0 : sent.length
     for (let at = 0; at < drawn; at += SAMPLE_FIELDS) {
       // In pieces the buffer holds, each drawn before the next goes in.
-      if (samples.size() === SAMPLE_CAPACITY) landStroke()
+      if (samples.size() === SAMPLE_CAPACITY) takeSamples()
       samples.push(
         sent[at],
         sent[at + 1],
@@ -6691,7 +6741,7 @@ export function createEngine(
         sent[at + 5]
       )
     }
-    landStroke()
+    takeSamples()
     toDoc = view
     shiftHeld = shift
     altHeld = alt
@@ -6699,7 +6749,6 @@ export function createEngine(
       endStroke()
       landStroke()
     }
-    return selecting
   }
 
   /** The pen went down. A lifted stroke lands first, and may have to wait to. */

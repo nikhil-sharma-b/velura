@@ -9,8 +9,11 @@ export interface HeldPress<Down> {
   lifted: boolean
 }
 
+/** A command in its place in the queue: run there, or told it was dropped. */
+export type HeldCommand = (drop?: boolean) => unknown
+
 /** What waits: a press to be made, or a command to be run in its place. */
-export type HeldTurn<Down> = HeldPress<Down> | (() => unknown)
+export type HeldTurn<Down> = HeldPress<Down> | HeldCommand
 
 /**
  * The presses and commands waiting their turn, oldest first. Only the newest
@@ -31,7 +34,7 @@ export function createHeldPresses<Down>() {
     hold(down: Down) {
       turns.push({ down, samples: [], lifted: false })
     },
-    after(command: () => unknown) {
+    after(command: HeldCommand) {
       turns.push(command)
     },
     /** Takes a sample for the press the pen is down on, if one is held. */
