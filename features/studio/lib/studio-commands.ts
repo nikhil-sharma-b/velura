@@ -179,10 +179,13 @@ function onSelection(
     run: ({ engine }) => {
       if (!engine) return
       const snapshot = engine.getSnapshot()
-      const { selection, selectionGesture } = snapshot
+      const { selection, selectionGesture, selectionDue } = snapshot
       // A shape just let go of may not have been made the selection yet, which
       // the engine does before it runs a command. A polygon is not let go of.
-      const landing = selectionGesture && selectionGesture.shape !== "polygon"
+      // Nor may a wand click on a painting still loading, which it does first.
+      const landing =
+        selectionDue ||
+        (selectionGesture && selectionGesture.shape !== "polygon")
       if (selection || landing || held(snapshot)) void engine.dispatch(command)
     },
   }
