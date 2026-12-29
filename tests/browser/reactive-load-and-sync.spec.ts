@@ -6,7 +6,7 @@ declare global {
   interface Window {
     fakeCloud: ReturnType<Window["createFakeCloud"]>
     sawReadyWhileLoading: boolean
-    releaseReads(): void
+    releaseReads(failed?: Promise<never>): void
   }
 }
 
@@ -1563,3 +1563,70 @@ test("leaving while a clear of a selection waits for tiles clears no more", asyn
   await leaveAndReopen(page, documentId)
   expect(await inkAt(page, LINES)).toEqual(["black", "paper", "black"])
 })
+
+/* 63: what is sent behind a click the wand has not finished with. */
+
+test("leaving while a click is still reading keeps a clear sent behind it to what it selects", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  await loadTheRest(page)
+  const clear = {
+    type: "clearLayer" as const,
+    id: await activeLayerId(page),
+  }
+  await page.evaluate(
+    (commands) => {
+      for (const command of commands) void window.engine.dispatch(command)
+      window.engine.dispose()
+    },
+    [wandAt(BESIDE), clear]
+  )
+
+  const { updatedAt } = await page.evaluate(() =>
+    window.fakeCloud.remote.documentMeta()
+  )
+  await expect
+    .poll(() => page.evaluate((id) => window.savedAtFor(id), documentId))
+    .toBeGreaterThan(updatedAt)
+  await page.evaluate(async (id) => {
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+  // The upper line was selected, and the lower one was not.
+  expect(await inkAt(page, LINES)).toEqual(["paper", "paper", "black"])
+})
+
+for (const by of ["command", "pen"] as const)
+  test(`a clear behind a ${by} click that loading drops is dropped with it`, async ({
+    page,
+  }) => {
+    const box = await reopenOverStored(page, newId())
+    // A layer with nothing to wait for, under a wand that reads every layer.
+    await send(page, { type: "addLayer" })
+    await drawDown(page, box)
+    await expect.poll(() => inkAt(page, [ABOVE])).toEqual(["red"])
+    await send(page, { type: "setWandOptions", sample: "composite" })
+    const clear = {
+      type: "clearLayer" as const,
+      id: await activeLayerId(page),
+    }
+    if (by === "pen") {
+      await wandTool(page)
+      await clickLine(page, box)
+      await send(page, clear)
+    } else await send(page, wandAt(BESIDE), clear)
+
+    await page.evaluate(() =>
+      window.releaseReads(Promise.reject(new Error("The tile is gone.")))
+    )
+    await expect
+      .poll(() => page.evaluate(() => window.engine.getSnapshot().selectionDue))
+      .toBe(false)
+    expect(await inkAt(page, [ABOVE])).toEqual(["red"])
+  })
