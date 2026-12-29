@@ -27,6 +27,8 @@ declare global {
     refusedBrushes?: string[]
     /** A brush whose answer does not come until `answer` is called. */
     heldBrush?: string
+    /** Textures the account has from an earlier visit; a test sets them. */
+    accountTextures?: Record<string, unknown>[]
     answer(): void
     /** Drawings the account turns away, by their ids here. */
     refusedDrawings?: string[]
@@ -93,8 +95,11 @@ const account = {
     if (window.heldBrush === brushName(args)) await answered
     return row
   },
-  /** Asked only which tiles it lacks, and there are none to lack. */
-  query: async () => [],
+  /** Asked for its textures, and which tiles it lacks: none to lack. */
+  query: async (query: FunctionReference<"query">) =>
+    getFunctionName(query) === "brushes:listTextures"
+      ? (window.accountTextures ?? [])
+      : [],
   /** Asked only where a drawing's picture goes; a test answers there. */
   action: async () => ({ url: "https://account.test/preview", key: "preview" }),
 } as unknown as ConvexReactClient

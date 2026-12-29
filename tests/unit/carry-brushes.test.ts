@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { convexTest } from "convex-test"
+import { getFunctionName, type FunctionReference } from "convex/server"
 
 import { api } from "@/convex/_generated/api"
 import schema from "@/convex/schema"
@@ -122,6 +123,49 @@ describe("signing in with brushes in this browser", () => {
     })
     expect(await artist.query(api.vectorBrushes.list, {})).toHaveLength(2)
     expect(await artist.query(api.brushes.list, {})).toHaveLength(1)
+  })
+
+  test("a texture reaches the account once over two visits and a failed brush", async () => {
+    const storage = browserStorage()
+    const local = createLocalBrushes(storage)
+    const texture = await local.saveTexture("Paper", {
+      width: 2,
+      height: 1,
+      data: new Uint8Array([10, 200]),
+    })
+    await local.save("My paper", "Inks", {
+      ...pencil,
+      grain: { textureId: texture, scale: 1, depth: 0.5, movement: 0 },
+    })
+
+    const { artist, client } = await account()
+    let refused = true
+    const flaky = {
+      query: artist.query,
+      mutation: async (
+        mutation: FunctionReference<"mutation">,
+        args: Record<string, unknown>
+      ) => {
+        if (refused && getFunctionName(mutation) === "brushes:save")
+          throw new Error("offline")
+        return await artist.mutation(mutation, args)
+      },
+    } as unknown as typeof client
+
+    expect(await carryBrushes(flaky, storage)).toEqual({
+      migrated: 0,
+      remaining: 1,
+    })
+    refused = false
+    expect(await carryBrushes(flaky, storage)).toEqual({
+      migrated: 1,
+      remaining: 0,
+    })
+    const textures = await artist.query(api.brushes.listTextures, {})
+    expect(textures).toHaveLength(1)
+    const [row] = await artist.query(api.brushes.list, {})
+    expect(row.definition.grain.textureId).toBe(textures[0]._id)
+    expect(createLocalBrushes(storage).read().textures).toEqual([])
   })
 
   test.each(kinds.map((brush) => [brush.kind, brush] as const))(

@@ -8,6 +8,7 @@ import {
 } from "@/features/studio/lib/brush-migration"
 import { createLocalBrushes } from "@/features/studio/lib/local-brush-store"
 import { createLocalVectorBrushes } from "@/features/studio/lib/local-vector-brush-store"
+import { textureFromRow } from "@/features/studio/lib/texture-row"
 
 /**
  * One move at a time in this browser. The library may be left and opened
@@ -24,7 +25,7 @@ async function alone<T>(move: () => Promise<T>): Promise<T> {
  * that `convex` is signed in to, and counts both kinds together.
  */
 export function carryBrushes(
-  convex: Pick<ConvexReactClient, "mutation">,
+  convex: Pick<ConvexReactClient, "mutation" | "query">,
   storage: Pick<Storage, "getItem" | "setItem">
 ): Promise<BrushMigrationResult> {
   const setFavourite = (brushId: string, favourite: boolean) =>
@@ -36,6 +37,10 @@ export function carryBrushes(
       remote: {
         save: (name, set, definition) =>
           convex.mutation(api.brushes.save, { name, set, definition }),
+        textures: async () =>
+          (await convex.query(api.brushes.listTextures, {})).map(
+            textureFromRow
+          ),
         saveTexture: (name, texture) =>
           convex.mutation(api.brushes.saveTexture, {
             name,

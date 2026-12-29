@@ -5,6 +5,7 @@ import { BUILTIN_VECTOR_BRUSHES } from "@/engine/brush/vector-brush"
 import {
   migrateLocalBrushes,
   migrateLocalVectorBrushes,
+  type BrushUpload,
   type VectorBrushUpload,
 } from "@/features/studio/lib/brush-migration"
 import type {
@@ -37,9 +38,12 @@ function local(
   textures: StoredTexture[] = [],
   favourites: string[] = []
 ) {
-  const kept = { brushes, favourites }
+  const kept = { brushes, favourites, textures }
   return {
-    read: () => ({ ...kept, textures }),
+    read: () => ({ ...kept }),
+    dropTextures(ids: readonly string[]) {
+      kept.textures = kept.textures.filter(({ id }) => !ids.includes(id))
+    },
     keepOnly(remaining: readonly StoredBrush[], starred: readonly string[]) {
       kept.brushes = [...remaining]
       kept.favourites = [...starred]
@@ -61,6 +65,7 @@ describe("carrying brushes into a new account", () => {
           saved.push(name)
           return "remote"
         },
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite,
       },
@@ -90,6 +95,7 @@ describe("carrying brushes into a new account", () => {
           uploaded = definition.grain?.textureId
           return "remote"
         },
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite,
       },
@@ -108,6 +114,7 @@ describe("carrying brushes into a new account", () => {
           if (name === "Other") throw new Error("offline")
           return "remote"
         },
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite,
       },
@@ -132,6 +139,7 @@ describe("carrying brushes into a new account", () => {
       local: store,
       remote: {
         save: async () => "remote",
+        textures: async () => [],
         saveTexture: async () => {
           throw new Error("offline")
         },
@@ -149,6 +157,7 @@ describe("carrying brushes into a new account", () => {
         local: store,
         remote: {
           save: async () => "remote",
+          textures: async () => [],
           saveTexture: async () => "remote-texture",
           setFavourite,
         },
@@ -167,6 +176,7 @@ describe("carrying brushes into a new account", () => {
       local: store,
       remote: {
         save: async (name) => `remote-${name}`,
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite: async (id, favourite) => {
           if (favourite) starred.push(id)
@@ -174,7 +184,11 @@ describe("carrying brushes into a new account", () => {
       },
     })
     expect(starred).toEqual(["remote-Other", pencil.id, "remote-Mine"])
-    expect(store.kept).toEqual({ brushes: [], favourites: [] })
+    expect(store.kept).toEqual({
+      brushes: [],
+      favourites: [],
+      textures: [],
+    })
   })
 
   test("a star that fails is kept for next time, under the id its brush now has", async () => {
@@ -190,6 +204,7 @@ describe("carrying brushes into a new account", () => {
           if (name === "Other") throw new Error("offline")
           return "remote-Mine"
         },
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite: async (id) => {
           if (id === "remote-Mine") throw new Error("offline")
@@ -207,6 +222,7 @@ describe("carrying brushes into a new account", () => {
       local: store,
       remote: {
         save: async () => "remote",
+        textures: async () => [],
         saveTexture: async () => "remote-texture",
         setFavourite: async (id) => void starred.push(id),
       },
@@ -214,6 +230,111 @@ describe("carrying brushes into a new account", () => {
     expect(starred).toEqual([pencil.id])
     expect(store.kept.favourites).toEqual([])
     expect(result).toEqual({ migrated: 0, remaining: 0 })
+  })
+})
+
+/** An account that keeps the textures it is given. */
+function textureAccount() {
+  const held: StoredTexture[] = []
+  const saved: (string | undefined)[] = []
+  const refuses = new Set<string>()
+  const remote: BrushUpload = {
+    async save(name, _set, definition) {
+      if (refuses.has(name)) throw new Error("offline")
+      saved.push(definition.grain?.textureId)
+      return `remote-${name}`
+    },
+    textures: async () => [...held],
+    async saveTexture(name, texture) {
+      if (refuses.has(name)) throw new Error("offline")
+      const id = `account-${held.length + 1}`
+      held.push({ id, name, texture })
+      return id
+    },
+    setFavourite,
+  }
+  return { remote, held, saved, refuses }
+}
+
+const papered = brush({
+  brush: {
+    ...pencil,
+    grain: { textureId: paper.id, scale: 1, depth: 0.5, movement: 0 },
+  },
+})
+
+describe("carrying textures over once", () => {
+  test("one that reached the account is not sent on the next visit", async () => {
+    const store = local([papered], [paper])
+    const account = textureAccount()
+    const move = () =>
+      migrateLocalBrushes({ local: store, remote: account.remote })
+    await move()
+    await move()
+    expect(account.held.length).toBe(1)
+    expect(store.kept.textures).toEqual([])
+  })
+
+  test("a brush that failed after its texture went up finds it there", async () => {
+    const store = local([papered], [paper])
+    const account = textureAccount()
+    const move = () =>
+      migrateLocalBrushes({ local: store, remote: account.remote })
+    account.refuses.add("Mine")
+    await move()
+    // Still here for the brush to draw with, under the id the brush names.
+    expect(store.kept.textures).toEqual([paper])
+    expect(store.kept.brushes).toEqual([papered])
+
+    account.refuses.clear()
+    await move()
+    expect(account.held.length).toBe(1)
+    expect(account.saved).toEqual(["account-1"])
+    expect(store.kept.textures).toEqual([])
+  })
+
+  test("one that failed stays in this browser and is tried again", async () => {
+    const store = local([], [paper])
+    const account = textureAccount()
+    const move = () =>
+      migrateLocalBrushes({ local: store, remote: account.remote })
+    account.refuses.add("Paper")
+    await move()
+    expect(store.kept.textures).toEqual([paper])
+
+    account.refuses.clear()
+    await move()
+    expect(account.held.length).toBe(1)
+    expect(store.kept.textures).toEqual([])
+  })
+
+  test("nothing is sent while the account cannot say what it has", async () => {
+    const store = local([papered], [paper])
+    const account = textureAccount()
+    const result = await migrateLocalBrushes({
+      local: store,
+      remote: {
+        ...account.remote,
+        textures: async () => {
+          throw new Error("offline")
+        },
+      },
+    })
+    expect(result).toEqual({ migrated: 0, remaining: 1 })
+    expect(account.held).toEqual([])
+    expect(store.kept.textures).toEqual([paper])
+  })
+
+  test("another texture by the same name is not taken for it", async () => {
+    const store = local([papered], [paper])
+    const account = textureAccount()
+    account.held.push({
+      ...paper,
+      id: "other",
+      texture: { width: 1, height: 1, data: new Uint8Array([7]) },
+    })
+    await migrateLocalBrushes({ local: store, remote: account.remote })
+    expect(account.saved).toEqual(["account-2"])
   })
 })
 
