@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 
+import { holdFrames } from "./held-frames"
 import { expect, hideLayers, showLayers, test } from "./studio-test"
 
 /**
@@ -52,6 +53,26 @@ test("undo and redo keys walk the history", async ({ page }) => {
   await page.keyboard.press("ControlOrMeta+Shift+z")
   await expect(redo).toBeDisabled()
   await expect(undo).toBeEnabled()
+})
+
+test("zoom out straight after the pen lifts is not an error", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  const canvas = await openStudio(page)
+  await hideLayers(page)
+  const box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + 60, box.y + 60)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + 60, { steps: 12 })
+  const release = await holdFrames(page)
+  await page.mouse.up()
+  await page.keyboard.press("-")
+  await release()
+
+  await expect(page.getByRole("button", { name: "Undo" })).toBeEnabled()
+  expect(errors).toEqual([])
 })
 
 test("keys typed into a field do not reach the studio", async ({ page }) => {

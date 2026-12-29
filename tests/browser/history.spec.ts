@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
+import { holdFrames } from "./held-frames"
+
 /**
  * Undo and redo, through the engine's command seam and the pixels it presents.
  *
@@ -140,6 +142,57 @@ test("one stroke is one step", async ({ page }) => {
   expect(await page.evaluate(() => window.engine.getSnapshot().canUndo)).toBe(
     false
   )
+})
+
+test("a zoom straight after the pen lifts keeps that stroke, and one begun meanwhile", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  const origin = await openCanvas(page)
+  const scene = await painted(page)
+  const zoom = (factor: number) =>
+    page.evaluate(
+      (factor) => window.engine.dispatch({ type: "zoomView", factor }),
+      factor
+    )
+  const from = async (x: number, y: number) => {
+    await page.mouse.move(origin.x + x, origin.y + y)
+    await page.mouse.down()
+  }
+  const to = (x: number, y: number) =>
+    page.mouse.move(origin.x + x, origin.y + y, { steps: 12 })
+
+  // The zoom lands the stroke, ahead of the frame the lift asked for.
+  await from(60, 40)
+  await to(140, 40)
+  let release = await holdFrames(page)
+  await page.mouse.up()
+  await zoom(0.8)
+  await release()
+  await zoom(1.25)
+
+  // The same, with the next stroke begun before that frame has run. It is
+  // drawn zoomed out about the middle, so it covers x 50 to 150 at y 85.
+  await from(60, 30)
+  await to(140, 30)
+  release = await holdFrames(page)
+  await page.mouse.up()
+  await zoom(0.8)
+  await from(60, 80)
+  await to(140, 80)
+  await release()
+  await page.mouse.up()
+  await zoom(1.25)
+
+  const marked = await painted(page)
+  for (const x of [60, 100, 139]) expect(isInk(marked, { x, y: 40 })).toBe(true)
+  for (const x of [60, 100, 139]) expect(isInk(marked, { x, y: 30 })).toBe(true)
+  for (const x of [50, 100, 149]) expect(isInk(marked, { x, y: 85 })).toBe(true)
+  // One step each.
+  for (let step = 0; step < 3; step++) await undo(page)
+  expect(await painted(page)).toEqual(scene)
+  expect(errors).toEqual([])
 })
 
 test("painting after an undo abandons what was undone", async ({ page }) => {
