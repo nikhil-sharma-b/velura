@@ -190,8 +190,10 @@ export function CurrentBrush({
           <IconButton
             ref={trigger}
             label={`Choose ${noun}: ${name}`}
-            // One size for every tool, so nothing beside it moves.
-            className="h-7 w-16 rounded-full bg-ink/8 not-aria-disabled:hover:bg-ink/12 not-aria-disabled:active:bg-ink/16 aria-expanded:bg-ink/8"
+            // One size for every tool, so nothing beside it moves. Bare on the
+            // paper until its picker is open: then it has a pill, which the
+            // pointer resting on it leaves as it is.
+            className="h-7 w-16 rounded-full aria-expanded:bg-ink/8 aria-expanded:not-aria-disabled:hover:bg-ink/8 aria-expanded:not-aria-disabled:active:bg-ink/10"
           >
             <BrushPreview brush={preview ?? eraser} className="h-3 w-12" />
           </IconButton>

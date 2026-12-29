@@ -67,7 +67,8 @@ export function BottomEdge({
           off && "opacity-30 [&_[data-pinned=false]]:opacity-100"
         )}
       >
-        <EdgePin edge="bottom" edges={edges} className="mr-2" />
+        {/* The row is centred by the pin's icon, not the box around it. */}
+        <EdgePin edge="bottom" edges={edges} className="mr-2 -ml-1" />
         <CurrentBrush
           engine={engine}
           snapshot={snapshot}

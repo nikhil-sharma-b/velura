@@ -118,6 +118,66 @@ test("each row has the brush's name and stroke, and the current one is marked", 
   )
 })
 
+/**
+ * What is behind the current brush, against ink at each share it can have. The
+ * colours are worked out beside the button, where the same ink is in force.
+ */
+const behind = (page: Page) =>
+  currentBrush(page).evaluate((button) => {
+    const probe = button.parentElement!.appendChild(document.createElement("i"))
+    const share = [0, 6, 8, 10].find((percent) => {
+      probe.style.backgroundColor = percent
+        ? `color-mix(in oklab, var(--ink) ${percent}%, transparent)`
+        : "transparent"
+      return (
+        getComputedStyle(probe).backgroundColor ===
+        getComputedStyle(button).backgroundColor
+      )
+    })
+    probe.remove()
+    return share
+  })
+
+for (const colorScheme of ["light", "dark"] as const)
+  test(`the current brush has a pill only while its picker is open (${colorScheme})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme })
+    await openStudio(page)
+    await expect.poll(() => behind(page)).toBe(0)
+    const box = (await currentBrush(page).boundingBox())!
+    expect([box.width, box.height]).toEqual([64, 28])
+
+    await currentBrush(page).hover()
+    await expect.poll(() => behind(page)).toBe(6)
+    await page.mouse.down()
+    await expect.poll(() => behind(page)).toBe(10)
+    await page.mouse.up()
+
+    // The pointer is still on it: the pill is the one drawn, not the hover's.
+    await expect(brushPicker(page)).toBeVisible()
+    await expect.poll(() => behind(page)).toBe(8)
+    await page.mouse.move(100, 100)
+    await expect.poll(() => behind(page)).toBe(8)
+
+    await currentBrush(page).hover()
+    await page.mouse.down()
+    await expect.poll(() => behind(page)).toBe(10)
+    await page.mouse.up()
+    await expect(brushPicker(page)).toHaveCount(0)
+    await page.mouse.move(100, 100)
+    await expect.poll(() => behind(page)).toBe(0)
+  })
+
+test("the current brush and its picker sit where the frames draw them", async ({
+  page,
+}) => {
+  await openStudio(page)
+  expect((await currentBrush(page).boundingBox())!.x).toBe(594)
+  await openBrushPicker(page)
+  await expect.poll(async () => (await pickerBox(page)).x).toBe(482)
+})
+
 test("picking a brush puts it in the hand and closes the picker", async ({
   page,
 }) => {
