@@ -353,6 +353,11 @@ import {
 import { createFluidClock } from "./gpu/fluid-clock"
 import { STAMP, STAMP_STRIDE } from "./gpu/stamp-instance"
 import { createWarmKeeper } from "./gpu/warm-keeper"
+import {
+  createHeldPresses,
+  SAMPLE_FIELDS,
+  type HeldPress,
+} from "./input/held-presses"
 import { attachPointerSampler } from "./input/pointer-sampler"
 import {
   dragRect,
@@ -379,7 +384,7 @@ import {
   validatePressureCurve,
 } from "./input/pressure-curve"
 import type { Curve } from "./brush/curve"
-import { createSampleBuffer } from "./input/sample-buffer"
+import { createSampleBuffer, type SampleBuffer } from "./input/sample-buffer"
 import { attachViewGestures } from "./input/view-gestures"
 import { explainFailure, type ExplainedFailure } from "./errors"
 
@@ -443,6 +448,22 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
   "cancelFilter",
   "previewFeather",
   "highlightLayer",
+  "resize",
+  "setSurround",
+  "panView",
+  "zoomView",
+  "rotateView",
+  "flipView",
+  "fitView",
+  "resetView",
+])
+
+/**
+ * What does not wait behind a stroke waiting for tiles (60): the view, which
+ * a held press keeps its own copy of, and what a session starts with.
+ */
+const NEVER_WAITS: ReadonlySet<EngineCommand["type"]> = new Set([
+  "initialize",
   "resize",
   "setSurround",
   "panView",
@@ -2141,6 +2162,39 @@ export function createEngine(
    */
   const pendingTiles = new Map<string, Map<string, TileRef>>()
   let unsyncedWhileLoading = false
+  /*
+   * A stored tile is written over its slot as it arrives, so nothing may be
+   * laid on one still on its way (60). A stroke in the buffer lays nothing
+   * until it lands: it is drawn as the pen moves, and lands once the tiles
+   * under it are in. A direct or fluid stroke lays as it goes, so its press is
+   * held until they are. Presses and commands made meanwhile wait their turn
+   * too, so that it all applies in the order it was made. Moving the view does
+   * not wait: a held press keeps the view it was made at.
+   */
+  interface PenDown {
+    at: Parameters<typeof beginStroke>
+    /** How the screen lay over the document, and Shift, as the pen went down. */
+    view: ViewMatrix
+    shift: boolean
+  }
+  const heldPresses = createHeldPresses<PenDown>()
+  /** Settles once all the pen did is in; unset while nothing waits. */
+  let penWait: Promise<void> | undefined
+  /** A lifted stroke is still in the buffer, waiting for tiles under it. */
+  let unlanded = false
+  /** Settles once that stroke has landed. */
+  let landingWait: Promise<void> | undefined
+  /** Set while a command that waited is being handed back to `dispatch`. */
+  let takingTurn = false
+  /** Moves on as what waits is let go. */
+  let penGeneration = 0
+  /** What the pen last went down on, whose tiles are loaded first. */
+  let wantedSurfaceId: string | undefined
+  /** Waiting to hear that more stored tiles are in. */
+  const tileWaiters: (() => void)[] = []
+  function tilesArrived() {
+    for (const wake of tileWaiters.splice(0)) wake()
+  }
   function withPendingTiles(
     surfaces: readonly SurfaceTileIndex[],
     structure: DocumentStructure
@@ -2238,6 +2292,16 @@ export function createEngine(
   // The stroke path. Every buffer here is allocated once, at construction:
   // a frame of drawing performs no allocation at all (D30).
   const samples = createSampleBuffer(SAMPLE_CAPACITY)
+  /** `samples` as the pen fills it: a held press keeps its own. */
+  const penSamples: SampleBuffer = {
+    ...samples,
+    push(x, y, pressure, tiltX, tiltY, time) {
+      // Asked first, so that drawing with nothing held allocates nothing.
+      if (penWait && heldPresses.record([x, y, pressure, tiltX, tiltY, time]))
+        return
+      samples.push(x, y, pressure, tiltX, tiltY, time)
+    },
+  }
   const stabilizer = createStabilizer()
   const assist = createStrokeAssist()
   let straightEdge: StraightEdge | null = null
@@ -2298,7 +2362,7 @@ export function createEngine(
 
   /** Resolves once the pen is up and the stroke it drew is in its layer. */
   async function strokeLanded() {
-    while (!disposed && (stroking || opening || landing))
+    while (!disposed && (stroking || opening || landing || unlanded))
       await new Promise(requestAnimationFrame)
   }
   const params: StampParams = { ...NEUTRAL_STAMP_PARAMS }
@@ -2617,6 +2681,7 @@ export function createEngine(
   function release(keepFrame = false) {
     if (frame !== undefined) cancelAnimationFrame(frame)
     frame = undefined
+    dropWaitingPen()
     // The selection goes with the document it was drawn on; a new one is
     // started or restored after this, without one.
     stopSelection()
@@ -2689,6 +2754,8 @@ export function createEngine(
     if (disposed || device !== acquired) return
     // Nothing was ever drawn, so there is no canvas to have stopped.
     if (!drawn) return fail(new Error("The graphics device stopped."))
+    // The stroke buffer went with the device, and commands must not wait on it.
+    dropWaitingPen()
     const filtering = !!filterSession
     stopFilter()
     publish({
@@ -6036,6 +6103,7 @@ export function createEngine(
     loadBackgroundTiles = undefined
     // A line from the last point means one in this document.
     lastStrokeEnd = null
+    wantedSurfaceId = undefined
     pendingTiles.clear()
     unsyncedWhileLoading = false
     // Bound once, here, so the batch loader below reads a hash and writes a
@@ -6158,6 +6226,9 @@ export function createEngine(
     const canvas = { width: document.width, height: document.height }
     if (framing) setView(fitCanvasView(view, extent(), viewportExtent()))
 
+    // Leaving does not stop the load where a stroke waits on it (60).
+    const abandoned = () => disposed && !penWait
+
     // A tile is a file read and an inflate, so a batch is asked for together
     // rather than one at a time, and reads a surface's own texels into the
     // GPU surface they were read out of.
@@ -6167,7 +6238,7 @@ export function createEngine(
     ): Promise<void> {
       if (refs.length === 0) return
       const texels = await Promise.all(refs.map((tile) => readTile(tile.hash)))
-      if (disposed) return
+      if (abandoned()) return
       // A tile the manifest names but the device has lost is a hole in the
       // document rather than the end of the restore.
       const loaded = refs.filter((_, position) => texels[position] !== null)
@@ -6236,24 +6307,32 @@ export function createEngine(
       publish({ loading: true, loadProgress: 0 })
       loadBackgroundTiles = async () => {
         let loaded = 0
-        for (const { surface, tiles } of background) {
-          for (let index = 0; index < tiles.length; index += BACKGROUND_BATCH) {
-            if (disposed) return
-            const batch = tiles.slice(index, index + BACKGROUND_BATCH)
-            await loadTiles(surface, batch)
-            if (disposed) return
-            const pending = pendingTiles.get(surface.surfaceId)
-            for (const tile of batch) pending?.delete(tileKey(tile.x, tile.y))
-            if (pending?.size === 0) pendingTiles.delete(surface.surfaceId)
-            await past.settle()
-            syncComposition()
-            loaded += batch.length
-            publish({
-              ...describeLayers(document),
-              loadProgress: loaded / waiting,
-            })
-            if (snapshot.status === "ready") render()
-          }
+        for (;;) {
+          // What the pen is on first, so that it is not left waiting.
+          const next =
+            background.find(
+              ({ surface, tiles }) =>
+                tiles.length > 0 && surface.surfaceId === wantedSurfaceId
+            ) ?? background.find(({ tiles }) => tiles.length > 0)
+          if (!next) break
+          if (abandoned()) return
+          const { surface, tiles } = next
+          const batch = tiles.splice(0, BACKGROUND_BATCH)
+          await loadTiles(surface, batch)
+          if (abandoned()) return
+          // Named by history before they stop being named as pending.
+          await past.settle()
+          const pending = pendingTiles.get(surface.surfaceId)
+          for (const tile of batch) pending?.delete(tileKey(tile.x, tile.y))
+          if (pending?.size === 0) pendingTiles.delete(surface.surfaceId)
+          tilesArrived()
+          syncComposition()
+          loaded += batch.length
+          publish({
+            ...describeLayers(document),
+            loadProgress: loaded / waiting,
+          })
+          if (snapshot.status === "ready") render()
         }
         if (disposed) return
         seedLoadedTiles()
@@ -6324,40 +6403,219 @@ export function createEngine(
       resampler.end(emitStamp)
       flushStamps()
       lastStrokeEnd = { x: rawX, y: rawY }
-      // The whole mark is in the buffer now, so it goes into the layer once,
-      // at the stroke's opacity (D27). A direct stroke is in its surface
-      // already, and a fluid stroke's wet paint settles into its own (D42).
-      const direct = directTargetId
-      directTargetId = undefined
-      const fluid = fluidTargetId
-      fluidTargetId = undefined
-      const blotted = fluidBlot
-      fluidBlot = false
-      // A fluid stroke leaves no mark yet: its paint is still wet, and no
-      // pixel of the layer changes until it settles. Its step is the wet
-      // fields as they were at pen-down, which stay on the GPU.
-      let mark: StrokeMark | null | undefined
-      if (direct) mark = renderer?.endDirect(true)
-      else if (fluid) {
-        const before = renderer?.endFluid(true)
-        if (before) {
-          if (history)
-            history.recordWetStroke(fluid, before, blotted ? "blot" : undefined)
-          else renderer?.releaseFluid(before)
-        }
-        syncWet()
-      } else mark = renderer?.endStroke()
-      if (direct) publish({ brushDirty: renderer?.brushDirty() ?? false })
-      // One stroke, one step. The tiles the mark's dabs drew into are read
-      // back off the GPU after the frame, never during one.
-      if (mark && doc) {
-        const target = direct ?? paintTargetId(doc)
-        history?.recordStroke(target, mark.region, mark.tiles)
-        contentBounds.grow(target, mark.region)
-        invalidateThumbnailsOf(target)
+      if (!directTargetId && !fluidTargetId && landingAwaitsTiles()) {
+        holdLanding()
+        return
       }
+      commitStroke()
     }
     flushStamps()
+  }
+
+  /**
+   * The whole mark is in the buffer now, so it goes into the layer once, at
+   * the stroke's opacity (D27). A direct stroke is in its surface already,
+   * and a fluid stroke's wet paint settles into its own (D42).
+   */
+  function commitStroke() {
+    const direct = directTargetId
+    directTargetId = undefined
+    const fluid = fluidTargetId
+    fluidTargetId = undefined
+    const blotted = fluidBlot
+    fluidBlot = false
+    // A fluid stroke leaves no mark yet: its paint is still wet, and no
+    // pixel of the layer changes until it settles. Its step is the wet
+    // fields as they were at pen-down, which stay on the GPU.
+    let mark: StrokeMark | null | undefined
+    if (direct) mark = renderer?.endDirect(true)
+    else if (fluid) {
+      const before = renderer?.endFluid(true)
+      if (before) {
+        if (history)
+          history.recordWetStroke(fluid, before, blotted ? "blot" : undefined)
+        else renderer?.releaseFluid(before)
+      }
+      syncWet()
+    } else mark = renderer?.endStroke()
+    if (direct) publish({ brushDirty: renderer?.brushDirty() ?? false })
+    // One stroke, one step. The tiles the mark's dabs drew into are read
+    // back off the GPU after the frame, never during one.
+    if (mark && doc) {
+      const target = direct ?? paintTargetId(doc)
+      history?.recordStroke(target, mark.region, mark.tiles)
+      contentBounds.grow(target, mark.region)
+      invalidateThumbnailsOf(target)
+    }
+  }
+
+  /** Whether a stroke reads the paint under it dab by dab (D41, D42). */
+  function laysAsItGoes(): boolean {
+    if (tool === "smudge") return true
+    if (tool !== "brush" || !doc) return false
+    const { wet, blot, fluid } = activeBrush().rendering
+    return !!wet || !!blot || (!!fluid && !doc.paintingMask)
+  }
+
+  /** Whether a press has to wait for tiles before its first dab. */
+  function pressAwaitsTiles(): boolean {
+    if (!doc || !pendingTiles.size || !laysAsItGoes()) return false
+    // A smear or a wet brush sampling all layers reads every one of them.
+    const direct = tool === "smudge" || !!activeBrush().rendering.wet
+    const readsAll = direct && snapshot.sampleAllLayers && !doc.paintingMask
+    return readsAll || pendingTiles.has(paintTargetId(doc))
+  }
+
+  /** Whether the stroke in the buffer reaches a tile still on its way. */
+  function landingAwaitsTiles(): boolean {
+    const pending = doc && pendingTiles.get(paintTargetId(doc))
+    return (
+      !!pending &&
+      !!renderer?.strokeTiles().some(({ x, y }) => pending.has(tileKey(x, y)))
+    )
+  }
+
+  /** Waits while `owed` holds. False where loading ended with it still owed. */
+  async function tilesIn(owed: () => boolean): Promise<boolean> {
+    const generation = penGeneration
+    while (generation === penGeneration && owed()) {
+      const ended = await Promise.race([
+        new Promise<false>((resolve) => tileWaiters.push(() => resolve(false))),
+        fullyLoaded.then(
+          () => true,
+          () => true
+        ),
+      ])
+      if (ended) return !owed()
+    }
+    return true
+  }
+
+  /**
+   * Lands the stroke in the buffer once the tiles under it are in. On its own
+   * and not as a turn, so that a command waiting for the stroke cannot be
+   * what keeps it from landing.
+   */
+  function holdLanding() {
+    const generation = penGeneration
+    unlanded = true
+    landingWait = tilesIn(landingAwaitsTiles)
+      .then((arrived) => {
+        if (generation !== penGeneration) return
+        unlanded = false
+        // Loading gave up: landed now, it would be saved over what is stored.
+        if (!arrived) return renderer?.cancelStroke()
+        commitStroke()
+        if (snapshot.status === "ready") render()
+      })
+      .catch(fail)
+    holdPen()
+  }
+
+  /** Does what waits, in order, as the tiles it needs arrive. */
+  function holdPen() {
+    if (penWait) return
+    const generation = penGeneration
+    penWait = (async () => {
+      try {
+        while (
+          generation === penGeneration &&
+          (unlanded || heldPresses.first())
+        ) {
+          if (unlanded) {
+            await landingWait
+            continue
+          }
+          const turn = heldPresses.first()!
+          if (typeof turn !== "function" && !(await tilesIn(pressAwaitsTiles)))
+            break
+          // A stroke is read back into history from its layer, so it is
+          // recorded before anything else lands on it.
+          await history?.recorded()
+          // Taken back, or let go, while it waited.
+          if (heldPresses.first() !== turn) continue
+          heldPresses.shift()
+          if (typeof turn === "function") await turn()
+          else replayPress(turn)
+        }
+      } catch (error) {
+        fail(error)
+      } finally {
+        // In the same turn as the last step, so no press is taken between.
+        if (generation === penGeneration) dropWaitingPen()
+      }
+    })()
+  }
+
+  /**
+   * Lets go of what waits: its document or its device has gone, or loading
+   * gave up. The presses go; the commands are still run.
+   */
+  function dropWaitingPen() {
+    penGeneration++
+    unlanded = false
+    penWait = undefined
+    tilesArrived()
+    for (let turn; (turn = heldPresses.shift());)
+      if (typeof turn === "function") void turn()
+  }
+
+  /** Runs a command behind what already waits. */
+  function afterPen(command: EngineCommand): Promise<void> {
+    return new Promise((resolve, reject) => {
+      heldPresses.after(() => {
+        takingTurn = true
+        const done = engine.dispatch(command)
+        takingTurn = false
+        done.then(resolve, reject)
+        // Its failure is the sender's to hear, not the pen's.
+        return done.catch(() => {})
+      })
+    })
+  }
+
+  function holdPress(...at: Parameters<typeof beginStroke>) {
+    heldPresses.hold({ at, view: toDoc, shift: shiftHeld })
+    holdPen()
+  }
+
+  /** Makes a held press, and what followed it, as they were made. */
+  function replayPress({ down, samples: sent, lifted }: HeldPress<PenDown>) {
+    const view = toDoc
+    const shift = shiftHeld
+    toDoc = down.view
+    shiftHeld = down.shift
+    beginStroke(...down.at)
+    for (let at = 0; at < sent.length; at += SAMPLE_FIELDS) {
+      // In pieces the buffer holds, each drawn before the next goes in.
+      if (samples.size() === SAMPLE_CAPACITY) landStroke()
+      samples.push(
+        sent[at],
+        sent[at + 1],
+        sent[at + 2],
+        sent[at + 3],
+        sent[at + 4],
+        sent[at + 5]
+      )
+    }
+    landStroke()
+    toDoc = view
+    shiftHeld = shift
+    if (lifted) {
+      endStroke()
+      landStroke()
+    }
+  }
+
+  /** The pen went down. A lifted stroke lands first, and may have to wait to. */
+  function penDown(...at: Parameters<typeof beginStroke>) {
+    landLiftedStroke()
+    if (penWait) holdPress(...at)
+    else beginStroke(...at)
+  }
+
+  function penUp() {
+    if (!heldPresses.lift()) endStroke()
   }
 
   function drawFrame(timestamp: number) {
@@ -6682,7 +6940,9 @@ export function createEngine(
     origin: number,
     sensesPressure: boolean
   ) {
-    if (snapshot.status !== "ready" || !doc || previewing()) return
+    // Leaving, a press that was held is still made (60).
+    if ((!disposed && snapshot.status !== "ready") || !doc || previewing())
+      return
     // The last stroke lands before the pen starts anything else: a marquee
     // or shape skips the frame that would land it, and a new stroke would
     // take its tail for its own. So does a lifted selection drag, whose place
@@ -6914,6 +7174,20 @@ export function createEngine(
     // A layer's lock covers its own mask, and not that of a group around it.
     const locked = layer.locked && masked?.kind !== "group"
     if (locked || (drawnFrom && !masked)) return
+    wantedSurfaceId = paintTargetId(doc)
+    if (pressAwaitsTiles()) {
+      holdPress(
+        screenX,
+        screenY,
+        pressure,
+        tiltX,
+        tiltY,
+        time,
+        origin,
+        sensesPressure
+      )
+      return
+    }
     // Each stroke starts from the size in the hand now, which may have been
     // set under the last one.
     resampler = createStrokeResampler(toolSpacing())
@@ -7498,10 +7772,10 @@ export function createEngine(
       if (!detachSampler && canvas instanceof HTMLCanvasElement) {
         detachSampler = attachPointerSampler(
           canvas,
-          samples,
+          penSamples,
           {
-            begin: beginStroke,
-            end: endStroke,
+            begin: penDown,
+            end: penUp,
             // Read by the dabs still to be drawn; the stroke's own opacity
             // was settled as the pen went down.
             pressureSensed: () => {
@@ -7577,7 +7851,10 @@ export function createEngine(
           // A twist is continuous: it snaps at the cardinal angles like any
           // other rotation, which is what `rotateView` does by default.
           rotate: (radians) => setView(rotateView(view, radians)),
-          cancelStroke,
+          // A press still held is the one the gesture began as.
+          cancelStroke: () => {
+            if (!heldPresses.cancel()) cancelStroke()
+          },
         })
       }
     } catch (error) {
@@ -7901,7 +8178,8 @@ export function createEngine(
       }
     },
     async dispatch(command) {
-      if (disposed) return
+      // A command that waited was made before leaving, and is still run.
+      if (disposed && !takingTurn) return
       if (
         previewing() &&
         command !== TAKE_BACK &&
@@ -7909,6 +8187,9 @@ export function createEngine(
       )
         return
       landLiftedStroke()
+      // What the pen did goes in first (60), and this applies after it.
+      if (penWait && !takingTurn && !NEVER_WAITS.has(command.type))
+        return afterPen(command)
       landEndedShapeDrag()
       landEndedMarquee()
       if (filterSession && !FILTER_PASSTHROUGH.has(command.type)) cancelFilter()
@@ -9586,6 +9867,8 @@ export function createEngine(
       // (D42): whatever else this session may not write, it holds no wet
       // paint once it has been asked to.
       dryFluid()
+      // A stroke still on its way in is part of what is saved (60).
+      await penWait
       // The same gate the commit hook uses: a session that could not read the
       // stored document does not get to write over it, however it is asked.
       // Nor does a preview that has not been kept.
@@ -9605,6 +9888,7 @@ export function createEngine(
       }
     },
     async sync() {
+      await penWait
       if (!cloudSync || cloudSync.status() === "fully-synced") return
       await history?.settle()
       if (!restored || restoreOnTrial()) return
@@ -9635,6 +9919,7 @@ export function createEngine(
       // could not be, as a change of tool does: the document that is left is
       // what the artist comes back to.
       landLiftedStroke()
+      await penWait
       closePolygon()
       landEndedShapeDrag()
       landEndedMarquee()
@@ -9992,14 +10277,22 @@ export function createEngine(
       const saving = dried && restored && !restoreOnTrial()
       const flushing =
         restored && unsent && !restoreOnTrial() && !snapshot.loading
-      if (saving || flushing) {
+      // A stroke still waiting for its tiles is landed and kept (60). The pen
+      // can send it nothing more, and one just lifted may yet have to wait.
+      heldPresses.lift()
+      if (pendingTiles.size > 0) landLiftedStroke()
+      const late = penWait
+      if (saving || flushing || late) {
         if (frame !== undefined) cancelAnimationFrame(frame)
         frame = undefined
         context?.unconfigure()
         context = null
         void (async () => {
+          await late
+          // A wet brush's held press laid paint that has to dry to be kept.
+          if (late && wetTargetId) dryFluid()
           await history?.settle()
-          if (saving) await persistence?.settle()
+          if (saving || late) await persistence?.settle()
           if (flushing) {
             flushScheduler?.flushNow()
             await sync?.settle()
