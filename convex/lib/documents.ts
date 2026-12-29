@@ -16,6 +16,8 @@ export const MAX_CANVAS_SIZE = 8192
 export const MIN_CANVAS_SIZE = 1
 
 export const DEFAULT_DOCUMENT_NAME = "Untitled"
+/** What the account says of a painting that is not there, or not the caller's. */
+export const DOCUMENT_MISSING = "That document does not exist."
 export const MAX_DOCUMENT_NAME_LENGTH = 120
 
 export type DocumentPreset = {

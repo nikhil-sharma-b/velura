@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  documentToOpen,
   paintingToReturnTo,
   signInFrom,
+  signInToOpen,
 } from "@/features/library/lib/sign-in-return"
 import { anonymousDocumentIdFromUuid } from "@/lib/anonymous-document-id"
 
@@ -25,6 +27,29 @@ describe("the way back from signing in", () => {
     for (const search of ["", "?painting=", "?painting=//elsewhere.test"])
       expect(
         paintingToReturnTo(searchOf(`/signin${search}`).searchParams)
+      ).toBeUndefined()
+  })
+})
+
+describe("signing in with another account", () => {
+  test("names the document to come back to, and reads it back", () => {
+    const { pathname, searchParams } = searchOf(signInToOpen("k57adocument"))
+    expect(pathname).toBe("/signin")
+    expect(documentToOpen(searchParams)).toBe("k57adocument")
+    expect(paintingToReturnTo(searchParams)).toBeUndefined()
+  })
+
+  test("nothing that could lead elsewhere is somewhere to go", () => {
+    for (const search of [
+      "",
+      "?document=",
+      "?document=..%2Flibrary",
+      "?document=a/b",
+      "?document=a%3Fb",
+      "?document=%2F%2Felsewhere.test",
+    ])
+      expect(
+        documentToOpen(searchOf(`/signin${search}`).searchParams)
       ).toBeUndefined()
   })
 })

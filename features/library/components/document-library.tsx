@@ -39,10 +39,7 @@ import { api } from "@/convex/_generated/api"
 import type { Doc } from "@/convex/_generated/dataModel"
 import { isStorageFull, STORAGE_FULL } from "@/convex/lib/storage"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
-import {
-  keybindPreference,
-  useKeybindOverrides,
-} from "@/features/commands/hooks/use-keybind-overrides"
+import { useKeybindOverrides } from "@/features/commands/hooks/use-keybind-overrides"
 import { chordFromEvent, normaliseChord } from "@/features/commands/lib/chord"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
 import { DeleteDocumentDialog } from "@/features/library/components/delete-document-dialog"
@@ -62,18 +59,17 @@ import { StorageMeter } from "@/features/library/components/storage-meter"
 import {
   type CarriedDrawing,
   carriedDrawings,
-  forgetCarried,
   noCarriedDrawings,
   subscribeCarried,
 } from "@/features/library/lib/carrying"
 import { copyShareLink } from "@/features/library/lib/copy-share-link"
 import { isCopying, showCopy } from "@/features/library/lib/duplicating"
+import { forgetAccountHere } from "@/features/library/lib/forget-account"
 import { noteSignedOut } from "@/features/library/lib/signed-out"
 import { useDocuments } from "@/features/library/lib/use-documents"
+import { useHeld } from "@/features/library/lib/use-held"
 import { useStorage } from "@/features/library/lib/use-storage"
 import type { SettingsSection } from "@/features/settings/lib/sections"
-import { rulerPreference } from "@/features/studio/lib/ruler-preference"
-import { edgePreference } from "@/features/studio/lib/studio-edges"
 import { APP_NAME } from "@/lib/constants"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { sendNow } from "@/lib/send-now"
@@ -122,13 +118,6 @@ function SignedOutNotice() {
       </Button>
     </main>
   )
-}
-
-/** The value as it was when `hold` began. */
-function useHeld<T>(value: T, hold: boolean): T {
-  const [held, setHeld] = useState(value)
-  if (!hold && held !== value) setHeld(value)
-  return hold ? held : value
 }
 
 function Library({
@@ -259,10 +248,7 @@ function ProfileMenu({
     // token — goes with the server session, so a shared machine is left with
     // nothing to reopen.
     await signOut()
-    keybindPreference.forget()
-    rulerPreference.forget()
-    edgePreference.forget()
-    forgetCarried()
+    forgetAccountHere()
     if (email) noteSignedOut(email)
     router.replace("/signin")
   }

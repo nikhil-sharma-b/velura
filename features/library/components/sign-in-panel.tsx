@@ -7,7 +7,10 @@ import { Suspense, useEffect, useState } from "react"
 import { Spinner } from "@/components/ui/spinner"
 import { AnonymousMigration } from "@/features/library/components/anonymous-migration"
 import { SignInForm } from "@/features/library/components/sign-in-form"
-import { paintingToReturnTo } from "@/features/library/lib/sign-in-return"
+import {
+  documentToOpen,
+  paintingToReturnTo,
+} from "@/features/library/lib/sign-in-return"
 
 export function SignInPanel() {
   return (
@@ -30,15 +33,20 @@ export function SignInPanel() {
 }
 
 /**
- * A session, new or left from the last visit, leads to the library. From the
- * studio's Share link tab it leads back to the painting instead: that one is
- * moved to the account here, and opened as soon as it is there. If it cannot
- * be, the library tries again and says how that went.
+ * A session, new or left from the last visit, leads to the library. From a
+ * document that was not this account's it leads back to that document. From the
+ * studio's Share link tab it leads back to the painting: that one is moved to
+ * the account here, and opened as soon as it is there. If it cannot be, the
+ * library tries again and says how that went.
  */
 function SignedIn() {
   const router = useRouter()
-  const painting = paintingToReturnTo(useSearchParams())
-  const [next, setNext] = useState(painting ? undefined : "/library")
+  const search = useSearchParams()
+  const painting = paintingToReturnTo(search)
+  const toOpen = documentToOpen(search)
+  const [next, setNext] = useState(
+    painting ? undefined : toOpen ? `/d/${toOpen}` : "/library"
+  )
   useEffect(() => {
     if (next) router.replace(next)
   }, [next, router])

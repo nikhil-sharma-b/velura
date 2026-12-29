@@ -1,11 +1,16 @@
+import { ErrorBoundary } from "next/dist/client/components/error-boundary"
 import {
   AppRouterContext,
   type AppRouterInstance,
 } from "next/dist/shared/lib/app-router-context.shared-runtime"
-import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime"
+import {
+  PathParamsContext,
+  SearchParamsContext,
+} from "next/dist/shared/lib/hooks-client-context.shared-runtime"
 import { useMemo, useSyncExternalStore } from "react"
 import { createRoot } from "react-dom/client"
 
+import DocumentError from "@/app/(cloud)/d/[documentId]/error"
 import "@/app/globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
@@ -44,7 +49,12 @@ function Screen({ path }: { path: string }) {
   return (
     <CloudProvider>
       {documentId ? (
-        <DocumentWorkspace documentId={documentId} />
+        <PathParamsContext.Provider value={{ documentId }}>
+          {/* As Next stands the route's `error.tsx` round its page. */}
+          <ErrorBoundary errorComponent={DocumentError}>
+            <DocumentWorkspace documentId={documentId} />
+          </ErrorBoundary>
+        </PathParamsContext.Provider>
       ) : path === "/signin" ? (
         <SignInPanel />
       ) : (

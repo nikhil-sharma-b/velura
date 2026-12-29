@@ -8,11 +8,9 @@ import {
   useQueries,
   useQuery,
 } from "convex/react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { type ComponentProps, useCallback, useEffect, useMemo } from "react"
 
-import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import type { Doc, Id } from "@/convex/_generated/dataModel"
@@ -221,16 +219,5 @@ function CentredSpinner() {
     <div className="flex min-h-svh items-center justify-center">
       <Spinner />
     </div>
-  )
-}
-
-export function DocumentNotFound() {
-  return (
-    <main className="mx-auto flex min-h-svh max-w-sm flex-col items-center justify-center gap-4 text-center">
-      <h1 className="text-page-title">That document is not here</h1>
-      <Button asChild>
-        <Link href="/library">Back to the library</Link>
-      </Button>
-    </main>
   )
 }

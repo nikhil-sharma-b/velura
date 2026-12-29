@@ -1,19 +1,14 @@
-import { Caveat, Geist_Mono, Inter } from "next/font/google"
+import { Caveat, Geist_Mono } from "next/font/google"
 
+import { AppShown } from "@/components/server-error"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { APP_NAME } from "@/lib/constants"
+import { fontSans } from "@/lib/fonts"
 import { cn } from "@/lib/utils"
 import { Metadata } from "next"
 import "./globals.css"
-
-// One text family for the whole product, in two weights (DESIGN.md → Type).
-const fontSans = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-sans",
-})
 
 // Margin notes only. Never used for anything the reader must not miss.
 const fontAnnotate = Caveat({ subsets: ["latin"], variable: "--font-annotate" })
@@ -61,6 +56,7 @@ export default function RootLayout({
         <ThemeProvider>
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
+          <AppShown />
         </ThemeProvider>
       </body>
     </html>

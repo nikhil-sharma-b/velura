@@ -270,6 +270,15 @@ describe("managing the library", () => {
 })
 
 describe("access control", () => {
+  test("an address that names no document reads as one that is not there", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+
+    await expect(
+      artist.query(api.documents.get, { documentId: "not-a-document-id" })
+    ).rejects.toThrow(/does not exist/)
+  })
+
   test("one artist cannot see, read or change another's documents", async () => {
     const t = setup()
     const owner = asUser(t, await createUser(t, "owner@example.com"))
