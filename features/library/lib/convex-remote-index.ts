@@ -31,12 +31,26 @@ export function createConvexRemoteIndex(
       client.action(api.tilesActions.presignImmutablePreviewUpload, {
         documentId,
       }),
-    commitPreview: (key, flushUpdatedAt) =>
+    commitPreview: (key, flushUpdatedAt, sharedKey) =>
       client.mutation(api.tiles.commitPreview, {
         documentId,
         key,
         flushUpdatedAt,
+        // Named only where a slot was given for it: a backend without one
+        // takes no such argument.
+        ...(sharedKey ? { sharedKey } : {}),
       }),
+    presignSharedPictureUpload: () =>
+      client.action(api.tilesActions.presignSharedPictureUpload, {
+        documentId,
+      }),
+    commitSharedPicture: async (key, previewVersion) => {
+      await client.mutation(api.tiles.commitSharedPicture, {
+        documentId,
+        key,
+        previewVersion,
+      })
+    },
     commitFlush: async (payload) => {
       return await client.mutation(api.tiles.commitFlush, {
         documentId,

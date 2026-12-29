@@ -181,8 +181,9 @@ export const commitPreview = mutation({
     documentId: v.id("documents"),
     key: v.optional(v.string()),
     flushUpdatedAt: v.optional(v.number()),
+    sharedKey: v.optional(v.string()),
   },
-  handler: async (ctx, { documentId, key, flushUpdatedAt }) => {
+  handler: async (ctx, { documentId, key, flushUpdatedAt, sharedKey }) => {
     const document = await requireOwnDocument(ctx, documentId)
     const previewVersion = (document.previewVersion ?? 0) + 1
     await ctx.db.patch(documentId, {
@@ -191,8 +192,27 @@ export const commitPreview = mutation({
       // immutable pointer in that case so readers use its legacy object.
       previewObjectKey: key,
       previewForUpdatedAt: key ? flushUpdatedAt : undefined,
+      // One of an earlier preview would show a shared painting as it was.
+      sharedPictureKey: sharedKey,
     })
     return previewVersion
+  },
+})
+
+/**
+ * Puts the larger picture beside a preview already there, for a link made with
+ * nothing left to flush. Dropped where a newer preview has landed meanwhile.
+ */
+export const commitSharedPicture = mutation({
+  args: {
+    documentId: v.id("documents"),
+    key: v.string(),
+    previewVersion: v.number(),
+  },
+  handler: async (ctx, { documentId, key, previewVersion }) => {
+    const document = await requireOwnDocument(ctx, documentId)
+    if (document.previewVersion !== previewVersion) return
+    await ctx.db.patch(documentId, { sharedPictureKey: key })
   },
 })
 

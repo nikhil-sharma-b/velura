@@ -79,13 +79,46 @@ export const presignPreviewUpload = action({
   },
 })
 
-/** New clients upload to a unique object and publish its key after the PUT. */
+async function newPreviewUpload() {
+  const key = newPreviewKey()
+  return { key, url: await presignPreviewPut(key) }
+}
+
+/**
+ * New clients upload to a unique object and publish its key after the PUT. A
+ * shared document is given a second one, for its larger picture.
+ */
 export const presignImmutablePreviewUpload = action({
   args: { documentId: v.id("documents") },
-  handler: async (ctx, { documentId }) => {
-    await ctx.runQuery(api.documents.get, { documentId })
-    const key = newPreviewKey()
-    return { key, url: await presignPreviewPut(key) }
+  handler: async (
+    ctx,
+    { documentId }
+  ): Promise<{
+    key: string
+    url: string
+    shared?: { key: string; url: string }
+  }> => {
+    const isShared: boolean = await ctx.runQuery(internal.shareLinks.isShared, {
+      documentId,
+    })
+    return {
+      ...(await newPreviewUpload()),
+      ...(isShared ? { shared: await newPreviewUpload() } : {}),
+    }
+  },
+})
+
+/** Where the larger picture goes when it is sent alone, or null with no link. */
+export const presignSharedPictureUpload = action({
+  args: { documentId: v.id("documents") },
+  handler: async (
+    ctx,
+    { documentId }
+  ): Promise<{ key: string; url: string } | null> => {
+    const isShared: boolean = await ctx.runQuery(internal.shareLinks.isShared, {
+      documentId,
+    })
+    return isShared ? await newPreviewUpload() : null
   },
 })
 
@@ -105,10 +138,10 @@ export const presignPreviewDownload = action({
  * minted for a public visitor.
  */
 export const presignSharedPreviewDownload = action({
-  args: { token: v.string() },
-  handler: async (ctx, { token }): Promise<string | null> => {
+  args: { token: v.string(), card: v.optional(v.boolean()) },
+  handler: async (ctx, { token, card }): Promise<string | null> => {
     const preview: { documentId: Id<"documents">; key?: string } | null =
-      await ctx.runQuery(internal.shareLinks.resolveDocumentId, { token })
+      await ctx.runQuery(internal.shareLinks.resolveDocumentId, { token, card })
     if (preview === null) return null
     return await presignPreviewGet(
       preview.key ?? previewKey(preview.documentId)

@@ -563,6 +563,14 @@ export function CanvasHost({
     void engine?.dispatch({ type: "setTiltEnabled", enabled: tiltEnabled })
   }, [engine, tiltEnabled])
 
+  // A link with no larger picture, made here or in the library, is sent one as
+  // soon as the account holds what is on screen.
+  const needsPicture = shareLink?.current?.needsPicture
+  useEffect(() => {
+    if (needsPicture && snapshot.syncStatus === "fully-synced")
+      void engine?.sendSharedPicture()
+  }, [engine, needsPicture, snapshot.syncStatus, snapshot.loading])
+
   useEffect(() => {
     if (!engine) return
     const flush = () => {

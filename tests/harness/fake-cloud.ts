@@ -43,6 +43,10 @@ export type FakeCloud = {
   ageVersions(byMs: number): void
   /** How many previews have been committed, as `previewVersion` counts them. */
   previewVersion(): number | undefined
+  /** Whether a link names the painting, as `convex/shareLinks.ts` asks. */
+  setShared(shared: boolean): void
+  /** The larger picture a link serves, or undefined with only the preview. */
+  sharedPicture(): Uint8Array | undefined
 }
 
 // Presigned uploads and downloads are real `fetch` PUTs and GETs in
@@ -87,6 +91,13 @@ export function createFakeCloud(size: {
   let structure: DocumentStructure | null = null
   let updatedAt = 0
   let previewVersion: number | undefined
+  let shared = false
+  let sharedKey: string | undefined
+  let sharedUploads = 0
+  const sharedSlot = () => {
+    const key = `shared-${++sharedUploads}`
+    return { url: `${FAKE_SCHEME}${key}`, key }
+  }
   const tiles: FakeTileRow[] = []
   const knownHashes = new Set<string>()
   // Restore points, as `convex/versions.ts` keeps them: the flush's own tile
@@ -157,10 +168,21 @@ export function createFakeCloud(size: {
     },
     // The library's preview, uploaded after the flush that it pictures.
     async presignPreviewUpload() {
-      return { url: `${FAKE_SCHEME}preview`, key: "preview" }
+      return {
+        url: `${FAKE_SCHEME}preview`,
+        key: "preview",
+        ...(shared ? { shared: sharedSlot() } : {}),
+      }
     },
-    async commitPreview() {
+    async commitPreview(_key, _flushUpdatedAt, larger) {
       previewVersion = (previewVersion ?? 0) + 1
+      sharedKey = larger
+    },
+    async presignSharedPictureUpload() {
+      return shared ? sharedSlot() : null
+    },
+    async commitSharedPicture(key, version) {
+      if (version === previewVersion) sharedKey = key
     },
     async documentMeta() {
       if (unreachable) throw new Error("Simulated network outage.")
@@ -207,6 +229,11 @@ export function createFakeCloud(size: {
       versions.length = 0
     },
     previewVersion: () => previewVersion,
+    setShared: (value) => {
+      shared = value
+    },
+    sharedPicture: () =>
+      sharedKey === undefined ? undefined : fakeCloudBlobs.get(sharedKey),
     ageVersions(byMs: number) {
       for (const version of versions) version.createdAt -= byMs
     },

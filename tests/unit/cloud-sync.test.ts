@@ -82,7 +82,9 @@ describe("flush", () => {
       remote,
       snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
       tiles: async (hash) => texelsFor(hash),
-      preview: async () => new Uint8Array([137, 80, 78, 71, ++preview]),
+      preview: async () => ({
+        preview: new Uint8Array([137, 80, 78, 71, ++preview]),
+      }),
       put: fakePut(puts, new Map()),
     })
 
@@ -108,7 +110,9 @@ describe("flush", () => {
       remote,
       snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
       tiles: async (hash) => texelsFor(hash),
-      preview: async () => new Uint8Array([137, 80, 78, 71]),
+      preview: async () => ({
+        preview: new Uint8Array([137, 80, 78, 71]),
+      }),
       onPreview: (preview) => seen.push(preview),
       put: fakePut(puts, new Map()),
     })
@@ -130,7 +134,9 @@ describe("flush", () => {
       remote,
       snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
       tiles: async (hash) => texelsFor(hash),
-      preview: async () => new Uint8Array([137, 80, 78, 71]),
+      preview: async () => ({
+        preview: new Uint8Array([137, 80, 78, 71]),
+      }),
       onPreview: (preview) => seen.push(preview.committed),
       put: fakePut(puts, new Map()),
     })
@@ -577,7 +583,7 @@ describe("the picture of a restore point", () => {
       snapshot: () => ({ structure: STRUCTURE, surfaces: [] }),
       tiles: async (hash) => texelsFor(hash),
       put: fakePut([], new Map()),
-      preview: async () => new Uint8Array([7]),
+      preview: async () => ({ preview: new Uint8Array([7]) }),
       picture: async (preview) => new Uint8Array([...preview, 8]),
       onError: (error) => errors.push(error),
     })
@@ -672,5 +678,160 @@ describe("the originals placed images keep", () => {
 
     await sync.flush()
     expect(puts).toHaveLength(1)
+  })
+})
+
+describe("the larger picture of a shared painting", () => {
+  const SMALL = new Uint8Array([1])
+  const LARGE = new Uint8Array([2])
+  const LINKED = { url: "https://r2.test/large.png", key: "large-key" }
+  const PAINTED = [{ surfaceId: "a", tiles: [{ x: 0, y: 0, hash: "one" }] }]
+
+  /** A sync of one tile, on a fake account that may hold a link to it. */
+  function setup({ linked }: { linked: boolean }) {
+    const fake = createFakeRemote()
+    const committed: (string | undefined)[] = []
+    const alone: [string, number][] = []
+    const encoded = { count: 0 }
+    const drawn = { count: 0 }
+    const rows = [{ surfaceId: "a", x: 0, y: 0, hash: "one" }]
+    let surfaces = PAINTED
+    fake.remote.presignPreviewUpload = async () => ({
+      url: "https://r2.test/preview.png",
+      key: "preview-key",
+      ...(linked ? { shared: LINKED } : {}),
+    })
+    fake.remote.commitPreview = async (_key, _at, sharedKey) => {
+      committed.push(sharedKey)
+    }
+    fake.remote.documentMeta = async () => ({
+      width: 4096,
+      height: 4096,
+      structure: STRUCTURE,
+      updatedAt: 1,
+      previewVersion: 3,
+    })
+    fake.remote.tileIndex = async () => rows
+    fake.remote.presignSharedPictureUpload = async () =>
+      linked ? LINKED : null
+    fake.remote.commitSharedPicture = async (key, version) => {
+      alone.push([key, version])
+    }
+    const errors: unknown[] = []
+    const put = fakePut(fake.puts, fake.uploaded)
+    const failing = new Set<string>()
+    const sync = createCloudSync({
+      remote: fake.remote,
+      snapshot: () => ({ structure: STRUCTURE, surfaces }),
+      tiles: async (hash) => texelsFor(hash),
+      preview: async () => {
+        drawn.count++
+        return {
+          preview: SMALL,
+          shared: async () => {
+            encoded.count++
+            return LARGE
+          },
+        }
+      },
+      put: async (url, bytes) => {
+        if (failing.has(url)) throw new Error("Refused.")
+        await put(url, bytes)
+      },
+      onError: (error) => errors.push(error),
+      retry: { attempts: 1 },
+    })
+    return {
+      ...fake,
+      sync,
+      committed,
+      alone,
+      encoded,
+      drawn,
+      errors,
+      failing,
+      paint: (hash: string) => {
+        surfaces = [{ surfaceId: "a", tiles: [{ x: 0, y: 0, hash }] }]
+      },
+      paintedElsewhere: () => {
+        rows[0]!.hash = "theirs"
+      },
+    }
+  }
+
+  test("goes up with the preview of a shared painting", async () => {
+    const { sync, uploaded, committed } = setup({ linked: true })
+
+    await sync.flush()
+
+    expect(uploaded.get(LINKED.url)).toEqual(LARGE)
+    expect(committed).toEqual(["large-key"])
+  })
+
+  test("costs a painting that is not shared nothing", async () => {
+    const { sync, puts, committed, encoded, drawn } = setup({ linked: false })
+
+    await sync.flush()
+
+    expect(encoded.count).toBe(0)
+    expect(drawn.count).toBe(1)
+    expect(puts.filter((url) => url.includes("png"))).toEqual([
+      "https://r2.test/preview.png",
+    ])
+    expect(committed).toEqual([undefined])
+  })
+
+  test("failing to upload leaves the flush done, on its preview", async () => {
+    const { sync, failing, committed, errors } = setup({ linked: true })
+    failing.add(LINKED.url)
+
+    await sync.flush()
+
+    expect(committed).toEqual([undefined])
+    expect(errors).toHaveLength(1)
+    expect(sync.status()).toBe("fully-synced")
+  })
+
+  test("is sent alone where there is nothing to flush", async () => {
+    const { sync, uploaded, alone, commits } = setup({ linked: true })
+    sync.seedSynced()
+
+    await Promise.all([sync.sendSharedPicture(), sync.sendSharedPicture()])
+
+    expect(uploaded.get(LINKED.url)).toEqual(LARGE)
+    expect(alone).toEqual([["large-key", 3]])
+    expect(commits).toEqual([])
+  })
+
+  test("is left to the next flush where this device is ahead", async () => {
+    const { sync, paint, drawn, alone } = setup({ linked: true })
+    sync.seedSynced()
+    paint("two")
+
+    await sync.sendSharedPicture()
+
+    expect(drawn.count).toBe(0)
+    expect(alone).toEqual([])
+  })
+
+  test("is not sent from a device the painting has moved on from", async () => {
+    const { sync, paintedElsewhere, drawn, alone } = setup({ linked: true })
+    sync.seedSynced()
+    paintedElsewhere()
+
+    await sync.sendSharedPicture()
+
+    expect(drawn.count).toBe(0)
+    expect(alone).toEqual([])
+  })
+
+  test("is not sent once the link has gone", async () => {
+    const { sync, uploaded, alone } = setup({ linked: false })
+    sync.seedSynced()
+
+    await sync.sendSharedPicture()
+
+    expect(uploaded.has(LINKED.url)).toBe(false)
+    expect(alone).toEqual([])
   })
 })

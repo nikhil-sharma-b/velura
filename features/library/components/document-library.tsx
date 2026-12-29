@@ -38,6 +38,7 @@ import {
 import { api } from "@/convex/_generated/api"
 import type { Doc } from "@/convex/_generated/dataModel"
 import { isStorageFull, STORAGE_FULL } from "@/convex/lib/storage"
+import { sharedPictureSize } from "@/engine/store/preview"
 import { PreferencesSync } from "@/features/commands/components/preferences-sync"
 import { useKeybindOverrides } from "@/features/commands/hooks/use-keybind-overrides"
 import { chordFromEvent, normaliseChord } from "@/features/commands/lib/chord"
@@ -62,9 +63,11 @@ import {
   noCarriedDrawings,
   subscribeCarried,
 } from "@/features/library/lib/carrying"
+import { createConvexRemoteIndex } from "@/features/library/lib/convex-remote-index"
 import { copyShareLink } from "@/features/library/lib/copy-share-link"
 import { isCopying, showCopy } from "@/features/library/lib/duplicating"
 import { forgetAccountHere } from "@/features/library/lib/forget-account"
+import { sendSharedPicture } from "@/features/library/lib/render-drawing"
 import { noteSignedOut } from "@/features/library/lib/signed-out"
 import { useDocuments } from "@/features/library/lib/use-documents"
 import { useHeld } from "@/features/library/lib/use-held"
@@ -539,7 +542,8 @@ function DocumentGrid({
     }
   }
 
-  async function share({ _id, name }: Doc<"documents">) {
+  async function share(document: Doc<"documents">) {
+    const { _id, name, width, height, sharedPictureKey } = document
     try {
       await copyShareLink(
         sendNow(convex)(api.shareLinks.create, { documentId: _id }).then(
@@ -547,6 +551,9 @@ function DocumentGrid({
         )
       )
       toast.success("Share link copied")
+      // The link works at once, from the preview, and sharpens behind it.
+      if (!sharedPictureKey && sharedPictureSize(width, height))
+        void sendSharedPicture(_id, createConvexRemoteIndex(convex, _id))
     } catch {
       toast.error(`Could not copy a link to ${name}.`)
     }

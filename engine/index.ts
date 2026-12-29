@@ -280,7 +280,12 @@ import {
   createFlushScheduler,
   type FlushScheduler,
 } from "./store/flush-scheduler"
-import { encodePreview, encodeVersionPicture } from "./store/preview"
+import {
+  encodePreview,
+  encodeSharedPicture,
+  encodeVersionPicture,
+  sharedPictureSize,
+} from "./store/preview"
 import {
   decodeVeluraFile,
   encodeVeluraFile,
@@ -1865,6 +1870,11 @@ export interface Engine {
    * what has settled. A no-op with nothing to send.
    */
   sync(): Promise<void>
+  /**
+   * Sends the larger picture a share link serves, for a link made while there
+   * was nothing to flush.
+   */
+  sendSharedPicture(): Promise<void>
   /**
    * The restore points this document has, newest first (§9.4). Empty where
    * the document has no cloud copy to have kept any.
@@ -7371,8 +7381,12 @@ export function createEngine(
               restoreOnTrial() && covered
                 ? covered.document
                 : documentForSync(past),
+            // A version on trial has only the covered document's preview, so
+            // its larger picture waits until the trial is over.
             preview: async () =>
-              restoreOnTrial() && covered ? covered.preview : drawPreview(),
+              restoreOnTrial() && covered
+                ? { preview: covered.preview }
+                : drawPictures(),
             picture: encodeVersionPicture,
             onPreview: cloud.onPreview,
             // A flush that fails — an outage, a dropped response — is not the
@@ -7780,6 +7794,15 @@ export function createEngine(
    * scheduler or the version history asks.
    */
   const drawPreview = async () => encodePreview(await capturePixels())
+
+  /** The same drawing at each size a flush may send. */
+  async function drawPictures() {
+    const pixels = await capturePixels()
+    return {
+      preview: await encodePreview(pixels),
+      shared: () => encodeSharedPicture(pixels),
+    }
+  }
 
   /**
    * The artwork as pixels, rendered into a target of its own. Not gated on
@@ -9559,6 +9582,13 @@ export function createEngine(
       // As in `save`: owed until every tile is in.
       if (snapshot.loading) unsyncedWhileLoading = true
       else await cloudSync?.flush()
+    },
+    async sendSharedPicture() {
+      if (!cloudSync || snapshot.status !== "ready") return
+      if (!sharedPictureSize(snapshot.width, snapshot.height)) return
+      await history?.settle()
+      if (!restored || restoreOnTrial() || snapshot.loading) return
+      await cloudSync.sendSharedPicture()
     },
     async restorePoints() {
       const remote = options.cloud?.remote

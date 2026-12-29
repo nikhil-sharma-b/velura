@@ -1,11 +1,12 @@
 import { getSharedPreviewUrl } from "@/lib/public-share"
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params
-  const previewUrl = await getSharedPreviewUrl(token)
+  const card = new URL(request.url).searchParams.has("card")
+  const previewUrl = await getSharedPreviewUrl(token, { card })
   if (previewUrl === null) return new Response("Not found", { status: 404 })
 
   const preview = await fetch(previewUrl, { cache: "no-store" })
