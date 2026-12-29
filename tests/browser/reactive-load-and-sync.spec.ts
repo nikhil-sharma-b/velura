@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test"
 
+import type { Engine } from "../../engine"
+
 declare global {
   interface Window {
     fakeCloud: ReturnType<Window["createFakeCloud"]>
@@ -301,7 +303,11 @@ test("the canvas is usable, and the centre resolves, before every tile has loade
  * A painting with more tiles than `SMALL` shows, flushed to the cloud: this
  * device and the account hold the same one.
  */
-async function paintWideAndSync(page: Page, documentId: string) {
+async function paintWideAndSync(
+  page: Page,
+  documentId: string,
+  andThen?: (box: { x: number; y: number }) => Promise<void>
+) {
   const size = { width: 1536, height: 1280 }
   await page.setViewportSize(size)
   await page.goto("http://127.0.0.1:3101/tests/harness/")
@@ -342,6 +348,7 @@ async function paintWideAndSync(page: Page, documentId: string) {
       { timeout: 20_000 }
     )
   }
+  await andThen?.(box)
   await page.evaluate(() => window.engine.save())
   await page.evaluate(() => window.engine.dispose())
 }
@@ -1111,4 +1118,255 @@ test("leaving while a stroke waits for tiles still keeps it", async ({
     "red",
     "black",
   ])
+})
+
+/*
+ * 61: the same painting, both of its stored lines still held back. Points on
+ * them, near and far from the window.
+ */
+const LINES = [BESIDE, { x: 100, y: 128 }, { x: 1400, y: 1152 }]
+const BLACK = ["black", "black", "black"]
+const BARE = ["paper", "paper", "paper"]
+
+const activeLayerId = (page: Page) =>
+  page.evaluate(() => window.engine.getSnapshot().activeLayerId)
+
+/** Sends commands without waiting on them, in the order given. */
+const send = (page: Page, ...commands: Parameters<Engine["dispatch"]>[0][]) =>
+  page.evaluate((commands) => {
+    for (const command of commands) void window.engine.dispatch(command)
+  }, commands)
+
+const undo = (page: Page) =>
+  page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+
+test("a layer cleared while its tiles load stays cleared, and undo brings all of it back", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  const id = await activeLayerId(page)
+  await send(page, { type: "clearLayer", id })
+  // Made after the clear, so it lands on the cleared layer.
+  await drawDown(page, box)
+  await page.waitForTimeout(200)
+  expect(await steps(page)).toBe(0)
+
+  await loadTheRest(page)
+  await expect.poll(() => steps(page)).toBe(2)
+  expect(await inkAt(page, [ABOVE, ...LINES])).toEqual(["red", ...BARE])
+
+  await page.evaluate(() => window.engine.save())
+  await reopenFromAccount(page, documentId)
+  expect(await inkAt(page, [ABOVE, ...LINES])).toEqual(["red", ...BARE])
+})
+
+test("undoing a clear made while loading brings the whole layer back", async ({
+  page,
+}) => {
+  await reopenOverStored(page, newId())
+  await send(page, { type: "clearLayer", id: await activeLayerId(page) })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BARE)
+  await undo(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BLACK)
+})
+
+for (const [name, commands] of [
+  ["duplicated", (id: string) => [{ type: "duplicateLayer" as const, id }]],
+  [
+    "copied to a new layer",
+    () => [
+      { type: "selectAll" as const },
+      { type: "copySelectionToLayer" as const },
+    ],
+  ],
+] as const)
+  test(`a layer ${name} while its tiles load holds all of them`, async ({
+    page,
+  }) => {
+    await reopenOverStored(page, newId())
+    const id = await activeLayerId(page)
+    await send(page, ...commands(id))
+    await loadTheRest(page)
+    await expect.poll(() => activeLayerId(page)).not.toBe(id)
+    // Only the copy is left to see.
+    await page.evaluate(
+      (id) => window.engine.dispatch({ type: "setLayer", id, visible: false }),
+      id
+    )
+    await expect.poll(() => inkAt(page, LINES)).toEqual(BLACK)
+  })
+
+test("a group deleted while its tiles load is brought back whole by undo", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  const id = await activeLayerId(page)
+  await send(
+    page,
+    // Another layer, so that the group is not all there is.
+    { type: "addLayer" },
+    { type: "addGroup", ids: [id] }
+  )
+  const group = await page.evaluate(
+    () =>
+      window.engine.getSnapshot().layers.find((node) => node.kind === "group")!
+        .id
+  )
+  await send(page, { type: "removeLayer", id: group })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BARE)
+
+  await undo(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BLACK)
+  await page.evaluate(() => window.engine.save())
+  await reopenFromAccount(page, documentId)
+  expect(await inkAt(page, LINES)).toEqual(BLACK)
+})
+
+test("a layer deleted while its tiles load does not come back on the next open", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  const id = await activeLayerId(page)
+  await send(page, { type: "addLayer" }, { type: "removeLayer", id })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BARE)
+  await page.evaluate(() => window.engine.save())
+
+  // A tile read after its layer had gone would be saved with no layer to name
+  // it, and opening gives such tiles one.
+  await page.evaluate(async (id) => {
+    window.engine.dispose()
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().layers.length)
+  ).toBe(1)
+  expect(await inkAt(page, LINES)).toEqual(BARE)
+})
+
+/** Where the two lines lie once the layer is moved down to the canvas's foot. */
+const MOVED = [
+  { x: 612, y: 250 },
+  { x: 100, y: 250 },
+  { x: 1400, y: 1274 },
+]
+
+test("a layer aligned while its tiles load moves whole, and undo puts all of it back", async ({
+  page,
+}) => {
+  await reopenOverStored(page, newId())
+  await send(page, {
+    type: "alignLayer",
+    id: await activeLayerId(page),
+    anchor: "bottom",
+    to: "canvas",
+  })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, MOVED)).toEqual(BLACK)
+  expect(await inkAt(page, LINES)).toEqual(BARE)
+
+  await undo(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BLACK)
+  expect(await inkAt(page, MOVED)).toEqual(BARE)
+})
+
+test("a layer picked up while its tiles load is picked up whole", async ({
+  page,
+}) => {
+  await reopenOverStored(page, newId())
+  await send(page, {
+    type: "beginLayerTransform",
+    id: await activeLayerId(page),
+  })
+  await loadTheRest(page)
+  await page.waitForFunction(() => !!window.engine.getSnapshot().layerTransform)
+  const source = await page.evaluate(
+    () => window.engine.getSnapshot().layerTransform!.source
+  )
+  // From one line to the other, and along the length of both.
+  expect(source.width).toBeGreaterThan(1500)
+  expect(source.height).toBeGreaterThan(1020)
+})
+
+test("a mask removed while its tiles load is brought back whole by undo", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const HIDDEN = { x: 1400, y: 1152 }
+  // A mask that hides a stretch of the lower line, far from the window.
+  await paintWideAndSync(page, documentId, async (box) => {
+    const id = await activeLayerId(page)
+    await send(
+      page,
+      { type: "addMask", id },
+      { type: "selectMask", id },
+      { type: "setBrush", radius: 20 }
+    )
+    const before = await steps(page)
+    await page.mouse.move(box.x + HIDDEN.x, box.y + HIDDEN.y - 40)
+    await page.mouse.down()
+    await page.mouse.move(box.x + HIDDEN.x, box.y + HIDDEN.y + 40, {
+      steps: 5,
+    })
+    await page.mouse.up()
+    await expect.poll(() => steps(page)).toBe(before + 1)
+    expect(await inkAt(page, [HIDDEN])).toEqual(["paper"])
+  })
+  await reopenPartly(page, documentId)
+  await send(page, { type: "removeMask", id: await activeLayerId(page) })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, [HIDDEN])).toEqual(["black"])
+
+  await undo(page)
+  await expect.poll(() => inkAt(page, [HIDDEN])).toEqual(["paper"])
+})
+
+test("a canvas restarted while its tiles load stays blank", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  await send(page, { type: "clearDocument" })
+  await loadTheRest(page)
+  await expect.poll(() => inkAt(page, LINES)).toEqual(BARE)
+  // No tile that was still loading is left in the painting, or sent with it.
+  await page.evaluate(() => window.engine.save())
+  expect((await account(page)).tiles).toEqual([])
+})
+
+test("leaving while a clear waits for tiles still keeps it", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  await send(page, { type: "clearLayer", id: await activeLayerId(page) })
+  await page.evaluate(() => {
+    window.engine.dispose()
+    window.releaseReads()
+  })
+  const { updatedAt } = await page.evaluate(() =>
+    window.fakeCloud.remote.documentMeta()
+  )
+  await expect
+    .poll(() => page.evaluate((id) => window.savedAtFor(id), documentId))
+    .toBeGreaterThan(updatedAt)
+  await page.evaluate(async (id) => {
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+  expect(await inkAt(page, LINES)).toEqual(BARE)
 })

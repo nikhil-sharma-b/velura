@@ -459,8 +459,9 @@ const FILTER_PASSTHROUGH: ReadonlySet<EngineCommand["type"]> = new Set([
 ])
 
 /**
- * What does not wait behind a stroke waiting for tiles (60): the view, which
- * a held press keeps its own copy of, and what a session starts with.
+ * What does not wait behind a stroke or command waiting for tiles (60): the
+ * view, which a held press keeps its own copy of, and what a session starts
+ * with.
  */
 const NEVER_WAITS: ReadonlySet<EngineCommand["type"]> = new Set([
   "initialize",
@@ -2167,9 +2168,11 @@ export function createEngine(
    * laid on one still on its way (60). A stroke in the buffer lays nothing
    * until it lands: it is drawn as the pen moves, and lands once the tiles
    * under it are in. A direct or fluid stroke lays as it goes, so its press is
-   * held until they are. Presses and commands made meanwhile wait their turn
-   * too, so that it all applies in the order it was made. Moving the view does
-   * not wait: a held press keeps the view it was made at.
+   * held until they are. A command that takes a layer's pixels would miss the
+   * tiles not in, so it waits for them (61). Presses and commands made
+   * meanwhile wait their turn too, so that it all applies in the order it was
+   * made. Moving the view does not wait: a held press keeps the view it was
+   * made at.
    */
   interface PenDown {
     at: Parameters<typeof beginStroke>
@@ -2178,7 +2181,7 @@ export function createEngine(
     shift: boolean
   }
   const heldPresses = createHeldPresses<PenDown>()
-  /** Settles once all the pen did is in; unset while nothing waits. */
+  /** Settles once all that waits has been done; unset while nothing does. */
   let penWait: Promise<void> | undefined
   /** A lifted stroke is still in the buffer, waiting for tiles under it. */
   let unlanded = false
@@ -2188,7 +2191,7 @@ export function createEngine(
   let takingTurn = false
   /** Moves on as what waits is let go. */
   let penGeneration = 0
-  /** What the pen last went down on, whose tiles are loaded first. */
+  /** The surface waited on, whose tiles are loaded first. */
   let wantedSurfaceId: string | undefined
   /** Waiting to hear that more stored tiles are in. */
   const tileWaiters: (() => void)[] = []
@@ -6308,7 +6311,7 @@ export function createEngine(
       loadBackgroundTiles = async () => {
         let loaded = 0
         for (;;) {
-          // What the pen is on first, so that it is not left waiting.
+          // What is waited on first, so that it is not left waiting.
           const next =
             background.find(
               ({ surface, tiles }) =>
@@ -6560,17 +6563,69 @@ export function createEngine(
       if (typeof turn === "function") void turn()
   }
 
-  /** Runs a command behind what already waits. */
+  /**
+   * The surfaces a command takes pixels from, moves them on or lets go of.
+   * History and the GPU hold only the tiles that are in, so it needs all of
+   * theirs (61). A filter waits for its own, in `filterReach`.
+   */
+  function surfacesTaken(command: EngineCommand): Iterable<string> {
+    if (!doc) return []
+    switch (command.type) {
+      case "clearDocument":
+        return pendingTiles.keys()
+      case "clearLayer":
+      case "beginImageTransform":
+      case "beginLayerTransform":
+      case "flipLayer":
+      case "alignLayer":
+        return [command.id]
+      case "copySelectionToLayer":
+        return [doc.activeLayerId]
+      case "removeMask": {
+        const mask = findNodeIn(doc.layers, command.id)?.mask
+        return mask ? [mask.id] : []
+      }
+      case "removeLayer":
+      case "duplicateLayer": {
+        const node = findNodeIn(doc.layers, command.id)
+        return node ? nodeIdsOf(node) : []
+      }
+      default:
+        return []
+    }
+  }
+
+  /** Whether a command has to wait for tiles, which are then loaded first. */
+  function commandAwaitsTiles(command: EngineCommand): boolean {
+    if (!pendingTiles.size) return false
+    for (const id of surfacesTaken(command))
+      if (pendingTiles.has(id)) {
+        wantedSurfaceId = id
+        return true
+      }
+    return false
+  }
+
+  /** Runs a command behind what already waits, once its tiles are in. */
   function afterPen(command: EngineCommand): Promise<void> {
     return new Promise((resolve, reject) => {
-      heldPresses.after(() => {
+      const run = () => {
         takingTurn = true
         const done = engine.dispatch(command)
         takingTurn = false
         done.then(resolve, reject)
         // Its failure is the sender's to hear, not the pen's.
         return done.catch(() => {})
+      }
+      const owed = () => commandAwaitsTiles(command)
+      heldPresses.after(() => {
+        // At once where nothing is owed: letting go of what waits runs the
+        // commands before anything is torn down.
+        if (!owed()) return run()
+        // Loading gave up: run now, it would take only the part that is in.
+        return tilesIn(owed).then(() => (owed() ? resolve() : run()))
       })
+      holdPen()
     })
   }
 
@@ -8187,8 +8242,13 @@ export function createEngine(
       )
         return
       landLiftedStroke()
-      // What the pen did goes in first (60), and this applies after it.
-      if (penWait && !takingTurn && !NEVER_WAITS.has(command.type))
+      // What the pen did goes in first (60), and this applies after it. So do
+      // all the tiles it takes (61), with what follows waiting behind it.
+      if (
+        !takingTurn &&
+        !NEVER_WAITS.has(command.type) &&
+        (penWait || commandAwaitsTiles(command))
+      )
         return afterPen(command)
       landEndedShapeDrag()
       landEndedMarquee()
