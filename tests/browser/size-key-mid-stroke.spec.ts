@@ -35,12 +35,7 @@ async function openStudio(page: Page) {
   }
   /** To a place measured from the middle of the clear canvas. */
   const move = (x: number, y: number, steps = 1) =>
-    page.mouse.move(
-      bounds.x + centre.x + x,
-      bounds.y + centre.y + y,
-      // Enough samples to span several frames.
-      { steps }
-    )
+    page.mouse.move(bounds.x + centre.x + x, bounds.y + centre.y + y, { steps })
   const drag = async (
     from: readonly [number, number],
     to: readonly [number, number],
@@ -48,9 +43,11 @@ async function openStudio(page: Page) {
   ) => {
     await move(...from)
     await page.mouse.down()
-    await move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 20)
+    // A few samples each side of the key, and no more: each costs a frame,
+    // which is slow where the GPU is software.
+    await move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, 5)
     await midway?.()
-    await move(...to, 20)
+    await move(...to, 5)
     await page.mouse.up()
   }
   /** The canvas with the pointer parked away from everything compared. */
