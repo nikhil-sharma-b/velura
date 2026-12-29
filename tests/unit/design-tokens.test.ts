@@ -33,8 +33,6 @@ function declarations(...selectors: string[]): Map<string, string> {
 /** Each theme's own values, for the page, a painting's paper and a card. */
 const light = declarations(":root", '[data-paper="light"]', ".raised")
 const dark = declarations(".dark", '[data-paper="dark"]', ".dark .raised")
-/** The names pointed at them, the same in both. */
-const names = declarations(":root", "[data-paper]", ".raised")
 const page = declarations(":root")
 const shared = declarations("@theme static")
 
@@ -59,7 +57,6 @@ function resolve(
   const value =
     (theme === "dark" ? dark.get(name) : undefined) ??
     light.get(name) ??
-    names.get(name) ??
     page.get(name)
   if (!value) throw new Error(`--${name} has no value`)
   const next = /^var\(--([\w-]+)\)$/.exec(value)
@@ -94,15 +91,14 @@ const over = (top: Rgb, under: Rgb, alpha: number) =>
 const SURFACES = ["paper", "paper-raised"] as const
 
 /** The colours only ever seen on a fill, checked against it instead. */
-const LABELS_ON_FILLS = new Set([
-  "primary-foreground",
-  "paper",
-  "paper-raised",
-  "choice-on-selected",
-])
+const LABELS_ON_FILLS = new Set(["paper", "paper-raised", "choice-on-selected"])
+
+/** The names the components used before the design's own. */
+const OLD_NAMES =
+  "background|foreground|card|popover|primary|secondary|muted|accent|destructive|border|input|ring|chart-\\d|sidebar|topbar|surface-raised|studio-surface|studio-edge|brand-\\w+"
 
 const sources = [
-  ...new Glob("{app,components,features}/**/*.tsx").scanSync("."),
+  ...new Glob("{app,components,features}/**/*.{ts,tsx}").scanSync("."),
 ]
   .sort()
   .map((path) => ({ path, text: readFileSync(path, "utf8") }))
@@ -116,14 +112,18 @@ describe("the tokens", () => {
     }
   })
 
-  test("the names the components use point at a design token", () => {
-    const known = new Set(designTokens.map((token) => token.name))
-    expect(names.size).toBeGreaterThan(30)
-    for (const name of names.keys())
-      expect({ name, known: known.has(resolve(name).name) }).toEqual({
-        name,
-        known: true,
-      })
+  test("nothing uses a name from before the design's", () => {
+    // As a custom property, or as a class that paints with it.
+    const old = new RegExp(
+      `(?:--(?:color-)?|(?<![\\w-])(?:bg|text|border|ring|fill|stroke|outline|from|via|to)-)(?:${OLD_NAMES})(?:-foreground)?(?![\\w-])`,
+      "g"
+    )
+    expect(
+      [...sources, { path: "app/globals.css", text: css }].flatMap(
+        ({ path, text }) =>
+          [...text.matchAll(old)].map(([match]) => `${path}: ${match}`)
+      )
+    ).toEqual([])
   })
 
   test("dark swaps each for its twin", () => {
@@ -178,7 +178,7 @@ describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
         /((?:[^\s"'`]+:)?)text-([a-z][a-z0-9-]*)(?:\/(\d+))?(?=[\s"'`])/g
       )) {
         // A label on a fill is not on paper.
-        if (!light.has(name) && !names.has(name)) continue
+        if (!light.has(name)) continue
         if (LABELS_ON_FILLS.has(name)) continue
         // The design's own exceptions: what is disabled or busy may be faint,
         // and so may a hidden layer's row. In a tooltip, or the pill that says
@@ -221,15 +221,13 @@ describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
 
   test("a label on a fill is at least 4.5:1", () => {
     for (const [label, fill] of [
-      ["primary-foreground", "primary"],
-      ["primary-foreground", "destructive"],
-      ["muted-foreground", "muted"],
       ["paper-raised", "ink"],
       ["paper-raised", "primary-hover"],
       ["paper-raised", "primary-pressed"],
       ["paper-raised", "vermilion-ink"],
       ["choice-on-selected", "choice-selected"],
       ["choice-idle", "choice-track"],
+      ["ink-2", "choice-track"],
     ])
       expect(contrast(colour(label), colour(fill))).toBeGreaterThan(4.5)
     // A tooltip is ink at 90% over whatever it covers, paper at the worst.
@@ -240,6 +238,16 @@ describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
 })
 
 describe("type, radii and motion", () => {
+  test("Inter is the only family", () => {
+    const families = sources.flatMap(({ path, text }) =>
+      [...text.matchAll(/\bfont-(?:mono|serif|annotate|heading)\b/g)].map(
+        ([match]) => `${path}: ${match}`
+      )
+    )
+    expect(families).toEqual([])
+    expect(css).not.toMatch(/(?:--|\.)font-(?:mono|annotate|heading)/)
+  })
+
   test("only Regular and Medium are asked for", () => {
     const heavy = sources.flatMap(({ path, text }) =>
       [

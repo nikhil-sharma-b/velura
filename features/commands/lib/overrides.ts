@@ -166,6 +166,16 @@ export function restoreOverrides<Context>(
   return sparse(defaults, effective(defaults, both))
 }
 
+/**
+ * A command that has since become part of another, and that one's own default
+ * keys, which keys an artist gave the old command join.
+ */
+const FOLDED = {
+  from: "layer.transformImage",
+  into: "layer.transform",
+  defaults: ["mod+t"],
+}
+
 /** Overrides read back from storage, keeping only what is well formed. */
 export function parseOverrides(stored: unknown): KeybindOverrides {
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return {}
@@ -176,5 +186,8 @@ export function parseOverrides(stored: unknown): KeybindOverrides {
       .filter((chord): chord is string => typeof chord === "string" && !!chord)
       .map(normaliseChord)
   }
-  return overrides
+  const { [FOLDED.from]: folded, ...kept } = overrides
+  if (!folded?.length) return kept
+  const own = kept[FOLDED.into] ?? FOLDED.defaults
+  return { ...kept, [FOLDED.into]: [...new Set([...own, ...folded])] }
 }

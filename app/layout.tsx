@@ -1,5 +1,3 @@
-import { Caveat, Geist_Mono } from "next/font/google"
-
 import { AppShown } from "@/components/server-error"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
@@ -9,14 +7,6 @@ import { fontSans } from "@/lib/fonts"
 import { cn } from "@/lib/utils"
 import { Metadata } from "next"
 import "./globals.css"
-
-// Margin notes only. Never used for anything the reader must not miss.
-const fontAnnotate = Caveat({ subsets: ["latin"], variable: "--font-annotate" })
-
-const fontMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
-})
 
 export const metadata: Metadata = {
   title: APP_NAME,
@@ -44,13 +34,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(
-        "antialiased",
-        "font-sans",
-        fontSans.variable,
-        fontAnnotate.variable,
-        fontMono.variable
-      )}
+      className={cn("antialiased", "font-sans", fontSans.variable)}
     >
       <body>
         <ThemeProvider>

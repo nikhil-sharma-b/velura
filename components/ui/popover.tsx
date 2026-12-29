@@ -205,5 +205,4 @@ export const Popover = {
   Content,
   Portal: PopoverPrimitive.Portal,
   Anchor,
-  Close: PopoverPrimitive.Close,
 }
