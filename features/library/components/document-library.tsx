@@ -275,7 +275,7 @@ function ProfileMenu({
               data-ringed={(open && (!onItem || leaving)) || undefined}
               className="group/account shrink-0 rounded-full data-ringed:outline-2 data-ringed:outline-offset-2 data-ringed:outline-solid"
             >
-              <Avatar className="after:hidden">
+              <Avatar>
                 {viewer.image && <AvatarImage src={viewer.image} alt="" />}
                 <AvatarFallback
                   // Sage is the same in both themes, and so is the ink on it.

@@ -12,6 +12,7 @@ import {
   createRegistry,
   type Command,
 } from "../../features/commands/lib/registry"
+import { studioCommands } from "../../features/studio/lib/studio-commands"
 
 const command = (id: string, keybinds: string[] = []): Command<null> => ({
   id,
@@ -180,5 +181,21 @@ describe("parseOverrides", () => {
     ).toEqual({ add: ["n"], brush: [] })
     expect(parseOverrides("nonsense")).toEqual({})
     expect(parseOverrides(null)).toEqual({})
+  })
+
+  test("keys given to the folded image command join the layer's", () => {
+    const chords = parseOverrides({ "layer.transformImage": ["i"] })
+    expect(chords).toEqual({
+      "layer.transform": [...studioCommands.keybinds("layer.transform"), "i"],
+    })
+    // What the layer's command was given stands, with these beside it.
+    expect(
+      parseOverrides({
+        "layer.transformImage": ["i", "u"],
+        "layer.transform": ["u"],
+      })
+    ).toEqual({ "layer.transform": ["u", "i"] })
+    // Nothing was bound to it: nothing has changed.
+    expect(parseOverrides({ "layer.transformImage": [] })).toEqual({})
   })
 })

@@ -25,9 +25,9 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     return (
       <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-2 p-8">
         <h1 className="text-page-title">The library is not connected</h1>
-        <p className="text-sm text-muted-foreground">
-          Set <code className="font-mono">NEXT_PUBLIC_CONVEX_URL</code> and
-          reload. Painting at <code className="font-mono">/</code> works without
+        <p className="text-sm text-ink-2">
+          Set <code className="font-sans">NEXT_PUBLIC_CONVEX_URL</code> and
+          reload. Painting at <code className="font-sans">/</code> works without
           it.
         </p>
       </main>

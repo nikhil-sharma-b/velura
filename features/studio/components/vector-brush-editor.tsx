@@ -395,7 +395,7 @@ function PatternSection({
 }: SectionProps) {
   if (brush.kind !== "pattern")
     return (
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-ink-2">
         Select shapes on a vector layer and choose Make pattern brush to lay
         them along your strokes.
       </p>
@@ -521,7 +521,7 @@ const SCATTER_SHARES = [
 function ScatterSection({ brush, change }: SectionProps) {
   if (brush.kind !== "scatter")
     return (
-      <p className="text-xs text-muted-foreground">
+      <p className="text-xs text-ink-2">
         Select shapes on a vector layer and choose Make scatter brush to drop
         copies of them along your strokes.
       </p>
@@ -633,7 +633,7 @@ function PatternPreview({ pattern }: { pattern: PatternParams }) {
     <svg
       role="img"
       aria-label="Pattern preview"
-      className="col-span-2 h-16 w-full rounded-md border bg-muted/40 text-foreground"
+      className="col-span-2 h-16 w-full rounded-md border bg-choice-track/40 text-ink"
       viewBox={`${-gap} -0.7 ${width + 2 * gap} 1.4`}
       preserveAspectRatio="xMidYMid meet"
     >

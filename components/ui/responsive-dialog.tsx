@@ -6,25 +6,13 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogPortal,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import {
   Drawer,
   DrawerClose,
   DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
-  DrawerPortal,
   DrawerTitle,
-  DrawerTrigger,
 } from "@/components/ui/drawer"
 import { useIsMobile } from "@/hooks/use-mobile"
 
@@ -62,52 +50,21 @@ function ResponsiveDialog(
   )
 }
 
-const ResponsiveDialogTrigger = createResponsiveComponent(
-  DrawerTrigger,
-  DialogTrigger
-)
-const ResponsiveDialogPortal = createResponsiveComponent(
-  DrawerPortal,
-  DialogPortal
-)
 const ResponsiveDialogClose = createResponsiveComponent(
   DrawerClose,
   DialogClose
-)
-const ResponsiveDialogOverlay = createResponsiveComponent(
-  DrawerOverlay,
-  DialogOverlay
 )
 const ResponsiveDialogContent = createResponsiveComponent(
   DrawerContent,
   DialogContent
 )
-const ResponsiveDialogHeader = createResponsiveComponent(
-  DrawerHeader,
-  DialogHeader
-)
-const ResponsiveDialogFooter = createResponsiveComponent(
-  DrawerFooter,
-  DialogFooter
-)
 const ResponsiveDialogTitle = createResponsiveComponent(
   DrawerTitle,
   DialogTitle
 )
-const ResponsiveDialogDescription = createResponsiveComponent(
-  DrawerDescription,
-  DialogDescription
-)
-
 export {
   ResponsiveDialog,
   ResponsiveDialogClose,
   ResponsiveDialogContent,
-  ResponsiveDialogDescription,
-  ResponsiveDialogFooter,
-  ResponsiveDialogHeader,
-  ResponsiveDialogOverlay,
-  ResponsiveDialogPortal,
   ResponsiveDialogTitle,
-  ResponsiveDialogTrigger,
 }
