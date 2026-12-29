@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { APP_NAME } from "@/lib/constants"
-import { fontSans } from "@/lib/fonts"
+import { fontVariables } from "@/lib/fonts"
 import { cn } from "@/lib/utils"
 import { Metadata } from "next"
 import "./globals.css"
@@ -34,7 +34,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("antialiased", "font-sans", fontSans.variable)}
+      className={cn("antialiased", "font-sans", fontVariables)}
     >
       <body>
         <ThemeProvider>

@@ -3,7 +3,7 @@
 import { ServerError } from "@/components/server-error"
 import { ThemeProvider } from "@/components/theme-provider"
 import { APP_NAME } from "@/lib/constants"
-import { fontSans } from "@/lib/fonts"
+import { fontVariables } from "@/lib/fonts"
 import { cn } from "@/lib/utils"
 import "./globals.css"
 
@@ -13,7 +13,7 @@ export default function GlobalError({ retry }: { retry(): void }) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn("font-sans antialiased", fontSans.variable)}
+      className={cn("font-sans antialiased", fontVariables)}
     >
       <body>
         <title>{APP_NAME}</title>
