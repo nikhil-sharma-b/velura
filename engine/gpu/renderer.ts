@@ -285,6 +285,8 @@ export interface Renderer {
    * stroke drew nothing.
    */
   endStroke(): StrokeMark | null
+  /** The tiles the stroke in the buffer will land in. */
+  strokeTiles(): TileCoord[]
   /**
    * Abandons the stroke in flight: the buffer is emptied and nothing is
    * composited. This is what a navigation gesture starting mid-mark needs —
@@ -3200,6 +3202,7 @@ export function createRenderer(
     endStroke() {
       return buffered.end(true)
     },
+    strokeTiles: () => buffered.tiles(),
     openPlacedImage(id, image) {
       this.closePlacedImage(id)
       const texture = device.createTexture({

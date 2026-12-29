@@ -913,3 +913,202 @@ test("opening a painting sends an original the account was never sent", async ({
 
   await expect.poll(unsent).toEqual([])
 })
+
+/*
+ * 60: a painting opened with part of it out of view, then panned to a stored
+ * line along y = 128 whose tiles are still held back. Screen (100, 80) is
+ * document (612, 128) after the pan, on that line.
+ */
+const PAN = 400
+/** Document points: on the new mark alone, on both, and on the stored line. */
+const ABOVE = { x: 612, y: 100 }
+const CROSSING = { x: 612, y: 128 }
+const BESIDE = { x: 700, y: 128 }
+
+async function reopenOverStored(page: Page, documentId: string) {
+  await paintWideAndSync(page, documentId)
+  await reopenPartly(page, documentId)
+  await page.evaluate(async (dy) => {
+    await window.engine.dispatch({ type: "panView", dx: 0, dy })
+    await window.engine.dispatch({ type: "setColor", hex: "#ff0000" })
+  }, PAN)
+  return (await page.locator("canvas").boundingBox())!
+}
+
+/** A pen drawn down the screen, not waited on. */
+async function drawDown(
+  page: Page,
+  box: { x: number; y: number },
+  x = 100,
+  from = 40,
+  to = 160
+) {
+  await page.mouse.move(box.x + x, box.y + from)
+  await page.mouse.down()
+  await page.mouse.move(box.x + x, box.y + to, { steps: 10 })
+  await page.mouse.up()
+}
+
+/** What each document point shows: the new red, the stored black, or paper. */
+const inkAt = (page: Page, points: { x: number; y: number }[]) =>
+  page.evaluate(async (points) => {
+    const { data, width } = await window.engine.readPixels()
+    return points.map(({ x, y }) => {
+      const [red, green] = data.slice((y * width + x) * 4)
+      if (green! > 200) return "paper"
+      return red! > 200 ? "red" : "black"
+    })
+  }, points)
+
+const steps = (page: Page) =>
+  page.evaluate(() => window.engine.historyUsage().steps)
+
+/** Forgets this device's copy, so that it opens what the account was sent. */
+async function reopenFromAccount(page: Page, documentId: string) {
+  await page.evaluate(async (id) => {
+    window.engine.dispose()
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle("velura")
+    await dir.removeEntry(encodeURIComponent(`documents/${id}`))
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+}
+
+test("a stroke over tiles still loading is kept over what was stored, and undo leaves what was stored", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await drawDown(page, box)
+  // It waits for the tiles under it: landed now, they would cover it.
+  await page.waitForTimeout(200)
+  expect(await steps(page)).toBe(0)
+
+  await loadTheRest(page)
+  await expect.poll(() => steps(page)).toBe(1)
+  expect(await inkAt(page, [ABOVE, CROSSING, BESIDE])).toEqual([
+    "red",
+    "red",
+    "black",
+  ])
+
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  await expect
+    .poll(() => inkAt(page, [ABOVE, CROSSING, BESIDE]))
+    .toEqual(["paper", "black", "black"])
+
+  await page.evaluate(() => window.engine.dispatch({ type: "redo" }))
+  await page.evaluate(() => window.engine.save())
+  await reopenFromAccount(page, documentId)
+  expect(await inkAt(page, [ABOVE, CROSSING, BESIDE])).toEqual([
+    "red",
+    "red",
+    "black",
+  ])
+})
+
+test("strokes and commands made while one waits for tiles apply in order", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await drawDown(page, box)
+  await drawDown(page, box, 160)
+  // Rubs through the stored line and the first stroke, once both are there.
+  await page.evaluate(() => {
+    void window.engine.dispatch({ type: "setTool", tool: "eraser" })
+    void window.engine.dispatch({ type: "setEraser", radius: 8 })
+  })
+  await drawDown(page, box, 100, 72, 88)
+
+  await loadTheRest(page)
+  await expect.poll(() => steps(page)).toBe(3)
+  expect(
+    await inkAt(page, [ABOVE, CROSSING, { x: 672, y: 100 }, BESIDE])
+  ).toEqual(["red", "paper", "red", "black"])
+})
+
+/** How light a document point is: 255 is bare paper. */
+const lightAt = (page: Page, { x, y }: { x: number; y: number }) =>
+  page.evaluate(
+    async ([x, y]) => {
+      const { data, width } = await window.engine.readPixels()
+      return data[(y! * width + x!) * 4 + 1]!
+    },
+    [x, y]
+  )
+
+test("the eraser on tiles still loading takes what is stored there", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setTool", tool: "eraser" })
+  )
+  await drawDown(page, box, 100, 80, 110)
+  await loadTheRest(page)
+  await expect.poll(() => steps(page)).toBe(1)
+  expect(await inkAt(page, [CROSSING, BESIDE])).toEqual(["paper", "black"])
+
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  await expect.poll(() => inkAt(page, [CROSSING])).toEqual(["black"])
+})
+
+test("a smear over tiles still loading drags what is stored there", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setTool", tool: "smudge" })
+  )
+  // From the stored line down onto bare paper.
+  await drawDown(page, box, 100, 80, 110)
+  await loadTheRest(page)
+  await expect.poll(() => steps(page)).toBe(1)
+  const below = { x: 612, y: 137 }
+  expect(await lightAt(page, below)).toBeLessThan(255)
+
+  await page.evaluate(() => window.engine.dispatch({ type: "undo" }))
+  await expect.poll(() => lightAt(page, below)).toBe(255)
+  expect(await inkAt(page, [CROSSING, BESIDE])).toEqual(["black", "black"])
+})
+
+test("leaving while a stroke waits for tiles still keeps it", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await drawDown(page, box)
+  await page.evaluate(() => {
+    window.engine.dispose()
+    window.releaseReads()
+  })
+
+  // Saved on this device, newer than the account: the next open sends it.
+  const { updatedAt } = await page.evaluate(() =>
+    window.fakeCloud.remote.documentMeta()
+  )
+  await expect
+    .poll(() => page.evaluate((id) => window.savedAtFor(id), documentId))
+    .toBeGreaterThan(updatedAt)
+  await page.evaluate(async (id) => {
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+  expect(await inkAt(page, [ABOVE, CROSSING, BESIDE])).toEqual([
+    "red",
+    "red",
+    "black",
+  ])
+})

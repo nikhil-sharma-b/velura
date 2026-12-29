@@ -4,6 +4,7 @@ import { clearRegionShader } from "../shaders/clear-region"
 import { stampShader } from "../shaders/stamp"
 import { STAMP, STAMP_STRIDE } from "./stamp-instance"
 import { createStampLog } from "./stamp-log"
+import type { TileCoord } from "../doc/tile-grid"
 import type { StrokeMark, StrokeRenderer } from "./stroke-renderer"
 import { LAYER_FORMAT, type Surface } from "./surface"
 
@@ -72,6 +73,8 @@ export interface BufferedStroke extends StrokeRenderer<BufferedOpening> {
    * changed nothing, if the stroke has outrun the log it replays from.
    */
   discard(count: number): boolean
+  /** The tiles the stroke in flight has drawn dabs into, which it will land in. */
+  tiles(): TileCoord[]
   /** The opacity the stroke in flight will land at; one between strokes. */
   opacity(): number
   mode(): StrokeMode
@@ -499,6 +502,10 @@ export function createBufferedStroke(
       log.append(instances, count)
       growPainted(instances, count)
       drawStamps(instances, 0, count)
+    },
+    tiles() {
+      const region = paintedScissor()
+      return region ? paintedTiles.within(region) : []
     },
     end(keep) {
       if (keep) return land()
