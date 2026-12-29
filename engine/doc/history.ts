@@ -135,6 +135,16 @@ export interface DocumentHistory {
     canvas: { width: number; height: number }
   ): void
   /**
+   * As `recordUpload`, for tiles read back from where the document is kept.
+   * The index moves and the document does not: `onRead` is told, not
+   * `onCommit`.
+   */
+  recordRead(
+    surfaceId: string,
+    tiles: readonly (TileCoord & { texels: Uint16Array })[],
+    canvas: { width: number; height: number }
+  ): void
+  /**
    * One stroke, one step: reads back what the mark left in `region` (D27).
    * Given the `tiles` its dabs drew into, those are read and no others: a
    * thrown stroke's region is mostly tiles it never reached (live brushes
@@ -318,6 +328,11 @@ export function createDocumentHistory(options: {
    * every route a pixel takes into the document is a route to disk.
    */
   onCommit?: () => void
+  /**
+   * Told when the index moved only because stored tiles were read back: there
+   * is more of the document to show, and nothing to save or send.
+   */
+  onRead?: () => void
 }): DocumentHistory {
   const { bridge } = options
   const store =
@@ -367,6 +382,19 @@ export function createDocumentHistory(options: {
       .catch((error) => {
         if (stillCurrent()) options.onError?.(error)
       })
+  }
+
+  /** Puts in the index what a surface was just given from the CPU. */
+  function noteTiles(
+    surfaceId: string,
+    tiles: readonly (TileCoord & { texels: Uint16Array })[],
+    canvas: { width: number; height: number }
+  ) {
+    for (const tile of tiles) {
+      const clipped = clipTile(tile.texels, tile, canvas)
+      const key = tileKey(tile.x, tile.y)
+      setTile(surfaceId, key, isBlank(clipped) ? undefined : store.put(clipped))
+    }
   }
 
   function tilesOf(surfaceId: string): Map<string, string> {
@@ -624,16 +652,14 @@ export function createDocumentHistory(options: {
     store,
     recordUpload(surfaceId, tiles, canvas) {
       enqueue(() => {
-        for (const tile of tiles) {
-          const clipped = clipTile(tile.texels, tile, canvas)
-          const key = tileKey(tile.x, tile.y)
-          setTile(
-            surfaceId,
-            key,
-            isBlank(clipped) ? undefined : store.put(clipped)
-          )
-        }
+        noteTiles(surfaceId, tiles, canvas)
         options.onCommit?.()
+      })
+    },
+    recordRead(surfaceId, tiles, canvas) {
+      enqueue(() => {
+        noteTiles(surfaceId, tiles, canvas)
+        options.onRead?.()
       })
     },
     recordStroke(surfaceId, region, tiles) {
