@@ -1370,3 +1370,196 @@ test("leaving while a clear waits for tiles still keeps it", async ({
   await page.waitForFunction(() => !window.engine.getSnapshot().loading)
   expect(await inkAt(page, LINES)).toEqual(BARE)
 })
+
+/*
+ * 62: the magic wand on the same painting. The upper line runs on far past the
+ * window, over tiles still held back, so what is selected shows whether all of
+ * it was read.
+ */
+const selectedWidth = (page: Page) =>
+  page.evaluate(() => window.engine.getSnapshot().selection?.bounds.width ?? 0)
+
+/** How selected each document point is: 255 wholly, 0 not at all. */
+const selectedAt = (page: Page, points: { x: number; y: number }[]) =>
+  page.evaluate(async (points) => {
+    const { data, width } = (await window.engine.readSelection())!
+    return points.map(({ x, y }) => data[y * width + x]!)
+  }, points)
+
+const wandAt = ({ x, y }: { x: number; y: number }) => ({
+  type: "selectWand" as const,
+  x,
+  y,
+})
+
+const wandTool = (page: Page) =>
+  send(page, { type: "setTool", tool: "magicWand" })
+
+/** A click on the upper stored line, where its tiles are still held back. */
+const clickLine = (page: Page, box: { x: number; y: number }) =>
+  page.mouse.click(box.x + 188, box.y + 80)
+
+/** Far along the upper line, well outside the window. */
+const FAR = { x: 1400, y: 128 }
+
+test("a magic wand command while its tiles load selects by all of them", async ({
+  page,
+}) => {
+  await reopenOverStored(page, newId())
+  await send(page, wandAt(BESIDE))
+  await page.waitForTimeout(200)
+  expect(await selectedWidth(page)).toBe(0)
+
+  await loadTheRest(page)
+  await expect.poll(() => selectedWidth(page)).toBeGreaterThan(1500)
+  expect(await selectedAt(page, [BESIDE, FAR, ABOVE])).toEqual([255, 255, 0])
+})
+
+test("a magic wand click while its tiles load selects by all of them", async ({
+  page,
+}) => {
+  const box = await reopenOverStored(page, newId())
+  await wandTool(page)
+  await clickLine(page, box)
+  await page.waitForTimeout(200)
+  expect(await selectedWidth(page)).toBe(0)
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().selectionDue)
+  ).toBe(true)
+
+  await loadTheRest(page)
+  await expect.poll(() => selectedWidth(page)).toBeGreaterThan(1500)
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().selectionDue)
+  ).toBe(false)
+})
+
+test("a magic wand sampling all layers waits for the tiles of every layer", async ({
+  page,
+}) => {
+  const box = await reopenOverStored(page, newId())
+  // The layer the wand is on has nothing to wait for; what it sees does.
+  await send(
+    page,
+    { type: "addLayer" },
+    { type: "setWandOptions", sample: "composite" }
+  )
+  await wandTool(page)
+  await clickLine(page, box)
+  await page.waitForTimeout(200)
+  expect(await selectedWidth(page)).toBe(0)
+
+  await loadTheRest(page)
+  await expect.poll(() => selectedWidth(page)).toBeGreaterThan(1500)
+  expect(await selectedAt(page, [BESIDE, FAR, ABOVE])).toEqual([255, 255, 0])
+})
+
+test("a magic wand click that waits keeps the key held as it was made", async ({
+  page,
+}) => {
+  const box = await reopenOverStored(page, newId())
+  await send(page, { type: "selectAll" })
+  await wandTool(page)
+  await page.keyboard.down("Alt")
+  await clickLine(page, box)
+  await page.keyboard.up("Alt")
+  await page.mouse.move(box.x + 300, box.y + 200)
+
+  await loadTheRest(page)
+  await expect
+    .poll(() => selectedAt(page, [BESIDE, FAR, ABOVE]))
+    .toEqual([0, 0, 255])
+})
+
+test("what follows a magic wand click that waits applies after it", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const box = await reopenOverStored(page, documentId)
+  await wandTool(page)
+  await clickLine(page, box)
+  await send(page, { type: "setTool", tool: "brush" })
+  // Clipped to the line the click selects, so only where they cross is inked.
+  await drawDown(page, box)
+  await page.waitForTimeout(200)
+  expect(await steps(page)).toBe(0)
+
+  await loadTheRest(page)
+  // The selection, then the stroke.
+  await expect.poll(() => steps(page)).toBe(2)
+  expect(await inkAt(page, [ABOVE, CROSSING, BESIDE])).toEqual([
+    "paper",
+    "red",
+    "black",
+  ])
+
+  // And a clear takes only what was selected: not the lower line.
+  await page.evaluate(
+    async (id) => window.engine.dispatch({ type: "clearLayer", id }),
+    await activeLayerId(page)
+  )
+  await expect
+    .poll(() => inkAt(page, LINES))
+    .toEqual(["paper", "paper", "black"])
+})
+
+/** Leaves with a clear still waiting, and opens what was saved. */
+async function leaveAndReopen(page: Page, documentId: string) {
+  const tiles = () =>
+    page.evaluate((id) => window.savedTilesFor(id), documentId)
+  const before = await tiles()
+  await page.evaluate(() => {
+    window.engine.dispose()
+    window.releaseReads()
+  })
+  // A selection is saved too, so it is the clear reaching the tiles that says
+  // all of it has been done.
+  await expect.poll(tiles).not.toBe(before)
+  await page.evaluate(async (id) => {
+    window.remountEngine({
+      persistence: { documentId: id },
+      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+    })
+    await window.engine.dispatch({ type: "initialize" })
+  }, documentId)
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+}
+
+for (const [made, click] of [
+  ["pressed", clickLine],
+  ["sent", (page: Page) => send(page, wandAt(BESIDE))],
+] as const)
+  test(`leaving while a wand click ${made} and a clear wait clears only what it selects`, async ({
+    page,
+  }) => {
+    const documentId = newId()
+    const box = await reopenOverStored(page, documentId)
+    if (made === "pressed") await wandTool(page)
+    await click(page, box)
+    await send(page, { type: "clearLayer", id: await activeLayerId(page) })
+    await leaveAndReopen(page, documentId)
+    expect(await inkAt(page, LINES)).toEqual(["paper", "paper", "black"])
+  })
+
+test("leaving while a clear of a selection waits for tiles clears no more", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  // A box around the left end of the upper line.
+  await send(
+    page,
+    {
+      type: "selectLasso",
+      points: [
+        { x: 0, y: 100 },
+        { x: 200, y: 100 },
+        { x: 200, y: 150 },
+        { x: 0, y: 150 },
+      ],
+    },
+    { type: "clearLayer", id: await activeLayerId(page) }
+  )
+  await leaveAndReopen(page, documentId)
+  expect(await inkAt(page, LINES)).toEqual(["black", "paper", "black"])
+})

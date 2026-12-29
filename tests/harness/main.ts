@@ -132,6 +132,8 @@ declare global {
     tileCountFor(documentId: string): Promise<number>
     /** When this device last saved a stored document. */
     savedAtFor(documentId: string): Promise<number | undefined>
+    /** The tiles a stored document names, one string to compare them by. */
+    savedTilesFor(documentId: string): Promise<string>
     /** Simulates one locally lost tile while leaving its manifest and cloud row intact. */
     forgetFirstLocalTile(documentId: string): Promise<void>
     /** Top-level layers in the document this device has stored. */
@@ -163,6 +165,17 @@ window.storedPlacement = async (documentId) => {
 window.savedAtFor = async (documentId) => {
   const store = createDocumentStore(createLocalBlobStore())
   return (await store.load(documentId))?.updatedAt
+}
+
+window.savedTilesFor = async (documentId) => {
+  const store = createDocumentStore(createLocalBlobStore())
+  const manifest = await store.load(documentId)
+  return (manifest?.surfaces ?? [])
+    .flatMap(({ surfaceId, tiles }) =>
+      tiles.map(({ x, y, hash }) => `${surfaceId}:${x},${y}:${hash}`)
+    )
+    .sort()
+    .join()
 }
 
 window.tileCountFor = async (documentId) => {

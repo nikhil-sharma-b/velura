@@ -570,6 +570,12 @@ describe("selection commands", () => {
     }
   })
 
+  test("so does a wand click still waiting for the painting to load", () => {
+    const due = { selection: null, selectionGesture: null, selectionDue: true }
+    for (const [, key, modifiers] of FOR_A_SELECTION)
+      expect(press(key, modifiers, true, due)).toHaveLength(1)
+  })
+
   test("deselect also lets go of what a vector tool holds", () => {
     const why = (snapshot: Record<string, unknown>) =>
       whyNotStudioCommand(
