@@ -1039,6 +1039,27 @@ describe("fluid strokes while paint is wet", () => {
     expect(changes).toBe(3)
   })
 
+  test("tiles read back are indexed and are not a commit", async () => {
+    const surfaces = createFakeSurfaces()
+    let commits = 0
+    let reads = 0
+    const history = createDocumentHistory({
+      bridge: surfaces.bridge,
+      onCommit: () => commits++,
+      onRead: () => reads++,
+    })
+    history.recordRead(
+      "layer",
+      [{ ...ORIGIN, texels: new Uint16Array(TILE_VALUES).fill(7) }],
+      CANVAS
+    )
+    await history.settle()
+    expect(history.occupiedTiles("layer")).toEqual([{ x: 0, y: 0 }])
+    expect(history.stepsBack()).toBe(0)
+    expect(reads).toBe(1)
+    expect(commits).toBe(0)
+  })
+
   test("a settle is one step, and takes the wet strokes out of history", async () => {
     const { history, wet, wash, settle, read } = wetSetup()
     await wash(1)

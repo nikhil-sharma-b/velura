@@ -4,6 +4,7 @@ declare global {
   interface Window {
     fakeCloud: ReturnType<Window["createFakeCloud"]>
     sawReadyWhileLoading: boolean
+    releaseReads(): void
   }
 }
 
@@ -294,6 +295,164 @@ test("the canvas is usable, and the centre resolves, before every tile has loade
   // The canvas was usable — status "ready" — while tiles outside the
   // window were still arriving in the background.
   expect(await page.evaluate(() => window.sawReadyWhileLoading)).toBe(true)
+})
+
+/**
+ * A painting with more tiles than `SMALL` shows, flushed to the cloud: this
+ * device and the account hold the same one.
+ */
+async function paintWideAndSync(page: Page, documentId: string) {
+  const size = { width: 1536, height: 1280 }
+  await page.setViewportSize(size)
+  await page.goto("http://127.0.0.1:3101/tests/harness/")
+  await page.waitForFunction(() => !!window.engine)
+  await page.evaluate(
+    async ([width, height, id]) => {
+      window.fakeCloud = window.createFakeCloud({
+        width: width as number,
+        height: height as number,
+      })
+      window.remountEngine({
+        persistence: { documentId: id as string },
+        cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
+      })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize" })
+      await window.engine.dispatch({ type: "setStabilization", strength: 0 })
+      await window.engine.dispatch({ type: "setBrush", radius: 6 })
+    },
+    [size.width, size.height, documentId] as const
+  )
+  const box = (await page.locator("canvas").boundingBox())!
+  for (const fraction of [0.1, 0.9]) {
+    const before = await page.evaluate(() => window.engine.historyUsage().steps)
+    const y = box.y + size.height * fraction
+    await page.mouse.move(box.x + 10, y)
+    await page.mouse.down()
+    await page.mouse.move(box.x + size.width - 10, y, { steps: 5 })
+    await page.mouse.up()
+    await page.waitForFunction(
+      (steps) => window.engine.historyUsage().steps > steps,
+      before,
+      { timeout: 20_000 }
+    )
+  }
+  await page.evaluate(() => window.engine.save())
+  await page.evaluate(() => window.engine.dispose())
+}
+
+/**
+ * Opens it again in a window that shows only part of it, holding every tile
+ * out of view until `window.releaseReads()`.
+ */
+async function reopenPartly(page: Page, documentId: string) {
+  await page.evaluate(
+    async ([width, height, id]) => {
+      const blobs = window.createLocalBlobStore()
+      const held = new Promise<void>((resolve) => {
+        window.releaseReads = resolve
+      })
+      window.remountEngine({
+        persistence: {
+          documentId: id as string,
+          blobs: {
+            ...blobs,
+            async get(key: string) {
+              if (
+                key.startsWith("tiles/") &&
+                window.engine.getSnapshot().loading
+              )
+                await held
+              return blobs.get(key)
+            },
+          },
+        },
+        cloud: { remote: window.fakeCloud.remote, idleMs: 200 },
+      })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize" })
+      await window.engine.dispatch({ type: "setStabilization", strength: 0 })
+      await window.engine.dispatch({ type: "setBrush", radius: 6 })
+    },
+    [SMALL.width, SMALL.height, documentId] as const
+  )
+  expect(await page.evaluate(() => window.engine.getSnapshot().loading)).toBe(
+    true
+  )
+}
+
+async function loadTheRest(page: Page) {
+  await page.evaluate(() => window.releaseReads())
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+}
+
+const account = (page: Page) =>
+  page.evaluate(async () => ({
+    updatedAt: (await window.fakeCloud.remote.documentMeta()).updatedAt,
+    versions: (await window.fakeCloud.remote.listVersions()).length,
+    previewVersion: window.fakeCloud.previewVersion(),
+    tiles: (await window.fakeCloud.remote.tileIndex())
+      .map(({ x, y, hash }) => `${x},${y}:${hash}`)
+      .sort(),
+  }))
+
+test("tiles loaded after the canvas is shown are not a change to send", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await paintWideAndSync(page, documentId)
+  const before = await account(page)
+
+  await reopenPartly(page, documentId)
+  await loadTheRest(page)
+  expect(await syncStatus(page)).toBe("fully-synced")
+  expect(
+    await page.evaluate(() => window.engine.getSnapshot().unsyncedChanges)
+  ).toBe(0)
+
+  // Past the idle deadline, and leaving flushes whatever was owed.
+  await page.waitForTimeout(600)
+  await page.evaluate(() => window.engine.dispose())
+  await page.waitForTimeout(500)
+  expect(await account(page)).toEqual(before)
+  // This device's copy still carries the account's time: nothing saved over it.
+  expect(await page.evaluate((id) => window.savedAtFor(id), documentId)).toBe(
+    before.updatedAt
+  )
+})
+
+test("a stroke painted while tiles are still loading is sent once they are all in", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await paintWideAndSync(page, documentId)
+  const before = await account(page)
+
+  await reopenPartly(page, documentId)
+  // In view, so on tiles that are already in.
+  const box = (await page.locator("canvas").boundingBox())!
+  await paint(page, { x: box.x + box.width / 2, y: box.y }, box.height / 2)
+  // The idle deadline passes with tiles still out: nothing goes without them.
+  await page.waitForTimeout(600)
+  expect((await account(page)).versions).toBe(before.versions)
+
+  await loadTheRest(page)
+  await expect.poll(() => syncStatus(page)).toBe("fully-synced")
+  const after = await account(page)
+  expect(after.updatedAt).toBeGreaterThan(before.updatedAt)
+  // Every tile it opened with, and what the stroke added.
+  expect(after.tiles.length).toBeGreaterThan(before.tiles.length)
+  expect(after.tiles).toEqual(expect.arrayContaining(before.tiles))
 })
 
 test("a change made while tiles are still loading is saved, with every tile it has not loaded yet", async ({

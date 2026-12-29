@@ -130,6 +130,8 @@ declare global {
     /** How many times a placed image's original has been decoded. */
     imageDecodes: number
     tileCountFor(documentId: string): Promise<number>
+    /** When this device last saved a stored document. */
+    savedAtFor(documentId: string): Promise<number | undefined>
     /** Simulates one locally lost tile while leaving its manifest and cloud row intact. */
     forgetFirstLocalTile(documentId: string): Promise<void>
     /** Top-level layers in the document this device has stored. */
@@ -156,6 +158,11 @@ window.storedPlacement = async (documentId) => {
   const manifest = await store.load(documentId)
   const found = manifest?.structure.layers.find((node) => node.placed)
   return found?.placed?.placement ?? null
+}
+
+window.savedAtFor = async (documentId) => {
+  const store = createDocumentStore(createLocalBlobStore())
+  return (await store.load(documentId))?.updatedAt
 }
 
 window.tileCountFor = async (documentId) => {

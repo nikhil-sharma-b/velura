@@ -5090,6 +5090,15 @@ export function createEngine(
       publish({ layers: describeLayers(doc).layers })
   }
 
+  /**
+   * Recording lands after what caused it, so this is when a layer is first
+   * known to hold something — or, erased, nothing.
+   */
+  function refreshHoldings() {
+    invalidateChangedHoldings()
+    publishEmptiness()
+  }
+
   /** Every layer command needs the document, and none can make one. */
   function requireDocument(): PaintDocument {
     if (!doc) throw new Error("The graphics device is not ready.")
@@ -6027,7 +6036,7 @@ export function createEngine(
     // narrowing above does not reach into a closure defined further down.
     const readTile = store.readTile.bind(store)
     const writeTiles = target.writeTiles.bind(target)
-    const recordUpload = past.recordUpload.bind(past)
+    const recordRead = past.recordRead.bind(past)
     let stored = await persistence?.load()
     /** This device and the cloud hold the same document. */
     let inStep = false
@@ -6168,8 +6177,9 @@ export function createEngine(
       if (tiles.length === 0) return
       writeTiles(surface.surfaceId, tiles)
       // These texels are exactly what the GPU now holds, so the index history
-      // keeps — and the next manifest written from it — starts out true.
-      recordUpload(surface.surfaceId, tiles, canvas)
+      // keeps — and the next manifest written from it — starts out true. Read
+      // and not painted: opening a painting is not a change to send.
+      recordRead(surface.surfaceId, tiles, canvas)
       contentBounds.growTiles(surface.surfaceId, tiles)
     }
 
@@ -7314,14 +7324,12 @@ export function createEngine(
         }),
         onChange: () => publishHistory(),
         onError: fail,
+        onRead: refreshHoldings,
         // Every route a pixel takes into the document — a stroke, a layer
         // operation, an undo — ends here, which is why the write to disk hangs
         // off the commit rather than off the pen (§9.2).
         onCommit: () => {
-          // Recording lands after the stroke that caused it, so this is when
-          // a layer is first known to hold something — or, erased, nothing.
-          invalidateChangedHoldings()
-          publishEmptiness()
+          refreshHoldings()
           if (!restored) return
           // Nothing the artist does lands on a version on trial. What was on
           // its way before it might, a picture still being decoded: history
