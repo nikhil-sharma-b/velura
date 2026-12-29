@@ -122,6 +122,7 @@ export default defineSchema({
   // a week of history costs rows, not storage. Written at every flush and
   // thinned on a time decay (convex/lib/retention.ts) by the same mutation,
   // so history never grows without bound and no cron is needed to bound it.
+  // A deleted document takes its points with it (storage.releaseDocument).
   versions: defineTable({
     documentId: v.id("documents"),
     createdAt: v.number(),
