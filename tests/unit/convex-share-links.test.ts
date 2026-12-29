@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { convexTest } from "convex-test"
 
-import { api } from "@/convex/_generated/api"
+import { api, internal } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import schema from "@/convex/schema"
 
@@ -11,6 +11,7 @@ const modules = {
   "./auth.ts": () => import("@/convex/auth"),
   "./documents.ts": () => import("@/convex/documents"),
   "./storage.ts": () => import("@/convex/storage"),
+  "./tiles.ts": () => import("@/convex/tiles"),
   "./shareLinks.ts": () => import("@/convex/shareLinks"),
   "./http.ts": () => import("@/convex/http"),
 }
@@ -135,6 +136,7 @@ describe("share links", () => {
     expect(await owner.query(api.shareLinks.forDocument, ask)).toEqual({
       token,
       createdAt: expect.any(Number),
+      needsPicture: true,
     })
     await expect(
       stranger.query(api.shareLinks.forDocument, ask)
@@ -143,5 +145,96 @@ describe("share links", () => {
 
     await owner.mutation(api.shareLinks.revoke, ask)
     expect(await owner.query(api.shareLinks.forDocument, ask)).toBeNull()
+  })
+
+  test("a link serves the larger picture of the preview it stands beside", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const documentId = await createDocument(t, artist)
+    const ask = { documentId }
+    const { token } = await artist.mutation(api.shareLinks.create, ask)
+    const served = async () =>
+      (await t.query(internal.shareLinks.resolveDocumentId, { token }))?.key
+    const needed = async () =>
+      (await artist.query(api.shareLinks.forDocument, ask))?.needsPicture
+
+    await artist.mutation(api.tiles.commitPreview, { documentId, key: "small" })
+    expect(await served()).toBe("small")
+
+    await artist.mutation(api.tiles.commitPreview, {
+      documentId,
+      key: "small-2",
+      sharedKey: "large-2",
+    })
+    expect(await served()).toBe("large-2")
+    expect(await needed()).toBe(false)
+    // A link's card elsewhere stays on the small one.
+    expect(
+      await t.query(internal.shareLinks.resolveDocumentId, {
+        token,
+        card: true,
+      })
+    ).toMatchObject({ key: "small-2" })
+
+    // A flush that brings none, as an older app's, leaves no earlier painting.
+    await artist.mutation(api.tiles.commitPreview, {
+      documentId,
+      key: "small-3",
+    })
+    expect(await served()).toBe("small-3")
+    expect(await needed()).toBe(true)
+  })
+
+  test("a picture sent alone lands only beside the preview it was drawn for", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const stranger = asUser(t, await createUser(t, "stranger@example.com"))
+    const documentId = await createDocument(t, artist)
+    const { token } = await artist.mutation(api.shareLinks.create, {
+      documentId,
+    })
+    const served = async () =>
+      (await t.query(internal.shareLinks.resolveDocumentId, { token }))?.key
+
+    await expect(
+      stranger.mutation(api.tiles.commitSharedPicture, {
+        documentId,
+        key: "theirs",
+        previewVersion: 1,
+      })
+    ).rejects.toThrow(/does not exist/)
+
+    await artist.mutation(api.tiles.commitPreview, { documentId, key: "small" })
+    await artist.mutation(api.tiles.commitSharedPicture, {
+      documentId,
+      key: "stale",
+      previewVersion: 1,
+    })
+    expect(await served()).toBe("small")
+
+    await artist.mutation(api.tiles.commitSharedPicture, {
+      documentId,
+      key: "large",
+      previewVersion: 2,
+    })
+    expect(await served()).toBe("large")
+  })
+
+  test("only a shared document is given somewhere to send a larger picture", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const stranger = asUser(t, await createUser(t, "stranger@example.com"))
+    const documentId = await createDocument(t, artist)
+    const ask = { documentId }
+    const shared = () => artist.query(internal.shareLinks.isShared, ask)
+
+    expect(await shared()).toBe(false)
+    await artist.mutation(api.shareLinks.create, ask)
+    expect(await shared()).toBe(true)
+    await expect(
+      stranger.query(internal.shareLinks.isShared, ask)
+    ).rejects.toThrow(/does not exist/)
+    await artist.mutation(api.shareLinks.revoke, ask)
+    expect(await shared()).toBe(false)
   })
 })

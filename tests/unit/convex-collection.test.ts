@@ -172,6 +172,23 @@ describe("marking", () => {
     expect(afterRemove.hashes).toEqual(["new.png"])
   })
 
+  test("a shared painting's larger picture is kept beside its preview", async () => {
+    const t = setup()
+    const artist = asUser(t, await createUser(t, "artist@example.com"))
+    const documentId = await createDocument(t, artist)
+    await t.run(async (ctx) => {
+      await ctx.db.patch(documentId, {
+        previewObjectKey: "previews/objects/small.png",
+        sharedPictureKey: "previews/objects/large.png",
+      })
+    })
+
+    const marked = await t.query(internal.collection.markedPreviewObjectIds, {
+      cursor: null,
+    })
+    expect(marked.hashes.sort()).toEqual(["large.png", "small.png"])
+  })
+
   test("deleting a document unmarks only the tiles no other one names", async () => {
     jest.useFakeTimers()
     try {

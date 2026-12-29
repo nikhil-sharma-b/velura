@@ -1,5 +1,8 @@
 import type { Page } from "@playwright/test"
 
+import { TILE_SIZE } from "../../engine/doc/tile-grid"
+import { hashTexels } from "../../engine/doc/tile-store"
+import { encodeTile } from "../../engine/store/tile-codec"
 import {
   type Answers,
   type Args,
@@ -443,6 +446,94 @@ test("a share link is copied, once there is a picture to share", async ({
   const copy = page.getByRole("menuitem", { name: "Copy share link" })
   await expect(copy).toHaveAttribute("aria-disabled", "true")
   await expect(copy).toContainText("Not synced")
+})
+
+test("a link made from a card is sent a picture as sharp as it hangs", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  // One red tile in the top left corner of Koi, as the account keeps it.
+  const texels = new Uint16Array(TILE_SIZE * TILE_SIZE * 4)
+  for (let at = 0; at < texels.length; at += 4) {
+    texels[at] = 0x3c00
+    texels[at + 3] = 0x3c00
+  }
+  const tile = Buffer.from(await encodeTile(texels))
+  const hash = hashTexels(texels)
+  let sent: Buffer | undefined
+  const koi = {
+    ...DOCUMENTS[2]!,
+    structure: {
+      layers: [
+        {
+          id: "layer",
+          kind: "raster",
+          name: "Layer 1",
+          opacity: 1,
+          visible: true,
+          blend: "normal",
+          clip: false,
+        },
+      ],
+      activeLayerId: "layer",
+      paintingMask: false,
+    },
+  }
+  const account = await library(page, {
+    documents: [koi],
+    answers: {
+      "documents:get": () => koi,
+      "tiles:forDocument": () => [{ surfaceId: "layer", x: 0, y: 0, hash }],
+      "tilesActions:presignDownloads": () => [
+        { hash, url: "https://store.test/red" },
+      ],
+      "tilesActions:presignSharedPictureUpload": () => ({
+        url: "https://store.test/large",
+        key: "large",
+      }),
+    },
+  })
+  await page.route("https://store.test/**", (route) => {
+    const request = route.request()
+    if (request.method() === "PUT") sent = request.postDataBuffer()!
+    return route.fulfill({
+      body: tile,
+      headers: { "access-control-allow-origin": "*" },
+    })
+  })
+
+  await card(page, "Koi").hover()
+  await page.getByRole("button", { name: "More actions for Koi" }).click()
+  await page.getByRole("menuitem", { name: "Copy share link" }).click()
+
+  await expect
+    .poll(() => account.named("tiles:commitSharedPicture"), {
+      timeout: 30_000,
+    })
+    .toEqual([
+      {
+        name: "tiles:commitSharedPicture",
+        args: { documentId: "d3", key: "large", previewVersion: 1 },
+      },
+    ])
+  const picture = await page.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${base64}`)).blob()
+    )
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const context = canvas.getContext("2d")!
+    context.drawImage(bitmap, 0, 0)
+    const corner = context.getImageData(20, 20, 1, 1).data
+    return { size: [bitmap.width, bitmap.height], corner: [...corner] }
+  }, sent!.toString("base64"))
+  // 2048 square hangs 692 square, at twice the density.
+  expect(picture.size).toEqual([1384, 1384])
+  expect(picture.corner[0]).toBeGreaterThan(200)
+  expect(picture.corner[1]).toBeLessThan(60)
+  // Looked at only: nothing of the painting itself was written.
+  expect(account.named("tiles:commitFlush")).toEqual([])
+  expect(account.named("tiles:commitPreview")).toEqual([])
 })
 
 test("a link that could not be made is said", async ({ page, context }) => {

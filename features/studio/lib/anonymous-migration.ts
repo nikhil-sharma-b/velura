@@ -133,7 +133,7 @@ export async function migrateAnonymousDocuments(options: {
           return original
         },
         ...(options.put ? { put: options.put } : {}),
-        ...(picture ? { preview: async () => picture } : {}),
+        ...(picture ? { preview: async () => ({ preview: picture }) } : {}),
         onPreview: (preview) => options.onPreview?.(documentId, preview),
         retry: options.retry,
         onError: (error) => {

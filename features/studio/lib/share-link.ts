@@ -6,7 +6,15 @@ import { restorePointDay, restorePointTime } from "./restore-point-label"
  */
 export type ShareLink = {
   /** Null while it is not shared, undefined until the account has said. */
-  current: { token: string; createdAt: number } | null | undefined
+  current:
+    | {
+        token: string
+        createdAt: number
+        /** The link still serves the small preview. */
+        needsPicture?: boolean
+      }
+    | null
+    | undefined
   /** Makes the link, or rejects when it could not be. */
   create(): Promise<unknown>
   /** Ends it for everyone who has it, or rejects when it could not be. */

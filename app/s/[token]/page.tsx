@@ -26,7 +26,7 @@ export async function generateMetadata({
   if (host === null) return { title: `Shared work | ${APP_NAME}` }
   const protocol = requestHeaders.get("x-forwarded-proto") ?? "https"
   const image = new URL(
-    `/s/${encodeURIComponent(token)}/image?v=${share.previewVersion}`,
+    `/s/${encodeURIComponent(token)}/image?v=${share.previewVersion}&card`,
     `${protocol}://${host}`
   )
   return {

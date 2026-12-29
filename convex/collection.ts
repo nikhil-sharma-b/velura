@@ -95,9 +95,11 @@ export const markedPreviewObjectIds = internalQuery({
       .paginate({ cursor, numItems: DOCUMENT_PAGE_SIZE })
     return {
       hashes: page.page.flatMap((document) =>
-        document.previewObjectKey?.startsWith(PREVIEW_OBJECT_PREFIX)
-          ? [document.previewObjectKey.slice(PREVIEW_OBJECT_PREFIX.length)]
-          : []
+        [document.previewObjectKey, document.sharedPictureKey].flatMap((key) =>
+          key?.startsWith(PREVIEW_OBJECT_PREFIX)
+            ? [key.slice(PREVIEW_OBJECT_PREFIX.length)]
+            : []
+        )
       ),
       cursor: page.isDone ? null : page.continueCursor,
     }

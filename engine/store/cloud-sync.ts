@@ -62,11 +62,26 @@ export interface RemoteIndex {
   presignAssetDownloads(
     ids: readonly string[]
   ): Promise<readonly { id: string; url: string }[]>
-  /** A fresh immutable object key for this preview upload. */
-  presignPreviewUpload?(): Promise<{ url: string; key: string }>
+  /**
+   * A fresh immutable object key for this preview upload, and one more for the
+   * larger picture where the document is shared by a link.
+   */
+  presignPreviewUpload?(): Promise<{
+    url: string
+    key: string
+    shared?: { url: string; key: string }
+  }>
   /** Publishes a preview only after its object upload has succeeded. */
   /** Resolves with the preview's new version, where the backend reports one. */
-  commitPreview?(key: string, flushUpdatedAt?: number): Promise<number | void>
+  commitPreview?(
+    key: string,
+    flushUpdatedAt?: number,
+    sharedKey?: string
+  ): Promise<number | void>
+  /** Where to send the larger picture alone, or null with no link. */
+  presignSharedPictureUpload?(): Promise<{ url: string; key: string } | null>
+  /** Publishes it beside the preview of `previewVersion`, if that still holds. */
+  commitSharedPicture?(key: string, previewVersion: number): Promise<void>
   commitFlush(payload: {
     tiles: readonly { surfaceId: string; x: number; y: number; hash: string }[]
     /** Slots this device held and no longer does: an erase, undo or restore. */
@@ -122,6 +137,16 @@ export type RestorePoint = Readonly<{
   picture?: ArrayBuffer
 }>
 
+/** One drawing of the painting, at each size a flush may send. */
+export type DrawnPictures = Readonly<{
+  preview: Uint8Array
+  /**
+   * The larger picture a share link serves, encoded only when asked for.
+   * Undefined where the preview already has every pixel there is to show.
+   */
+  shared?: () => Promise<Uint8Array | undefined>
+}>
+
 export type VersionSnapshot = Readonly<{
   structure: DocumentStructure
   tiles: readonly SurfaceTileRef[]
@@ -152,6 +177,12 @@ export interface CloudSync {
    * did not land, as then there would be nothing to come back to.
    */
   flushBeforeRestore(): Promise<void>
+  /**
+   * Sends the larger picture a share link serves, for a link whose document has
+   * nothing to flush. Does nothing unless this device and the account hold the
+   * same painting.
+   */
+  sendSharedPicture(): Promise<void>
   metrics(): SyncMetrics
   status(): SyncStatus
   /** Told of each change made to the document, to count those still to go. */
@@ -182,8 +213,8 @@ export function createCloudSync(options: {
   tiles: TileSource
   /** An original's file bytes by id, for the assets a snapshot names. */
   assets?: AssetSource
-  /** A flattened, display-transformed PNG. Generated only when a flush runs. */
-  preview?: () => Promise<Uint8Array>
+  /** Flattened, display-transformed PNGs. Drawn only when they are sent. */
+  preview?: () => Promise<DrawnPictures>
   /** That preview made small enough for a row of the version history. */
   picture?: (preview: Uint8Array) => Promise<Uint8Array>
   /**
@@ -325,7 +356,7 @@ export function createCloudSync(options: {
         )
       }
 
-      const preview =
+      const drawing =
         options.preview &&
         options.remote.presignPreviewUpload &&
         options.remote.commitPreview
@@ -334,21 +365,29 @@ export function createCloudSync(options: {
               options.remote.presignPreviewUpload(),
             ] as const)
           : undefined
+      // The larger picture is encoded only where the account has a slot for it.
+      const preview = drawing?.then(async ([drawn, slot]) => ({
+        bytes: drawn.preview,
+        slot,
+        shared: slot.shared ? await drawn.shared?.() : undefined,
+      }))
+      // Awaited only once the index has landed, so a failure before is not lost.
+      preview?.catch(() => {})
       let settlePreview:
         | {
             resolve: (version: number | undefined) => void
             reject: (error: unknown) => void
           }
         | undefined
-      if (preview && options.onPreview) {
+      if (drawing && options.onPreview) {
         const committed = new Promise<number | undefined>(
           (resolve, reject) => (settlePreview = { resolve, reject })
         )
         // A host that only wants the bytes need not handle a failed flush.
         committed.catch(() => {})
         const report = options.onPreview
-        void preview.then(
-          ([bytes]) => report({ bytes, committed }),
+        void drawing.then(
+          ([drawn]) => report({ bytes: drawn.preview, committed }),
           () => {}
         )
       }
@@ -378,12 +417,15 @@ export function createCloudSync(options: {
         // The index mutation lands before the preview upload (§9.2). Generation
         // starts alongside tile work, but none of it runs in a drawing frame.
         if (preview) {
-          const [bytes, { url, key }] = await preview
-          await upload(url, bytes, "image/png")
-          putCount++
+          const { bytes, slot, shared } = await preview
+          const [, sharedKey] = await Promise.all([
+            upload(slot.url, bytes, "image/png").then(() => putCount++),
+            shared && sendShared(slot.shared!, shared),
+          ])
           const version = await options.remote.commitPreview!(
-            key,
-            flushUpdatedAt ?? undefined
+            slot.key,
+            flushUpdatedAt ?? undefined,
+            sharedKey
           )
           mutationCount++
           settlePreview?.resolve(version ?? undefined)
@@ -403,6 +445,53 @@ export function createCloudSync(options: {
     } while (queued)
   }
 
+  /**
+   * Resolves with the key the larger picture landed under. A link serves the
+   * preview without it, so failing here is not a failed flush.
+   */
+  async function sendShared(
+    slot: { url: string; key: string },
+    picture: Uint8Array
+  ): Promise<string | undefined> {
+    try {
+      await upload(slot.url, picture, "image/png")
+      putCount++
+      return slot.key
+    } catch (error) {
+      options.onError?.(error)
+    }
+  }
+
+  let sendingShared: Promise<void> | undefined
+
+  async function writeShared(): Promise<void> {
+    const { presignSharedPictureUpload, commitSharedPicture } = options.remote
+    if (!options.preview || !presignSharedPictureUpload) return
+    if (!commitSharedPicture) return
+    // Anything not yet sent goes with the next flush, which takes the picture.
+    if (status() !== "fully-synced") return
+    try {
+      const [{ previewVersion }, rows] = await Promise.all([
+        options.remote.documentMeta(),
+        options.remote.tileIndex(),
+      ])
+      // Another device may have painted since this one last looked: what is
+      // drawn here would then stand beside a preview it is older than.
+      if (previewVersion === undefined) return
+      if (!sameTiles(rows, options.snapshot().surfaces)) return
+      const picture = await (await options.preview()).shared?.()
+      if (!picture || status() !== "fully-synced") return
+      const slot = await presignSharedPictureUpload()
+      if (!slot) return
+      const key = await sendShared(slot, picture)
+      if (!key) return
+      await commitSharedPicture(key, previewVersion)
+      mutationCount++
+    } catch (error) {
+      options.onError?.(error)
+    }
+  }
+
   /** The document is safe without it, so failing here is not a failed flush. */
   async function sendPicture(preview: Uint8Array, flushUpdatedAt: number) {
     if (!options.picture || !options.remote.commitVersionPicture) return
@@ -415,6 +504,12 @@ export function createCloudSync(options: {
     } catch (error) {
       options.onError?.(error)
     }
+  }
+
+  function status(): SyncStatus {
+    if (running) return "syncing"
+    if (keyOf(options.snapshot()) === syncedKey) return "fully-synced"
+    return failed ? "failed" : "saved-locally"
   }
 
   async function attempt(): Promise<void> {
@@ -453,6 +548,10 @@ export function createCloudSync(options: {
   return {
     flush,
     settle,
+    sendSharedPicture() {
+      sendingShared ??= writeShared().finally(() => (sendingShared = undefined))
+      return sendingShared
+    },
     async flushBeforeRestore() {
       await settle()
       const landing = write(true)
@@ -476,11 +575,7 @@ export function createCloudSync(options: {
     seedSynced() {
       syncedKey = keyOf(options.snapshot())
     },
-    status() {
-      if (running) return "syncing"
-      if (keyOf(options.snapshot()) === syncedKey) return "fully-synced"
-      return failed ? "failed" : "saved-locally"
-    },
+    status,
   }
 }
 
@@ -506,6 +601,22 @@ function slotsOf(surfaces: readonly SurfaceTiles[]): Map<string, Slot> {
       slots.set(slotKey(slot), slot)
     }
   return slots
+}
+
+/** Whether the account's tile rows are exactly what these surfaces name. */
+function sameTiles(
+  rows: readonly (Slot & { hash: string })[],
+  surfaces: readonly SurfaceTiles[]
+): boolean {
+  const held = new Map(rows.map((row) => [slotKey(row), row.hash]))
+  let named = 0
+  for (const surface of surfaces)
+    for (const tile of surface.tiles) {
+      const slot = { surfaceId: surface.surfaceId, x: tile.x, y: tile.y }
+      if (held.get(slotKey(slot)) !== tile.hash) return false
+      named++
+    }
+  return named === held.size
 }
 
 async function fetchPut(

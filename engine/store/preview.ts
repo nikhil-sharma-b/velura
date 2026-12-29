@@ -13,6 +13,35 @@ export function previewSize(
   }
 }
 
+/**
+ * What the picture a share link serves fits in: the 880 × 692 the painting
+ * hangs in at 1440 × 900 (14a), on a screen of twice the density.
+ */
+const SHARED_FITS = { width: 1760, height: 1384 }
+
+/**
+ * How large the picture a share link serves is: enough to hang sharp, and never
+ * past the painting's own pixels. Null where the preview has as many already.
+ */
+export function sharedPictureSize(
+  width: number,
+  height: number
+): { width: number; height: number } | null {
+  const scale = Math.min(
+    1,
+    SHARED_FITS.width / width,
+    SHARED_FITS.height / height
+  )
+  const size = {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+  const preview = previewSize(width, height)
+  return size.width > preview.width || size.height > preview.height
+    ? size
+    : null
+}
+
 /** What a picture has to cover: 56 × 35 on a screen of twice the density. */
 const PICTURE_COVERS = { width: 112, height: 70 }
 
@@ -61,7 +90,21 @@ export async function encodeVersionPicture(
 export async function encodePreview(
   pixels: RenderedPixels
 ): Promise<Uint8Array> {
-  const size = previewSize(pixels.width, pixels.height)
+  return encodeAt(pixels, previewSize(pixels.width, pixels.height))
+}
+
+/** The same pixels for a share link, where that takes more than the preview. */
+export async function encodeSharedPicture(
+  pixels: RenderedPixels
+): Promise<Uint8Array | undefined> {
+  const size = sharedPictureSize(pixels.width, pixels.height)
+  return size ? encodeAt(pixels, size) : undefined
+}
+
+async function encodeAt(
+  pixels: RenderedPixels,
+  size: { width: number; height: number }
+): Promise<Uint8Array> {
   // Browser-managed bitmap creation and resize yield instead of painting a
   // document-sized 2D canvas on the main thread during a flush.
   const bitmap = await createImageBitmap(

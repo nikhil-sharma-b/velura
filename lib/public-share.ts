@@ -24,11 +24,13 @@ export const getPublicShare = cache(async function getPublicShare(
 })
 
 export async function getSharedPreviewUrl(
-  token: string
+  token: string,
+  { card = false } = {}
 ): Promise<string | null> {
   const convex = client()
   if (convex === null) return null
   return await convex.action(api.tilesActions.presignSharedPreviewDownload, {
     token,
+    ...(card ? { card } : {}),
   })
 }

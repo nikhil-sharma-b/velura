@@ -42,12 +42,32 @@ export const revoke = mutation({
 export const forDocument = query({
   args: { documentId: v.id("documents") },
   handler: async (ctx, { documentId }) => {
+    const document = await requireOwnDocument(ctx, documentId)
+    const link = await ctx.db
+      .query("shareLinks")
+      .withIndex("by_document", (q) => q.eq("documentId", documentId))
+      .unique()
+    return (
+      link && {
+        token: link.token,
+        createdAt: link.createdAt,
+        // It has no larger picture yet, so the studio that has it open sends one.
+        needsPicture: document.sharedPictureKey === undefined,
+      }
+    )
+  },
+})
+
+/** Whether the caller's own document is shared, for the upload a flush asks. */
+export const isShared = internalQuery({
+  args: { documentId: v.id("documents") },
+  handler: async (ctx, { documentId }) => {
     await requireOwnDocument(ctx, documentId)
     const link = await ctx.db
       .query("shareLinks")
       .withIndex("by_document", (q) => q.eq("documentId", documentId))
       .unique()
-    return link && { token: link.token, createdAt: link.createdAt }
+    return link !== null
   },
 })
 
@@ -75,8 +95,8 @@ export const publicView = query({
 })
 
 export const resolveDocumentId = internalQuery({
-  args: { token: v.string() },
-  handler: async (ctx, { token }) => {
+  args: { token: v.string(), card: v.optional(v.boolean()) },
+  handler: async (ctx, { token, card }) => {
     const link = await ctx.db
       .query("shareLinks")
       .withIndex("by_token", (q) => q.eq("token", token))
@@ -85,6 +105,13 @@ export const resolveDocumentId = internalQuery({
     const document = await ctx.db.get(link.documentId)
     return document === null
       ? null
-      : { documentId: link.documentId, key: document.previewObjectKey }
+      : {
+          documentId: link.documentId,
+          // A link's card elsewhere keeps to the small preview: several sites
+          // show none for a picture of a few megabytes.
+          key: card
+            ? document.previewObjectKey
+            : (document.sharedPictureKey ?? document.previewObjectKey),
+        }
   },
 })

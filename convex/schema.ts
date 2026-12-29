@@ -56,6 +56,10 @@ export default defineSchema({
     // The document timestamp from the flush this preview depicts. During a
     // newer flush, the old preview must not be copied with newer tiles.
     previewForUpdatedAt: v.optional(v.number()),
+    // The larger picture a share link serves in place of the preview, of the
+    // same painting. Held only by a shared document, and dropped by any new
+    // preview that brings none.
+    sharedPictureKey: v.optional(v.string()),
     // Its tiles are in its owner's `storageBytes`, and each change to them is
     // counted from then on. Absent on a row that predates the count.
     counted: v.optional(v.boolean()),
