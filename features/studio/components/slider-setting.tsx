@@ -42,6 +42,7 @@ export function NumberField({
   fitted = false,
   mixed = false,
   nothing,
+  bar,
   onCommit,
 }: {
   /** In display units, already scaled. */
@@ -68,16 +69,27 @@ export function NumberField({
   mixed?: boolean
   /** What nought reads as, where a word says it better: "Flat". */
   nothing?: string
+  /**
+   * For a field of a bar that Enter and Esc end from anywhere in it. Tabbed to
+   * and not typed in, it hands those keys on; typed in, they set the number or
+   * drop it and the field keeps the keyboard. Clicked, it wears no ring, and
+   * they give the keyboard back to what the bar is about.
+   */
+  bar?: { apply(): void; cancel(): void; leave(): void }
   /** Called with a finite value clamped to [min, max], in display units. */
   onCommit(value: number): void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  /** Esc has just dropped an entry, before the field heard of the key. */
+  const dropped = useRef(false)
   // The same draft, readable synchronously. Enter commits and then blurs, and
   // the blur handler runs before React has re-rendered, so a handler reading
   // the state would still see the entry it has just consumed.
   const pending = useRef<string | null>(null)
 
   function edit(text: string | null): void {
+    dropped.current = false
     pending.current = text
     setDraft(text)
   }
@@ -121,6 +133,7 @@ export function NumberField({
     if (!typing) return
     const abandon = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
+      dropped.current = true
       pending.current = null
       setDraft(null)
     }
@@ -128,12 +141,36 @@ export function NumberField({
     return () => window.removeEventListener("keydown", abandon, true)
   }, [typing])
 
+  /** Enter or Esc, as the field or the bar it is in has it. */
+  function end(key: "Enter" | "Escape", field: HTMLInputElement): void {
+    const typed = pending.current !== null || dropped.current
+    dropped.current = false
+    if (key === "Enter") commit()
+    const clicked = field.closest("label")?.dataset.clicked !== undefined
+    if (!bar) field.blur()
+    else if (clicked) {
+      field.blur()
+      bar.leave()
+    } else if (typed) field.select()
+    else if (key === "Enter") bar.apply()
+    else bar.cancel()
+  }
+
   const unset = mixed && draft === null
   const shown = padded
     ? value.toFixed(decimals)
     : writeNumber(value, decimals, signed)
   const word = mixed ? "Mixed" : value === 0 ? nothing : undefined
   const text = draft ?? word ?? shown
+
+  // A field that keeps the keyboard stays selected, so that the next number
+  // typed takes the place of the one in it rather than joining on.
+  const kept = !!bar
+  useEffect(() => {
+    if (!kept || pending.current !== null) return
+    if (document.activeElement === input.current) input.current?.select()
+  }, [kept, text])
+
   return (
     // A label, so that a press on the unit is one on the number.
     <label
@@ -145,8 +182,13 @@ export function NumberField({
         unset && "text-ink-2",
         className
       )}
+      onPointerDown={(event) => {
+        if (bar) event.currentTarget.dataset.clicked = ""
+      }}
+      onBlur={(event) => delete event.currentTarget.dataset.clicked}
     >
       <Input
+        ref={input}
         // Text, not number: the spinner and the wheel-to-change behaviour both
         // fight a canvas, and parsing is ours either way.
         type="text"
@@ -161,11 +203,10 @@ export function NumberField({
         onChange={(event) => edit(event.target.value)}
         onBlur={() => commit()}
         onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            commit()
-            event.currentTarget.blur()
-          } else if (event.key === "Escape") {
-            event.currentTarget.blur()
+          if (event.key === "Enter" || event.key === "Escape") {
+            // A bar ends on these keys, so a held one must not run on into it.
+            if (bar) event.preventDefault()
+            if (!bar || !event.repeat) end(event.key, event.currentTarget)
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             // Ours rather than the caret's: in a field holding one number
             // there is nowhere for up and down to go.

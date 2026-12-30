@@ -181,12 +181,13 @@ describe.each(["light", "dark"] as const)("contrast in %s", (theme) => {
         if (!light.has(name)) continue
         if (LABELS_ON_FILLS.has(name)) continue
         // The design's own exceptions: what is disabled or busy may be faint,
-        // and so may a hidden layer's row. In a tooltip, or the pill that says
-        // how to leave zen, the same colour lies on ink.
+        // and so may a hidden layer's row. In a tooltip, the pill that says how
+        // to leave zen, or the key hint pill, the same colour lies on ink.
         if (
           name === "ink-3" &&
           (/disabled|data-busy|data-hidden|tooltip-content/.test(variants) ||
-            path.endsWith("/studio-chrome.tsx"))
+            path.endsWith("/studio-chrome.tsx") ||
+            path.endsWith("/key-hint-pill.tsx"))
         )
           continue
         // Sign-in draws an empty field's hint in ink-3 on light paper (13a),

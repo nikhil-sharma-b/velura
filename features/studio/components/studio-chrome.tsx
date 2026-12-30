@@ -15,6 +15,7 @@ import { studioCommands } from "../lib/studio-commands"
 import { EDGES } from "../lib/studio-edges"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { RULER_SIZE } from "./rulers-and-guides"
+import { ON_INK_CAP } from "./key-hint-pill"
 import { EdgeVeil } from "./studio-edge"
 
 /**
@@ -79,8 +80,6 @@ export function ZenHint({ back }: { back: boolean }) {
   if (back && !read) setRead(true)
   const zenKey = useKeybindLabel(useBoundRegistry(studioCommands), "view.zen")
   if (read) return null
-  const cap =
-    "border-[#5e5950] bg-paper/10 text-current in-data-[paper=dark]:border-[#a39c90]"
   return (
     <p
       role="status"
@@ -89,11 +88,11 @@ export function ZenHint({ back }: { back: boolean }) {
     >
       Zen
       <span className="flex items-center gap-1.5 text-ink-3">
-        <Kbd className={cap}>Esc</Kbd>
+        <Kbd className={ON_INK_CAP}>Esc</Kbd>
         {zenKey && (
           <>
             or
-            <Kbd className={cap}>{zenKey}</Kbd>
+            <Kbd className={ON_INK_CAP}>{zenKey}</Kbd>
           </>
         )}
         to return

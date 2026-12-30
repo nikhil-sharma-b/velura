@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  ArrowArcRightIcon,
   FlipHorizontalIcon,
   FlipVerticalIcon,
   MagnetIcon,
@@ -8,7 +9,6 @@ import {
 import type { ReactNode, Ref } from "react"
 
 import { Button } from "@/components/ui/button"
-import { KeyHint } from "@/components/ui/kbd"
 import {
   Tooltip,
   TooltipContent,
@@ -24,7 +24,13 @@ import { usePlatform } from "@/features/commands/hooks/use-keybinds"
 import { formatChord } from "@/features/commands/lib/chord"
 import { cn } from "@/lib/utils"
 
-import { degreesOf, resizedPlacement } from "../lib/placement-readout"
+import {
+  cornerOf,
+  degreesOf,
+  placedAt,
+  quarterTurned,
+  resizedPlacement,
+} from "../lib/placement-readout"
 import { NumberField } from "./slider-setting"
 import { BarButton, BarDivider, StudioBar, TipHint } from "./studio-bar"
 
@@ -35,6 +41,16 @@ const SIZE = {
   step: 1,
   decimals: 0,
 }
+
+/** Where a box may be typed to: on the canvas or off any side of it. */
+const PLACE = { ...SIZE, min: -MAX_PLACEMENT_SIZE }
+
+/**
+ * A number's box as drawn (40f): none until hovered, and while it is typed in
+ * the field's paper, with room after the caret that moves nothing along.
+ */
+const FIELD =
+  "-mx-1 px-0.75 focus-within:-mr-2 focus-within:border-hairline focus-within:bg-field focus-within:pr-1.75 data-clicked:outline-none!"
 
 /** The sign for an angle, which Inter has none of. */
 function AngleSign() {
@@ -60,72 +76,58 @@ function Reading({ sign, children }: { sign: ReactNode; children: ReactNode }) {
 }
 
 /**
- * The selection tools' bar while a box is up: how big it is and how far
+ * The selection tools' bar while a box is up: where it is, how big and how far
  * turned, then what the box itself has no handle for, and the way out of it.
- * The numbers are out of Tab's way, as the arrow keys and the handles set the
- * same; a click types in them.
  */
 export function TransformBar({
   placement,
   detail,
-  turning,
   snapping,
   cancelRef,
   onChange,
   onSnapping,
+  onLeaveField,
   onCancel,
   onApply,
 }: {
   placement: ImagePlacement
   /** What there is to say about the size, in a tooltip over it. */
   detail?: string
-  /** The box is being turned, rather than moved or scaled. */
-  turning: boolean
   snapping: boolean
   cancelRef: Ref<HTMLButtonElement>
   onChange(placement: ImagePlacement): void
   onSnapping(): void
+  /** A clicked field is done with, and the keyboard is the box's again. */
+  onLeaveField(): void
   onCancel(): void
   onApply(): void
 }) {
   const platform = usePlatform()
-  const readout = (
-    <div className="flex items-center gap-2.75 pl-1.75 text-label text-ink tabular-nums">
+  const corner = cornerOf(placement)
+  const field = {
+    fitted: true,
+    className: FIELD,
+    bar: { apply: onApply, cancel: onCancel, leave: onLeaveField },
+  }
+  const size = (
+    <div className="flex items-center gap-2.75">
       <Reading sign="W">
         <NumberField
-          fitted
-          label="Width"
+          {...field}
           {...SIZE}
+          label="Width"
           value={Math.round(placement.width)}
-          inTabOrder={false}
           onCommit={(width) => onChange(resizedPlacement(placement, { width }))}
         />
       </Reading>
       <Reading sign="H">
         <NumberField
-          fitted
-          label="Height"
+          {...field}
           {...SIZE}
+          label="Height"
           value={Math.round(placement.height)}
-          inTabOrder={false}
           onCommit={(height) =>
             onChange(resizedPlacement(placement, { height }))
-          }
-        />
-      </Reading>
-      <Reading sign={<AngleSign />}>
-        <NumberField
-          fitted
-          label="Angle"
-          min={-360}
-          max={360}
-          step={1}
-          decimals={0}
-          unit="°"
-          value={degreesOf(placement.rotation)}
-          inTabOrder={false}
-          onCommit={(degrees) =>
-            onChange({ ...placement, rotation: (degrees * Math.PI) / 180 })
           }
         />
       </Reading>
@@ -134,29 +136,66 @@ export function TransformBar({
 
   return (
     <StudioBar aria-label="Transform">
-      {detail ? (
-        <Tooltip>
-          <TooltipTrigger asChild>{readout}</TooltipTrigger>
-          <TooltipContent
-            side="bottom"
-            sideOffset={20}
-            data-testid="transform-resolution"
-          >
-            {detail}
-          </TooltipContent>
-        </Tooltip>
-      ) : (
-        readout
-      )}
+      <div className="flex items-center gap-2.75 pl-1.75 text-label text-ink tabular-nums">
+        <Reading sign="X">
+          <NumberField
+            {...field}
+            {...PLACE}
+            label="X"
+            value={corner.x}
+            onCommit={(x) => onChange(placedAt(placement, { x }))}
+          />
+        </Reading>
+        <Reading sign="Y">
+          <NumberField
+            {...field}
+            {...PLACE}
+            label="Y"
+            value={corner.y}
+            onCommit={(y) => onChange(placedAt(placement, { y }))}
+          />
+        </Reading>
+        {detail ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{size}</TooltipTrigger>
+            <TooltipContent
+              side="bottom"
+              sideOffset={20}
+              data-testid="transform-resolution"
+            >
+              {detail}
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          size
+        )}
+        <Reading sign={<AngleSign />}>
+          <NumberField
+            {...field}
+            label="Angle"
+            min={-360}
+            max={360}
+            step={1}
+            decimals={0}
+            unit="°"
+            value={degreesOf(placement.rotation)}
+            onCommit={(degrees) =>
+              onChange({
+                ...placement,
+                rotation: (degrees * Math.PI) / 180,
+              })
+            }
+          />
+        </Reading>
+      </div>
       <span className="flex-1" />
-      <KeyHint
-        data-testid="bar-tip"
-        keys={formatChord("shift", platform)}
-        className="mr-2 max-[684px]:hidden"
-      >
-        {turning ? "Step by 15°" : "Free proportions"}
-      </KeyHint>
       <BarDivider className="mr-2" />
+      <BarButton
+        label="Rotate 90°"
+        onClick={() => onChange(quarterTurned(placement))}
+      >
+        <ArrowArcRightIcon />
+      </BarButton>
       <BarButton
         label="Flip horizontally"
         onClick={() => onChange(flippedPlacement(placement, "horizontal"))}
