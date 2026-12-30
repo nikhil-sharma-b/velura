@@ -28,9 +28,15 @@ import { IconButton } from "./icon-button"
 import { LayerMenu } from "./layer-menu"
 import { LayerThumbnail } from "./layer-thumbnail"
 
-/** What is said of a layer under its name. */
+/**
+ * What is said of a layer under its name. A group says what it holds, until it
+ * is laid over what is under it some other way.
+ */
 function metaOf(layer: LayerSummary): string {
+  const opacity = Math.round(layer.opacity * 100)
+  const lies = `${blendModes[layer.blend].label} · ${opacity}%`
   if (layer.kind === "group") {
+    if (layer.blend !== "normal" || opacity !== 100) return lies
     const layers = leafCount(layer.children)
     return `Group · ${layers} ${layers === 1 ? "layer" : "layers"}`
   }
@@ -39,8 +45,7 @@ function metaOf(layer: LayerSummary): string {
     : layer.kind === "vector"
       ? "Vector · "
       : ""
-  const opacity = Math.round(layer.opacity * 100)
-  return `${kind}${blendModes[layer.blend].label} · ${opacity}%`
+  return `${kind}${lies}`
 }
 
 const isPhoto = (layer: LayerSummary) =>
@@ -53,10 +58,12 @@ function Thumbnails({
   engine,
   row: { layer, hiddenBy },
   paintingMask,
+  paintingHere = false,
 }: {
   engine: Engine
   row: Row
   paintingMask: boolean
+  paintingHere?: boolean
 }) {
   return (
     <>
@@ -73,6 +80,7 @@ function Thumbnails({
               : undefined
         }
         hiddenBy={hiddenBy}
+        here={paintingHere}
       />
       {layer.mask && (
         <span data-mask className="flex">
@@ -80,7 +88,8 @@ function Thumbnails({
             engine={engine}
             id={layer.mask.id}
             label={`${layer.name} mask`}
-            hiddenBy={hiddenBy || (!layer.mask.enabled && "self")}
+            hiddenBy={hiddenBy}
+            off={!layer.mask.enabled}
             painting={paintingMask}
           />
         </span>
@@ -112,25 +121,28 @@ function Lead({ row, children }: { row: Row; children?: ReactNode }) {
 export type RowStep = "up" | "down" | "group"
 
 /**
- * One layer in the sheet. The row is the button that makes it active, with its
- * own controls on top; a group is never active, so its row only opens, by the
- * caret.
+ * One layer in the sheet. The row is the button that takes it in hand, with
+ * its own controls on top. A layer in hand takes the strokes; a group takes
+ * none, and only the blend and opacity under the list go by it (40a).
  *
- * For the keyboard that button, or the caret, stands for the row: Tab comes to
- * one row of the list, then to its lock and eye, and the keys below do the
- * rest from any of them (22a).
+ * For the keyboard that button stands for the row: Tab comes to one row of the
+ * list, then to its lock and eye, and the keys below do the rest from any of
+ * them (22a).
  */
 export function LayerRow({
   engine,
   row,
   open,
+  selected,
   active,
+  paintingHere,
   paintingMask,
   dragging,
   dropInside,
   tabStop,
   onReached,
   onStep,
+  onSelectGroup,
   onToggleOpen,
   onPointerDown,
   canRun,
@@ -140,7 +152,12 @@ export function LayerRow({
   row: Row
   /** A group's layers are showing. */
   open: boolean
+  /** It is what the sheet has in hand. */
+  selected: boolean
+  /** It is the engine's active layer: the strokes go to it, or to a mask. */
   active: boolean
+  /** A group is in hand, and the strokes still go to this layer. */
+  paintingHere: boolean
   /** The pen is on this layer's mask. */
   paintingMask: boolean
   /** It has been lifted, and this is the slot it left. */
@@ -152,6 +169,8 @@ export function LayerRow({
   /** The focus is on the row, or on something in it. */
   onReached(): void
   onStep(to: RowStep): void
+  /** Takes a group in hand, or with `null` puts it down. */
+  onSelectGroup(id: string | null): void
   onToggleOpen(): void
   onPointerDown(event: ReactPointerEvent<HTMLElement>): void
   canRun(id: string, layerId: string): boolean
@@ -210,7 +229,7 @@ export function LayerRow({
     <div
       role="row"
       aria-level={row.depth + 1}
-      aria-selected={active}
+      aria-selected={selected}
       aria-expanded={group ? open : undefined}
       data-layer-row
       data-testid={`layer-row-${name}`}
@@ -236,7 +255,10 @@ export function LayerRow({
         const on = event.target as Element
         if (!event.currentTarget.contains(on)) return
         if (on.closest("button:not([data-select]), input")) return
-        if (on.closest("[data-mask]")) runCommand("layer.mask", layer.id)
+        onSelectGroup(group ? layer.id : null)
+        // A mask that is off can't be painted; its picture is then the row's.
+        if (on.closest("[data-mask]") && layer.mask?.enabled)
+          runCommand("layer.mask", layer.id)
         else if (!group)
           void engine.dispatch({ type: "selectLayer", id: layer.id })
       }}
@@ -265,24 +287,20 @@ export function LayerRow({
       className={cn(
         "group/row relative select-none [-webkit-touch-callout:none]",
         ROW,
-        active && "bg-ink/6",
+        selected && "bg-ink/6",
         dragging && "opacity-35"
       )}
     >
       <div role="gridcell" className="contents">
-        {group ? (
-          <span className="pointer-events-none absolute inset-0.5 rounded-md border-focus-ring group-has-[[data-row-stop]:focus-visible]/row:border-2" />
-        ) : (
-          <button
-            ref={stop}
-            type="button"
-            data-row-stop
-            data-select
-            tabIndex={tabIndex}
-            aria-label={`${active ? "Selected" : "Select"} ${name}`}
-            className="focus-ring-inset absolute! inset-0 cursor-default"
-          />
-        )}
+        <button
+          ref={stop}
+          type="button"
+          data-row-stop
+          data-select
+          tabIndex={tabIndex}
+          aria-label={`${selected ? "Selected" : "Select"} ${name}`}
+          className="focus-ring-inset absolute! inset-0 cursor-default"
+        />
         {dropInside && (
           <span className="pointer-events-none absolute inset-1 rounded-md border border-vermilion bg-vermilion/10" />
         )}
@@ -292,15 +310,13 @@ export function LayerRow({
         <Lead row={row}>
           {group && (
             <button
-              ref={stop}
               type="button"
-              data-row-stop
-              tabIndex={tabIndex}
+              // → and ← do this from the row, so Tab passes it by.
+              tabIndex={-1}
               aria-label={`${open ? "Close" : "Open"} ${name}`}
               aria-expanded={open}
               onClick={onToggleOpen}
-              // Its ring is the row's, above.
-              className="relative grid size-4 place-items-center rounded-xs outline-none after:absolute after:-inset-x-1.5 after:-inset-y-3"
+              className="relative grid size-4 place-items-center rounded-xs after:absolute after:-inset-x-1.5 after:-inset-y-3"
             >
               {open ? (
                 <CaretDownIcon className="-m-0.5 size-5" />
@@ -310,14 +326,17 @@ export function LayerRow({
             </button>
           )}
         </Lead>
-        <Thumbnails engine={engine} row={row} paintingMask={paintingMask} />
-        {/* Room for the button a finger opens the menu with. */}
-        <div
-          className={cn(
-            "relative min-w-0 flex-1",
-            active && !renaming && "pointer-coarse:pr-9"
-          )}
-        >
+        <Thumbnails
+          engine={engine}
+          row={row}
+          paintingMask={paintingMask}
+          paintingHere={paintingHere}
+        />
+        {/*
+          Room for the button a finger opens the menu with. "Painting mask"
+          runs under it: it is never cut short, beside two pictures in a group.
+        */}
+        <div className="relative min-w-0 flex-1">
           <div
             className={cn(
               "flex flex-col gap-0.5",
@@ -346,7 +365,10 @@ export function LayerRow({
             ) : (
               <span
                 onDoubleClick={() => setRenaming(true)}
-                className="truncate text-label leading-4 group-data-hidden/row:text-ink-3"
+                className={cn(
+                  "truncate text-label leading-4 group-data-hidden/row:text-ink-3",
+                  selected && "pointer-coarse:pr-9"
+                )}
               >
                 {name}
               </span>
@@ -354,25 +376,30 @@ export function LayerRow({
             <span
               className={cn(
                 "truncate text-meta leading-[15px]",
-                dropInside || paintingMask
+                dropInside || paintingMask || paintingHere
                   ? "text-vermilion-ink"
-                  : "text-ink-2 group-data-hidden/row:text-ink-3"
+                  : "text-ink-2 group-data-hidden/row:text-ink-3",
+                selected && !paintingMask && "pointer-coarse:pr-9"
               )}
             >
               {dropInside
                 ? "Drop to move inside"
                 : paintingMask
-                  ? "Painting the mask"
-                  : metaOf(layer)}
+                  ? "Painting mask"
+                  : paintingHere
+                    ? "Painting here"
+                    : metaOf(layer)}
             </span>
           </div>
         </div>
         <LayerMenu
           layer={layer}
-          active={active}
+          selected={selected}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           onReturnFocus={() => stop.current?.focus()}
+          // As a click on the mask's picture does.
+          onPaintMask={() => onSelectGroup(group ? layer.id : null)}
           canRun={canRun}
           runCommand={runCommand}
         />
@@ -389,10 +416,9 @@ export function LayerRow({
             onClick={() => runCommand("layer.toggleLock", layer.id)}
             className={cn(
               !locked &&
-                !menuOpen &&
                 "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
               // Without a hover, the row in hand is the one that shows it.
-              !locked && active && "[@media(hover:none)]:opacity-100"
+              !locked && selected && "[@media(hover:none)]:opacity-100"
             )}
           >
             {locked ? (

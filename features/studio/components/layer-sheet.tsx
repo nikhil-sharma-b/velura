@@ -48,6 +48,10 @@ import { SliderSetting } from "./slider-setting"
 export type LayerSheetProps = {
   engine: Engine
   snapshot: EngineSnapshot
+  /** The group in hand, in place of the layer the strokes go to. */
+  selectedGroup: LayerSummary | undefined
+  /** Takes a group in hand, or with `null` puts it down. */
+  onSelectGroup(id: string | null): void
   /** The groups whose layers are put away. */
   closedGroups: ReadonlySet<string>
   onToggleGroup(id: string): void
@@ -68,6 +72,8 @@ export type LayerSheetProps = {
 export function LayerSheet({
   engine,
   snapshot,
+  selectedGroup,
+  onSelectGroup,
   closedGroups,
   onToggleGroup,
   onCollapse,
@@ -79,7 +85,8 @@ export function LayerSheet({
 }: LayerSheetProps) {
   const { activeLayerId, layers, maskedGroupId, paintingMask } = snapshot
   const rows = layerRows(layers, closedGroups)
-  const active = findSummary(layers, activeLayerId)
+  const selectedId = selectedGroup?.id ?? activeLayerId
+  const selected = selectedGroup ?? findSummary(layers, activeLayerId)
   const masked = paintingMask ? (maskedGroupId ?? activeLayerId) : null
   const { list, drag, onPointerDown } = useLayerDrag(
     rows,
@@ -97,7 +104,7 @@ export function LayerSheet({
     rows.find(
       ({ layer }) => layer.id === reached.id && reached.active === activeLayerId
     ) ??
-    rows.find(({ layer }) => layer.id === activeLayerId) ??
+    rows.find(({ layer }) => layer.id === selectedId) ??
     rows[0]
   )?.layer.id
   const stepFrom = (at: number, to: RowStep) => {
@@ -164,7 +171,14 @@ export function LayerSheet({
                 engine={engine}
                 row={row}
                 open={!closedGroups.has(row.layer.id)}
+                selected={row.layer.id === selectedId}
                 active={row.layer.id === activeLayerId}
+                paintingHere={
+                  !!selectedGroup &&
+                  !paintingMask &&
+                  row.layer.id === activeLayerId
+                }
+                onSelectGroup={onSelectGroup}
                 paintingMask={row.layer.id === masked}
                 dragging={row.layer.id === drag?.id}
                 dropInside={row.layer.id === drag?.drop?.into}
@@ -193,12 +207,14 @@ export function LayerSheet({
         )}
       </div>
 
-      {active && <ActiveLayer engine={engine} layer={active} />}
+      {selected && <SelectedSettings engine={engine} layer={selected} />}
 
       <Footer
         engine={engine}
         activeLayerId={activeLayerId}
-        paintingMask={paintingMask}
+        selected={selected}
+        onSelectGroup={onSelectGroup}
+        paintingSelected={paintingMask && masked === selectedId}
         onPlaceImage={onPlaceImage}
         canRun={canRun}
         runCommand={runCommand}
@@ -220,8 +236,8 @@ function DropLine({ drop }: { drop: LayerDrop }) {
   )
 }
 
-/** How the layer in hand lies over what is under it. */
-function ActiveLayer({
+/** How the layer or group in hand lies over what is under it. */
+function SelectedSettings({
   engine,
   layer,
 }: {
@@ -283,17 +299,32 @@ function ActiveLayer({
   )
 }
 
-/** What makes, copies and deletes layers. All of it goes by the active one. */
+/**
+ * What makes, copies and deletes layers. New ones go by the layer the strokes
+ * go to; masking, copying and deleting by what is in hand, which may be a group.
+ */
 function Footer({
   engine,
   activeLayerId,
-  paintingMask,
+  selected,
+  onSelectGroup,
+  paintingSelected,
   onPlaceImage,
   canRun,
   runCommand,
-}: Pick<LayerSheetProps, "canRun" | "engine" | "onPlaceImage" | "runCommand"> &
-  Pick<EngineSnapshot, "activeLayerId" | "paintingMask">) {
+}: Pick<
+  LayerSheetProps,
+  "canRun" | "engine" | "onPlaceImage" | "onSelectGroup" | "runCommand"
+> &
+  Pick<EngineSnapshot, "activeLayerId"> & {
+    selected: LayerSummary | undefined
+    /** The pen is on the mask of what is in hand. */
+    paintingSelected: boolean
+  }) {
   const imageInput = useRef<HTMLInputElement>(null)
+  const id = selected?.id
+  const kind = selected?.kind === "group" ? "group" : "layer"
+  const maskOff = !paintingSelected && selected?.mask?.enabled === false
   const button = {
     size: "icon-lg",
     className: "not-aria-disabled:hover:bg-ink/8",
@@ -351,35 +382,47 @@ function Footer({
           if (file) onPlaceImage(file)
         }}
       />
+      {/* A mask that is off can't be painted, so this turns it back on. */}
       <IconButton
         {...button}
-        label={paintingMask ? "Paint the layer" : "Add mask"}
-        command="layer.mask"
-        aria-pressed={paintingMask}
-        onClick={() =>
-          paintingMask
-            ? void engine.dispatch({ type: "selectLayer", id: activeLayerId })
-            : runCommand("layer.mask")
+        label={
+          paintingSelected
+            ? "Paint the layer"
+            : maskOff
+              ? "Enable mask"
+              : "Add mask"
         }
-        className={cn(button.className, paintingMask && "bg-ink/8")}
+        command={maskOff ? "layer.toggleMask" : "layer.mask"}
+        aria-pressed={paintingSelected}
+        onClick={() => {
+          if (maskOff) return runCommand("layer.toggleMask", id)
+          if (!paintingSelected) return runCommand("layer.mask", id)
+          onSelectGroup(null)
+          void engine.dispatch({ type: "selectLayer", id: activeLayerId })
+        }}
+        className={cn(button.className, paintingSelected && "bg-ink/8")}
       >
         <MaskHappyIcon className="size-5" />
       </IconButton>
       <IconButton
         {...button}
-        label="Duplicate layer"
+        label={`Duplicate ${kind}`}
         command="layer.duplicate"
-        onClick={() => runCommand("layer.duplicate")}
+        onClick={() => runCommand("layer.duplicate", id)}
       >
         <CopyIcon className="size-5" />
       </IconButton>
       <IconButton
         {...button}
-        label="Delete layer"
+        label={`Delete ${kind}`}
         command="layer.delete"
-        disabled={!canRun("layer.delete")}
-        reason="The only layer · add another first"
-        onClick={() => runCommand("layer.delete")}
+        disabled={!canRun("layer.delete", id)}
+        reason={
+          kind === "group"
+            ? "Holds every layer · add another first"
+            : "The only layer · add another first"
+        }
+        onClick={() => runCommand("layer.delete", id)}
       >
         <TrashIcon className="size-5" />
       </IconButton>

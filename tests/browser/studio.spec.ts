@@ -189,17 +189,17 @@ test("the layer sheet groups layers and manages a reversible mask", async ({
   await layers.getByRole("button", { name: "Add mask" }).click()
   const mask = layers.getByTestId("thumbnail-Layer 2 mask")
   await expect(mask).toHaveAttribute("data-state", "shown")
-  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+  await expect(layers.getByText("Painting mask")).toHaveCount(0)
   await layers.getByRole("button", { name: "Add mask" }).click()
-  await expect(layers.getByText("Painting the mask")).toBeVisible()
+  await expect(layers.getByText("Painting mask")).toBeVisible()
   await layers.getByRole("button", { name: "Paint the layer" }).click()
-  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+  await expect(layers.getByText("Painting mask")).toHaveCount(0)
 
   // Its picture beside the layer's is the other way on to it.
   await mask.click()
-  await expect(layers.getByText("Painting the mask")).toBeVisible()
+  await expect(layers.getByText("Painting mask")).toBeVisible()
   await layers.getByTestId("thumbnail-Layer 2").click()
-  await expect(layers.getByText("Painting the mask")).toHaveCount(0)
+  await expect(layers.getByText("Painting mask")).toHaveCount(0)
 
   const palette = async (command: string) => {
     await page.keyboard.press("ControlOrMeta+k")
@@ -207,7 +207,7 @@ test("the layer sheet groups layers and manages a reversible mask", async ({
     await page.keyboard.press("Enter")
   }
   await palette("Enable or disable mask")
-  await expect(mask).toHaveAttribute("data-state", "hidden")
+  await expect(mask).toHaveAttribute("data-state", "off")
   await palette("Remove mask")
   await expect(mask).toHaveCount(0)
 })

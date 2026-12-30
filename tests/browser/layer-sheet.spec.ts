@@ -394,7 +394,8 @@ test("the list is one Tab stop: the arrows go between rows, and Tab to a row's l
   await openSheet(page, 3)
   await sheet(page).getByRole("button", { name: "Group active layer" }).click()
   const group = sheet(page).locator("[data-layer-row][aria-expanded]")
-  const caret = group.locator("[data-row-stop]")
+  const stop = group.locator("[data-row-stop]")
+  const caret = group.getByRole("button", { name: /^(Open|Close) / })
   await expect(rows(page)).resolves.toHaveLength(4)
   await page.mouse.move(600, 500)
 
@@ -445,7 +446,7 @@ test("the list is one Tab stop: the arrows go between rows, and Tab to a row's l
   await press("ArrowUp")
   await expect(named("Select Layer 3")).toBeFocused()
   await press("ArrowLeft")
-  await expect(caret).toBeFocused()
+  await expect(stop).toBeFocused()
   await press("ArrowLeft")
   await expect(caret).toHaveAttribute("aria-expanded", "false")
   await expect(row(page, "Layer 3")).toHaveCount(0)
@@ -454,7 +455,13 @@ test("the list is one Tab stop: the arrows go between rows, and Tab to a row's l
   await press("ArrowUp")
   await press("ArrowRight")
   await expect(row(page, "Layer 3")).toBeVisible()
-  await expect(caret).toBeFocused()
+  await expect(stop).toBeFocused()
+
+  // Enter takes the group in hand, and leaves the strokes where they were.
+  await press("Enter")
+  await expect(group).toHaveAttribute("aria-selected", "true")
+  await expect(row(page, "Paper")).toHaveAttribute("data-active", "true")
+  await expect(row(page, "Paper")).toContainText("Painting here")
 })
 
 test("a row that was clicked leaves the arrows to the canvas, and names no layer in its tooltip", async ({
@@ -480,7 +487,7 @@ test("a closed group opens once a row has been held over its middle", async ({
   await sheet(page).getByRole("button", { name: "Group active layer" }).click()
   const group = sheet(page).locator("[data-layer-row][aria-expanded]")
   const inside = row(page, "Layer 2")
-  await group.locator("[data-row-stop]").click()
+  await group.getByRole("button", { name: /^Close / }).click()
   await expect(inside).toHaveCount(0)
 
   // Gone before the time is up, and beside it rather than over its middle.
@@ -585,10 +592,187 @@ test("a group's mask is painted from its own thumbnail", async ({ page }) => {
   await choose(page, "Add mask")
   const mask = sheet(page).getByTestId(`thumbnail-${group} mask`)
   await mask.click()
-  await expect(row(page, group)).toContainText("Painting the mask")
-  await expect(row(page, "Layer 1")).not.toContainText("Painting the mask")
+  await expect(row(page, group)).toContainText("Painting mask")
+  await expect(row(page, group)).toHaveAttribute("aria-selected", "true")
+  await expect(row(page, "Layer 1")).not.toContainText("Painting")
   await sheet(page).getByRole("button", { name: "Paint the layer" }).click()
   await expect(row(page, group)).toContainText("Group · 1 layer")
+})
+
+/** A group of one layer over another, and the group's name. */
+async function groupedSheet(page: Page) {
+  await openSheet(page, 2)
+  await sheet(page).getByRole("button", { name: "Group active layer" }).click()
+  await expect.poll(() => rows(page)).toHaveLength(3)
+  return (await rows(page))[0]
+}
+
+const blendField = (page: Page) =>
+  sheet(page).getByRole("combobox", { name: "Blend mode" })
+const opacityField = (page: Page) =>
+  sheet(page).getByRole("textbox", { name: "Opacity" })
+const footer = (page: Page, name: string) =>
+  sheet(page).getByRole("button", { name, exact: true })
+
+async function setOpacity(page: Page, percent: string) {
+  await opacityField(page).fill(percent)
+  await opacityField(page).press("Enter")
+}
+
+test("a group in hand takes the blend and opacity, and the strokes stay on the layer", async ({
+  page,
+}) => {
+  const group = await groupedSheet(page)
+  const picture = sheet(page).getByTestId("thumbnail-Layer 2")
+  await expect(row(page, group)).toContainText("Group · 1 layer")
+
+  await row(page, group).click()
+  await expect(row(page, group)).toHaveAttribute("aria-selected", "true")
+  await expect(row(page, "Layer 2")).toHaveAttribute("aria-selected", "false")
+  await expect(row(page, "Layer 2")).toHaveAttribute("data-active", "true")
+  await expect(row(page, "Layer 2")).toContainText("Painting here")
+  await expect(picture).toHaveAttribute("data-here", "true")
+
+  await blendField(page).click()
+  await page.getByRole("option", { name: "Multiply" }).click()
+  await expect(row(page, group)).toContainText("Multiply · 100%")
+  await setOpacity(page, "80")
+  await expect(row(page, group)).toContainText("Multiply · 80%")
+  await expect(row(page, "Layer 1")).toContainText("Normal · 100%")
+
+  await expect(picture).toHaveAttribute("data-state", "empty")
+  await stroke(page)
+  await expect(picture).toHaveAttribute("data-state", "shown")
+  await expect(row(page, group)).toHaveAttribute("aria-selected", "true")
+
+  // A click on a layer takes it in hand, the one painted on as any other.
+  await row(page, "Layer 2").click()
+  await expect(row(page, group)).toHaveAttribute("aria-selected", "false")
+  await expect(row(page, "Layer 2")).toContainText("Normal · 100%")
+  await expect(picture).not.toHaveAttribute("data-here")
+  await expect(blendField(page)).toContainText("Normal")
+  await expect(row(page, group)).toContainText("Multiply · 80%")
+
+  // So does whatever else moves the strokes to another layer.
+  await row(page, group).click()
+  await expect(blendField(page)).toContainText("Multiply")
+  await footer(page, "Add layer").click()
+  await expect(row(page, "Layer 3")).toHaveAttribute("aria-selected", "true")
+  await expect(row(page, group)).toHaveAttribute("aria-selected", "false")
+})
+
+test("with a group in hand, the mask, copy and bin under the list are the group's", async ({
+  page,
+}) => {
+  const group = await groupedSheet(page)
+  await row(page, group).click()
+
+  await footer(page, "Add mask").click()
+  const mask = sheet(page).getByTestId(`thumbnail-${group} mask`)
+  await expect(mask).toBeVisible()
+  await footer(page, "Add mask").click()
+  await expect(row(page, group)).toContainText("Painting mask")
+  await footer(page, "Paint the layer").click()
+  await expect(row(page, "Layer 2")).toHaveAttribute("aria-selected", "true")
+
+  await row(page, group).click()
+  await footer(page, "Delete group").click()
+  const asked = page.getByRole("alertdialog")
+  await expect(asked).toContainText(`Delete ${group}?`)
+  await asked.getByRole("button", { name: "Delete" }).click()
+  await expect.poll(() => rows(page)).toEqual(["Layer 1"])
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect.poll(() => rows(page)).toHaveLength(3)
+
+  await row(page, group).click()
+  await footer(page, "Duplicate group").click()
+  await expect(row(page, `${group} copy`)).toBeVisible()
+})
+
+test("a mask is turned off, on again and removed from its row's menu", async ({
+  page,
+}) => {
+  await openSheet(page)
+  await footer(page, "Add mask").click()
+  const mask = sheet(page).getByTestId("thumbnail-Layer 1 mask")
+  await expect(mask).toBeVisible()
+
+  const menu = await openLayerMenu(page, "Layer 1")
+  const item = (name: string | RegExp) => menu.getByRole("menuitem", { name })
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Duplicate layer",
+    "Paint mask",
+    "Disable mask",
+    "Remove mask",
+    /^Move, scale or rotate/,
+    "Flip horizontally",
+    "Flip vertically",
+    /^Filters/,
+    "Clear layer",
+    "Delete layer",
+  ])
+  await item("Paint mask").click()
+  await expect(row(page, "Layer 1")).toContainText("Painting mask")
+
+  // Off, the pen is back on the layer and the mask can't be painted.
+  await openLayerMenu(page, "Layer 1")
+  await item("Disable mask").click()
+  await expect(mask).toHaveAttribute("data-state", "off")
+  await expect(row(page, "Layer 1")).toContainText("Normal · 100%")
+  await openLayerMenu(page, "Layer 1")
+  await expect(item(/^Paint mask/)).toBeDisabled()
+  await expect(item(/^Paint mask/)).toHaveText("Paint maskMask is off")
+  await page.keyboard.press("Escape")
+  await mask.click()
+  await expect(row(page, "Layer 1")).toContainText("Normal · 100%")
+
+  // One step each way.
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(mask).not.toHaveAttribute("data-state", "off")
+  await page.keyboard.press("ControlOrMeta+Shift+z")
+  await expect(mask).toHaveAttribute("data-state", "off")
+  await openLayerMenu(page, "Layer 1")
+  await item("Enable mask").click()
+  await expect(mask).not.toHaveAttribute("data-state", "off")
+
+  // The button under the list turns a mask back on, too.
+  await openLayerMenu(page, "Layer 1")
+  await item("Disable mask").click()
+  await footer(page, "Enable mask").click()
+  await expect(mask).not.toHaveAttribute("data-state", "off")
+
+  await openLayerMenu(page, "Layer 1")
+  await item("Remove mask").click()
+  await expect(mask).toHaveCount(0)
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect(mask).toBeVisible()
+})
+
+test.describe("under a finger", () => {
+  test.use({ hasTouch: true })
+
+  test('"Painting mask" is whole beside two pictures in a group', async ({
+    page,
+  }) => {
+    await groupedSheet(page)
+    await footer(page, "Add mask").click()
+    await expect(
+      sheet(page).getByTestId("thumbnail-Layer 2 mask")
+    ).toBeVisible()
+    await footer(page, "Add mask").click()
+    expect(
+      await page.evaluate(() => matchMedia("(pointer: coarse)").matches)
+    ).toBe(true)
+    const said = row(page, "Layer 2").getByText("Painting mask")
+    await expect(said).toBeVisible()
+    const room = await said.evaluate((line) => {
+      const range = document.createRange()
+      range.selectNodeContents(line)
+      const padding = parseFloat(getComputedStyle(line).paddingRight)
+      return line.clientWidth - padding - range.getBoundingClientRect().width
+    })
+    expect(room).toBeGreaterThanOrEqual(0)
+  })
 })
 
 test("a placed photo flips and moves from its menu, and undoes", async ({

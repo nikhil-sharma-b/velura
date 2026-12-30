@@ -24,23 +24,26 @@ import { IconButton } from "./icon-button"
 /**
  * What can be done to one layer: a right-click on its row opens it, or the
  * keyboard's context key. The button it hangs from is for whoever has neither,
- * so it shows only on the active row under a finger.
+ * so it shows only on the selected row under a finger.
  */
 export function LayerMenu({
   layer,
-  active,
+  selected,
   open,
   onOpenChange,
   onReturnFocus,
+  onPaintMask,
   canRun,
   runCommand,
 }: {
   layer: LayerSummary
-  active: boolean
+  selected: boolean
   open: boolean
   onOpenChange(open: boolean): void
   /** A key has closed it: the focus goes back to the row. */
   onReturnFocus(): void
+  /** Its mask is about to be painted. */
+  onPaintMask(): void
   /** Whether a command would do anything to a layer. */
   canRun(id: string, layerId: string): boolean
   runCommand: RunCommand
@@ -70,7 +73,7 @@ export function LayerMenu({
           tabIndex={-1}
           className={
             // Out of the pointer's way, and out of sight: no frame draws it.
-            active
+            selected
               ? "pointer-events-none absolute top-3 right-20 opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
               : "pointer-events-none absolute top-3 right-20 opacity-0"
           }
@@ -104,9 +107,41 @@ export function LayerMenu({
         >
           Clip to layer below
         </Item>
-        <Item {...on} id="layer.mask">
-          Add mask
-        </Item>
+        {layer.mask ? (
+          <>
+            <Divider />
+            {layer.mask.enabled ? (
+              <Item
+                {...on}
+                id="layer.mask"
+                onSelect={() => {
+                  onPaintMask()
+                  runCommand("layer.mask", layer.id)
+                }}
+              >
+                Paint mask
+              </Item>
+            ) : (
+              <DropdownMenuItem
+                disabled
+                reason="Mask is off"
+                className="focus:bg-transparent"
+              >
+                Paint mask
+              </DropdownMenuItem>
+            )}
+            <Item {...on} id="layer.toggleMask">
+              {layer.mask.enabled ? "Disable" : "Enable"} mask
+            </Item>
+            <Item {...on} id="layer.removeMask">
+              Remove mask
+            </Item>
+          </>
+        ) : (
+          <Item {...on} id="layer.mask">
+            Add mask
+          </Item>
+        )}
         <Divider />
         <Item {...on} id="layer.transform" shortcut={transformKey}>
           Move, scale or rotate

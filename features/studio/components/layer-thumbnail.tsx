@@ -30,7 +30,8 @@ const BADGES = { vector: PenNibIcon, photo: ImageIcon }
  * Empty and hidden are both states a reader must tell apart from work at a
  * glance, and neither is a picture: empty is a dashed outline with nothing in
  * it, hidden is the picture faded. Until the engine has drawn it, it is a plain
- * tile that the picture then fades into (22g).
+ * tile that the picture then fades into (22g). A mask that is off is fainter
+ * still, with a line across it (40c).
  */
 export function LayerThumbnail({
   engine,
@@ -40,6 +41,8 @@ export function LayerThumbnail({
   badge,
   hiddenBy,
   painting = false,
+  here = false,
+  off = false,
 }: {
   engine: Engine
   id: string
@@ -49,6 +52,10 @@ export function LayerThumbnail({
   hiddenBy: LayerRow["hiddenBy"]
   /** It is a mask, and the pen is painting it. */
   painting?: boolean
+  /** A group is in hand, and the strokes still go to this layer. */
+  here?: boolean
+  /** It is a mask, and it is switched off. */
+  off?: boolean
 }) {
   const [state, setState] = useState<"loading" | "empty" | "shown">("loading")
   const onDrawn = useCallback(
@@ -67,9 +74,12 @@ export function LayerThumbnail({
         <span
           data-testid={`thumbnail-${label}`}
           // Hidden wins; an empty hidden layer still draws its outline.
-          data-state={hiddenBy ? "hidden" : folder ? "shown" : state}
+          data-state={
+            hiddenBy ? "hidden" : off ? "off" : folder ? "shown" : state
+          }
           data-hidden-by={hiddenBy || undefined}
           data-painting={painting || undefined}
+          data-here={here || undefined}
           className={cn(
             "relative size-9 shrink-0 rounded-sm",
             painting && "ring-2 ring-vermilion"
@@ -83,7 +93,7 @@ export function LayerThumbnail({
                 !empty &&
                 "border transition-colors duration-tooltip ease-appear",
               loading ? "border-transparent bg-hairline" : "border-ink/12",
-              hiddenBy && "opacity-40"
+              off ? "opacity-35" : hiddenBy && "opacity-40"
             )}
           >
             {folder ? (
@@ -105,6 +115,17 @@ export function LayerThumbnail({
               </>
             )}
           </span>
+          {here && (
+            <span className="pointer-events-none absolute inset-0 rounded-sm border-2 border-vermilion" />
+          )}
+          {off && (
+            <svg
+              aria-hidden
+              className="pointer-events-none absolute inset-0 size-full stroke-ink-2"
+            >
+              <line x1="4" y1="32" x2="32" y2="4" strokeWidth="1.5" />
+            </svg>
+          )}
           {Badge && (
             <span className="absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full border border-hairline bg-paper-raised text-ink-2">
               <Badge aria-hidden className="size-3" />
@@ -118,7 +139,7 @@ export function LayerThumbnail({
         data-testid={`preview-${label}`}
         // Radix repeats tooltip content for screen readers unless given a
         // label, and a repeated canvas is a second thumbnail to draw.
-        aria-label={`${label}${empty ? ", empty" : hiddenBy ? ", hidden" : ""}`}
+        aria-label={`${label}${empty ? ", empty" : hiddenBy ? ", hidden" : off ? ", off" : ""}`}
         className="flex-col items-stretch gap-1.5 p-1.5"
       >
         {!empty && (
@@ -132,7 +153,9 @@ export function LayerThumbnail({
               ? " — hidden with its group"
               : hiddenBy
                 ? " — hidden"
-                : ""}
+                : off
+                  ? " — off"
+                  : ""}
         </span>
       </TooltipContent>
     </Tooltip>
