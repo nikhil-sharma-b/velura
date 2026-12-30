@@ -3238,22 +3238,52 @@ export function createEngine(
   }
 
   /**
-   * Puts back what is only being previewed as the canvas is left: a picture or
-   * a layer still being moved, or a filter still open. None of it was
-   * confirmed, so neither the placements nor the pictures sent may show it
-   * (67).
+   * Draws back what is only being previewed, for a picture of the painting: an
+   * image or a layer still being moved, shapes not yet put down, an open
+   * filter. None of it is confirmed, so no picture sent may show it (68). On
+   * the GPU alone: the document and what is under way are left as they are.
+   * Answers what shows the previews again, to be called in the same turn,
+   * before a frame can draw them gone.
    */
-  function abandonPreviews() {
-    cancelFilter()
+  function setPreviewsAside(): () => void {
+    const shown: (() => void)[] = []
+    const target = renderer
+    if (!target || !doc) return () => {}
+    const aside = (surfaceId: string, drawBack: () => void) => {
+      shown.push(target.holdSurface(surfaceId))
+      drawBack()
+    }
     if (imageTransform) {
-      imageTransform.transform.cancel()
-      closeTransform(imageTransform)
-      imageTransform = undefined
+      const { layerId, asset, transform } = imageTransform
+      aside(layerId, () =>
+        target.drawPlacedImage({
+          surfaceId: layerId,
+          imageId: layerId,
+          corners: affineQuad(transform.start, asset),
+        })
+      )
     }
     if (layerTransform) {
-      layerTransform.transform.cancel()
-      renderer?.closePlacedImage(layerImageId(layerTransform.layerId))
-      layerTransform = undefined
+      const { layerId } = layerTransform
+      aside(layerId, () =>
+        target.restoreLayerImage(layerImageId(layerId), layerId)
+      )
+    }
+    // A stopped filter lost its preview with the graphics device.
+    if (filterSession && !filterSession.open.stopped)
+      aside(filterSession.open.layerId, () => void target.previewFilter(null))
+    // A vector layer drawn from anything but its own scene is a preview.
+    for (const [id, drawn] of drawnScenes) {
+      const layer = findNodeIn(doc.layers, id)
+      if (layer?.kind !== "vector" || layer.scene === drawn) continue
+      const region = changedRegion(drawn, layer.scene)
+      if (region)
+        aside(id, () =>
+          target.rasterizeVector(id, vectorDraws(layer.scene, region), region)
+        )
+    }
+    return () => {
+      for (const show of shown) show()
     }
   }
 
@@ -8300,11 +8330,12 @@ export function createEngine(
    * after the GPU readback, off the stroke frame and only when the flush
    * scheduler or the version history asks.
    */
-  const drawPreview = async () => encodePreview(await capturePixels())
+  const drawPreview = async () =>
+    encodePreview(await capturePixels(setPreviewsAside))
 
   /** The same drawing at each size a flush may send. */
   async function drawPictures() {
-    const pixels = await capturePixels()
+    const pixels = await capturePixels(setPreviewsAside)
     return {
       preview: await encodePreview(pixels),
       shared: () => encodeSharedPicture(pixels),
@@ -8316,7 +8347,9 @@ export function createEngine(
    * the engine being ready, because a disposed engine still captures the
    * preview of its last flush before its device goes (see `dispose`).
    */
-  async function capturePixels(): Promise<RenderedPixels> {
+  async function capturePixels(
+    setAside?: () => () => void
+  ): Promise<RenderedPixels> {
     if (!device) throw new Error("The graphics device is not ready.")
     const { width, height } = snapshot
     const acquired = device
@@ -8336,10 +8369,15 @@ export function createEngine(
       // a target of its own: the visible swap-chain frame is never replaced
       // while its asynchronous readback completes. A layer picked out in the
       // list is how it is being looked at too, so it is drawn without that.
-      renderer?.renderArtwork(
-        output.createView(),
-        highlight && doc ? planComposite(doc) : undefined
-      )
+      const showAgain = setAside?.()
+      try {
+        renderer?.renderArtwork(
+          output.createView(),
+          highlight && doc ? planComposite(doc) : undefined
+        )
+      } finally {
+        showAgain?.()
+      }
       const encoder = acquired.createCommandEncoder()
       encoder.copyTextureToBuffer(
         { texture: output },
@@ -10510,8 +10548,6 @@ export function createEngine(
         void (async () => {
           await late
           while (underWay.size > 0) await Promise.allSettled(underWay)
-          // Only now: a commit still waiting its turn has had what it commits.
-          abandonPreviews()
           // A wet brush's held press laid paint that has to dry to be kept.
           if (wetTargetId) dryFluid()
           await history?.settle()
@@ -10531,10 +10567,7 @@ export function createEngine(
             await sync.settle()
           }
         })().finally(release)
-      } else {
-        abandonPreviews()
-        release()
-      }
+      } else release()
       publish({ status: "disposed" })
       vectorControlObservers.clear()
       drawnShapeObservers.clear()

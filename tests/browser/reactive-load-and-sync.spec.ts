@@ -2001,3 +2001,152 @@ test("an image being moved when the graphics device is lost is let go", async ({
   await reopenSized(page, documentId, false)
   expect(await inkAt(page, [PUT, TAKEN])).toEqual(["red", "paper"])
 })
+
+/* 68: a save while something is only being previewed, on a canvas left open. */
+
+type Previewed = Awaited<ReturnType<typeof placedAndOwed>> & {
+  page: Page
+  origin: { x: number; y: number }
+}
+
+/** Moves what was picked up 100 px right, without putting it down. */
+const moveLayer = (page: Page, id: string) =>
+  page.evaluate(async (id) => {
+    await window.engine.dispatch({ type: "beginLayerTransform", id })
+    const from = window.engine.getSnapshot().layerTransform!.placement
+    await window.engine.dispatch({
+      type: "adjustLayerTransform",
+      placement: { ...from, x: from.x + 100 },
+    })
+  }, id)
+
+const previews: {
+  name: string
+  start: (previewed: Previewed) => Promise<unknown>
+  cancel:
+    | "cancelImageTransform"
+    | "cancelLayerTransform"
+    | "cancelFilter"
+    | "cancelVectorTransform"
+  points: { x: number; y: number }[]
+  /** What the painting holds at each point, and what the canvas shows. */
+  painted: string[]
+  shown: string[]
+}[] = [
+  {
+    name: "an image being moved",
+    start: ({ page, imageId }) => moveImage(page, imageId),
+    cancel: "cancelImageTransform",
+    points: [PUT, TAKEN],
+    painted: ["red", "paper"],
+    shown: ["paper", "red"],
+  },
+  {
+    name: "a painted layer being moved",
+    start: ({ page, paintId }) => moveLayer(page, paintId),
+    cancel: "cancelLayerTransform",
+    points: [
+      { x: 20, y: 20 },
+      { x: 120, y: 20 },
+    ],
+    painted: ["black", "paper"],
+    shown: ["paper", "black"],
+  },
+  {
+    name: "what a selection lifted being moved",
+    start: async ({ page, paintId }) => {
+      await page.evaluate(() =>
+        window.engine.dispatch({
+          type: "selectShape",
+          shape: "rect",
+          x: 0,
+          y: 0,
+          width: 40,
+          height: 40,
+        })
+      )
+      await moveLayer(page, paintId)
+    },
+    cancel: "cancelLayerTransform",
+    points: [
+      { x: 20, y: 20 },
+      { x: 120, y: 20 },
+    ],
+    painted: ["black", "paper"],
+    shown: ["paper", "black"],
+  },
+  {
+    name: "an open filter",
+    start: ({ page, paintId }) =>
+      page.evaluate(async (id) => {
+        await window.engine.dispatch({ type: "beginFilter", id, kind: "hsl" })
+        await window.engine.dispatch({
+          type: "previewFilter",
+          filter: { kind: "hsl", hue: 0, saturation: 0, lightness: 100 },
+        })
+      }, paintId),
+    cancel: "cancelFilter",
+    points: [{ x: 20, y: 20 }],
+    painted: ["black"],
+    shown: ["paper"],
+  },
+  {
+    name: "shapes being moved",
+    start: async ({ page, origin }) => {
+      await page.evaluate(async () => {
+        await window.engine.dispatch({ type: "addVectorLayer" })
+        await window.engine.dispatch({ type: "setTool", tool: "rectangle" })
+      })
+      const before = await steps(page)
+      await page.mouse.move(origin.x + 10, origin.y + 40)
+      await page.mouse.down()
+      await page.mouse.move(origin.x + 60, origin.y + 80, { steps: 20 })
+      await page.mouse.up()
+      await expect.poll(() => steps(page)).toBeGreaterThan(before)
+      await page.evaluate(async () => {
+        await window.engine.dispatch({
+          type: "selectVectorRegion",
+          region: { x: 50, y: 50 },
+        })
+        await window.engine.dispatch({ type: "beginVectorTransform" })
+        await window.engine.dispatch({
+          type: "adjustVectorTransform",
+          matrix: [1, 0, 0, 1, 100, 0],
+          snap: false,
+        })
+      })
+    },
+    cancel: "cancelVectorTransform",
+    points: [
+      { x: 50, y: 50 },
+      { x: 150, y: 50 },
+    ],
+    painted: ["black", "paper"],
+    shown: ["paper", "black"],
+  },
+]
+
+for (const { name, start, cancel, points, painted, shown } of previews)
+  test(`a save during ${name} pictures the painting without it`, async ({
+    page,
+  }) => {
+    const documentId = newId()
+    const layers = await placedAndOwed(page, documentId)
+    const box = (await page.locator("canvas").boundingBox())!
+    await start({ page, origin: { x: box.x, y: box.y }, ...layers })
+    await expect.poll(() => inkAt(page, points)).toEqual(shown)
+    const canvas = () =>
+      page.evaluate(async () =>
+        Array.from((await window.engine.readPixels()).data)
+      )
+    const before = await canvas()
+
+    await page.evaluate(() => window.engine.save())
+    expect(await syncStatus(page)).toBe("fully-synced")
+    expect(await previewInk(page, points)).toEqual(painted)
+    // What is being previewed is on the canvas as it was, to the texel.
+    expect(await canvas()).toEqual(before)
+
+    await page.evaluate((type) => window.engine.dispatch({ type }), cancel)
+    expect(await inkAt(page, points)).toEqual(painted)
+  })
