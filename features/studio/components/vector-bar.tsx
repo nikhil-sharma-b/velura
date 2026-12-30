@@ -32,6 +32,7 @@ import {
   isVectorTool,
   joinPicked,
   type NodeType,
+  type NodeUnder,
   type VectorTool,
 } from "@/engine"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
@@ -44,6 +45,7 @@ import { cn } from "@/lib/utils"
 
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { nextShapeStyle, OUTLINE_WIDTH } from "../lib/tool-settings"
+import { KeyHintPill, type KeyHintPair } from "./key-hint-pill"
 import { DIMMED_TOOL } from "./left-edge"
 import { paintMixed, PaintSwatch, ShapeStylePanel } from "./shape-style-panel"
 import { SliderSetting } from "./slider-setting"
@@ -84,6 +86,7 @@ type BarSnapshot = Pick<
   | "selectionStyle"
   | "shapeStyle"
   | "tool"
+  | "vectorHandleHeld"
   | "vectorNodes"
   | "vectorPaths"
   | "vectorSelection"
@@ -100,21 +103,25 @@ type BarProps = {
  * The vector tools, and what the one in the hand has to set: how shapes are
  * filled and outlined, or for the node tool what the selected nodes are. It
  * comes with a vector layer and is no edge's, so it stays while they hide.
+ * The node tool's keys go on a pill under it.
  */
 export function VectorBar({
   engine,
   snapshot,
   usable,
   empty,
+  nodeUnder,
   runCommand,
 }: BarProps & {
   /** Shapes can go on the layer in hand: a vector one, and not locked. */
   usable: boolean
   /** None are on it yet. */
   empty: boolean
+  /** What the node tool's pointer is on. */
+  nodeUnder: NodeUnder["kind"] | null
 }) {
   const { tool } = snapshot
-  return (
+  const bar = (
     <StudioBar aria-label="Vector" className="pr-3.5">
       <ToggleGroup.Root
         type="single"
@@ -152,6 +159,41 @@ export function VectorBar({
       )}
     </StudioBar>
   )
+  return (
+    <>
+      {bar}
+      {tool === "node" && (
+        <NodeHints held={snapshot.vectorHandleHeld} under={nodeUnder} />
+      )}
+    </>
+  )
+}
+
+/**
+ * What the node tool can do with what the pointer is on, or, while a handle is
+ * pulled, the keys that change the pull.
+ */
+function NodeHints({
+  held,
+  under,
+}: {
+  held: EngineSnapshot["vectorHandleHeld"]
+  under: NodeUnder["kind"] | null
+}) {
+  const platform = usePlatform()
+  const shift = formatChord("shift", platform)
+  // Ctrl is the key itself on a Mac too, not the Cmd a binding's would be.
+  const ctrl = "Ctrl"
+  let hints: KeyHintPair[] = []
+  if (held) {
+    hints = [[ctrl, "Step by 15°"]]
+    if (held.keepsLength)
+      hints.push([formatChord("alt", platform), "Keep length"])
+    if (held.mirrors) hints.push([shift, "Mirror"])
+  } else if (under === "segment") hints = [[null, "Double-click to add a node"]]
+  else if (under === "bare") hints = [[shift, "Drag out a handle"]]
+  else if (under === "handle") hints = [[ctrl, "Click to take it back"]]
+  return hints.length ? <KeyHintPill hints={hints} /> : null
 }
 
 /** The fill, outline and width of the selected objects, or of the next one. */
@@ -225,7 +267,7 @@ function ShapeOptions({
             alignOffset={-114}
             sideOffset={UNDER_BAR}
             aria-label="Fill and outline"
-            className="w-70 p-4"
+            className="max-h-(--radix-popover-content-available-height) w-70 overflow-y-auto p-4"
           >
             <ShapeStylePanel
               engine={engine}
@@ -429,17 +471,19 @@ function NodeOptions({ snapshot, runCommand }: BarProps) {
       >
         <TrashIcon />
       </NodeButton>
-      {/* The longest of the names leaves the tip no room. */}
-      {only !== "symmetric" && (
+      {vectorNodes.length > 1 ? (
         <BarEnd>
-          {mixed ? (
-            <BarTip>
-              {vectorNodes.length} of {total} nodes
-            </BarTip>
-          ) : (
-            <BarTip keys={[[formatChord("shift", platform), "Multi-select"]]} />
-          )}
+          <BarTip>
+            {vectorNodes.length} of {total} nodes
+          </BarTip>
         </BarEnd>
+      ) : (
+        // The longest of the names leaves this tip no room.
+        only !== "symmetric" && (
+          <BarEnd>
+            <BarTip keys={[[formatChord("shift", platform), "Multi-select"]]} />
+          </BarEnd>
+        )
       )}
     </>
   )

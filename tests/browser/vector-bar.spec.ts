@@ -157,6 +157,14 @@ test("the style panel is gone through by Tab, a choice being one stop", async ({
     styles.getByRole("slider", { name: "Opacity" }),
     styles.getByRole("radio", { name: "Butt" }),
     styles.getByRole("radio", { name: "Miter" }),
+    ...[
+      "Align left",
+      "Align centre",
+      "Align right",
+      "Align top",
+      "Align middle",
+      "Align bottom",
+    ].map((name) => styles.getByRole("button", { name, exact: true })),
     styles.getByRole("button", { name: "Transform objects" }),
     styles.getByRole("button", { name: "Duplicate objects" }),
   ]) {
@@ -170,6 +178,11 @@ test("the style panel is gone through by Tab, a choice being one stop", async ({
   await expect(round).toBeFocused()
   await page.keyboard.up("ArrowRight")
   await expect(round).toBeChecked()
+  // One stop, so the ring goes round the whole control, not the one in it.
+  await expect(
+    styles.getByRole("radiogroup", { name: "Line ends" }).locator("..")
+  ).toHaveCSS("outline-style", "solid")
+  await expect(round).toHaveCSS("outline-style", "none")
 })
 
 test("the bar ends in what the tool's key does", async ({ page }) => {
@@ -437,6 +450,9 @@ async function selectUnlike(page: Page) {
 test("where several objects differ the bar and the panel say Mixed, and one change sets all", async ({
   page,
 }) => {
+  // Two shapes set up and then changed through the panel: most of a minute
+  // where CI rasterizes the canvas in software.
+  test.slow()
   await openVectorLayer(page)
   await selectUnlike(page)
   await expect(chip(page, "Outline")).toHaveAttribute(
@@ -494,6 +510,8 @@ test("where several objects differ the bar and the panel say Mixed, and one chan
 test("an outline only some of the objects have is Mixed, and one switch gives it to all", async ({
   page,
 }) => {
+  // As long as the one above on CI.
+  test.slow()
   await openVectorLayer(page)
   await tool(page, "Rectangle").click()
   await drag(page, [400, 500], [600, 620])
@@ -778,6 +796,183 @@ test("over a segment the node tool shows where a double-click adds a node", asyn
     .click()
   await page.keyboard.press("ControlOrMeta+a")
   await expect(typeField(page)).toHaveText("Cusp")
+})
+
+const pill = (page: Page) => page.getByTestId("key-hint-pill")
+
+test("Line ends and Corners show what each choice does over its word", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  await chip(page, "Outline").click()
+  await panel(page).getByRole("switch", { name: "Outline" }).click()
+  for (const [group, attribute, choices] of [
+    ["Line ends", "data-ends", ["butt", "round", "square"]],
+    ["Corners", "data-join", ["miter", "round", "bevel"]],
+  ] as const) {
+    const control = panel(page).getByRole("radiogroup", { name: group })
+    const pictures = control.locator(`svg[${attribute}]`)
+    await expect(pictures).toHaveCount(3)
+    expect(
+      await pictures.evaluateAll(
+        (all, name) => all.map((one) => one.getAttribute(name)),
+        attribute
+      )
+    ).toEqual(choices)
+    expect((await control.boundingBox())!.height).toBe(58)
+  }
+})
+
+test("Align to canvas moves the selected shapes to an edge, one step each", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await tool(page, "Rectangle").click()
+  // With nothing selected there is nothing to align.
+  await chip(page, "Fill").click()
+  await expect(panel(page).getByRole("group")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await drag(page, [500, 300], [700, 420])
+  await tool(page, "Object selection").click()
+  await page.mouse.click(600, 360)
+  await chip(page, "Fill").click()
+  const align = panel(page).getByRole("group", { name: "Align to canvas" })
+  const names = [
+    "Align left",
+    "Align centre",
+    "Align right",
+    "Align top",
+    "Align middle",
+    "Align bottom",
+  ]
+  await expect(align.getByRole("button")).toHaveCount(names.length)
+  for (const name of names) {
+    // Away first: straight across, the last one's tooltip is still on offer.
+    await page.mouse.move(100, 800, { steps: 5 })
+    await expect(page.getByRole("tooltip")).toHaveCount(0)
+    await align.getByRole("button", { name, exact: true }).hover()
+    await expect(page.getByRole("tooltip")).toHaveText(name)
+  }
+  const selection = page.getByTestId("vector-selection").locator("polygon")
+  const corner = async () => {
+    const box = (await selection.first().boundingBox())!
+    return [Math.round(box.x), Math.round(box.y)]
+  }
+  const drawn = await corner()
+  await align.getByRole("button", { name: "Align left" }).click()
+  await expect.poll(async () => (await corner())[0]).toBeLessThan(drawn[0])
+  const left = await corner()
+  expect(left[1]).toBe(drawn[1])
+  // There already, so this is no step of its own: one undo puts it back.
+  await align.getByRole("button", { name: "Align left" }).click()
+  await align.getByRole("button", { name: "Align top" }).click()
+  await expect.poll(async () => (await corner())[1]).toBeLessThan(drawn[1])
+  // The panel stays up, for the next one.
+  await expect(panel(page)).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect.poll(corner).toEqual(left)
+  await page.keyboard.press("ControlOrMeta+z")
+  await expect.poll(corner).toEqual(drawn)
+})
+
+test("the pill says what the node tool can do with what the pointer is on", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await drawPath(page, PATH)
+  await page.mouse.click(...PATH[1])
+  await page.mouse.move(600, 600)
+  await expect(pill(page)).toHaveCount(0)
+
+  // A segment.
+  await page.mouse.move(600, 353, { steps: 4 })
+  await expect(pill(page)).toHaveText("Double-click to add a node")
+  await expect(pill(page)).toHaveCSS("pointer-events", "none")
+  const under = (await bar(page).boundingBox())!
+  const named = (await pill(page).boundingBox())!
+  expect(named.y).toBe(under.y + under.height + 8)
+  expect(named.height).toBe(27)
+
+  // An anchor with no handle, lined in vermilion.
+  const bare = page.getByTestId("node-bare")
+  await expect(bare).toHaveAttribute("d", "")
+  await page.mouse.move(...PATH[0])
+  await expect(pill(page)).toHaveText(/^(⇧|Shift)Drag out a handle$/)
+  await expect(bare).not.toHaveAttribute("d", "")
+
+  // Pulled out of it: it had no length to keep, and there is no other handle
+  // to mirror.
+  await page.keyboard.down("Shift")
+  await drag(page, PATH[0], [520, 470], false)
+  await expect(pill(page)).toHaveText("CtrlStep by 15°")
+  await page.mouse.up()
+  await page.keyboard.up("Shift")
+
+  // Over the handle just pulled.
+  await expect(pill(page)).toHaveText("CtrlClick to take it back")
+  await expect(bare).toHaveAttribute("d", "")
+
+  // Pulled again, it has a length.
+  await drag(page, [520, 470], [540, 480], false)
+  await expect(pill(page)).toHaveText(/^CtrlStep by 15°(⌥|Alt)Keep length$/)
+  await page.mouse.up()
+  await page.mouse.move(600, 600)
+  await expect(pill(page)).toHaveCount(0)
+
+  // The pill is the node tool's, and goes with it.
+  await page.mouse.move(...PATH[2])
+  await expect(pill(page)).toBeVisible()
+  await page.keyboard.press("p")
+  await expect(pill(page)).toHaveCount(0)
+})
+
+test("a cusp's handle being pulled can be mirrored too", async ({ page }) => {
+  await openVectorLayer(page)
+  await tool(page, "Pen").click()
+  await page.mouse.click(...PATH[0])
+  await drag(page, PATH[1], [780, 300])
+  await page.mouse.click(...PATH[2])
+  await page.keyboard.press("Enter")
+  await tool(page, "Node").click()
+  await page.mouse.click(...PATH[1])
+  // Smooth, as the pen made it: Shift has nothing to mirror.
+  await drag(page, [780, 300], [790, 310], false)
+  await expect(pill(page)).toHaveText(/^CtrlStep by 15°(⌥|Alt)Keep length$/)
+  await page.mouse.up()
+  await typeField(page).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemradio", { name: /^Cusp/ })
+    .click()
+  await drag(page, [790, 310], [780, 300], false)
+  await expect(pill(page)).toHaveText(
+    /^CtrlStep by 15°(⌥|Alt)Keep length(⇧|Shift)Mirror$/
+  )
+  await page.mouse.up()
+})
+
+test("the node tool's tip counts several nodes of one type too", async ({
+  page,
+}) => {
+  await openVectorLayer(page)
+  await drawPath(page, PATH)
+  await page.mouse.click(...PATH[0])
+  await page.keyboard.down("Shift")
+  await page.mouse.click(...PATH[2])
+  await page.keyboard.up("Shift")
+  await expect(typeField(page)).toHaveText("Cusp")
+  await expect(tip(page)).toHaveText(["2 of 3 nodes"])
+  // The longest name leaves room for the count, if not for the key.
+  await page.keyboard.press("Shift+Y")
+  await expect(typeField(page)).toHaveText("Symmetric")
+  await expect(tip(page)).toHaveText(["2 of 3 nodes"])
+  expect(
+    await bar(page).evaluate((el) => el.scrollWidth - el.clientWidth)
+  ).toBeLessThanOrEqual(0)
+  await page.mouse.click(...PATH[1])
+  await expect(tip(page)).toHaveText([/Multi-select$/])
 })
 
 test("off a vector layer a vector tool keeps its bar, dimmed, and offers a layer", async ({

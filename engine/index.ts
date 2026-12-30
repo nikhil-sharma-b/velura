@@ -44,6 +44,8 @@ import {
   nodeCommand,
   segmentCommand,
   isHandle,
+  heldHandle,
+  type HeldHandle,
   pressNode,
   retractHandle,
   pruneNodes,
@@ -626,10 +628,12 @@ export {
   canBreak,
   canJoin,
   handlesShown,
-  insertPoint,
+  nodeUnder,
   joinPicked,
   selectedSegments,
+  type HeldHandle,
   type NodeTransform,
+  type NodeUnder,
   type VectorNode,
 } from "./doc/node-tool"
 export type {
@@ -1451,8 +1455,8 @@ export type EngineSnapshot = Readonly<{
   penNodes: readonly PathNode[]
   /** The nodes selected with the node tool, on the paths being edited. */
   vectorNodes: readonly VectorNode[]
-  /** A node handle is held by the node tool, for the hint's modifiers. */
-  vectorHandleHeld: boolean
+  /** The node handle the node tool is holding, for the keys that change it. */
+  vectorHandleHeld: HeldHandle | null
   vectorSelectionBounds: Extent | null
   vectorTransform: {
     placement: ImagePlacement
@@ -1689,7 +1693,7 @@ export const INITIAL_SNAPSHOT: EngineSnapshot = Object.freeze({
   vectorPaths: [],
   penNodes: [],
   vectorNodes: [],
-  vectorHandleHeld: false,
+  vectorHandleHeld: null,
   vectorSelectionBounds: null,
   vectorTransform: null,
   color: Object.freeze({
@@ -4921,7 +4925,7 @@ export function createEngine(
         return
       }
       const moved = drag.node && nodeDragEdits(drag, layer.scene)
-      if (drag.node) publish({ vectorHandleHeld: false })
+      if (drag.node) publish({ vectorHandleHeld: null })
       if (drag.ctrlClick && drag.node && !moved?.length) {
         const retracted = retractHandle(drag.node)
         if (retracted.length) editScene(layer.id, retracted, "retract handle")
@@ -5043,7 +5047,7 @@ export function createEngine(
     publish({
       penNodes: [],
       vectorSelection: snapshot.vectorSelection,
-      vectorHandleHeld: false,
+      vectorHandleHeld: null,
     })
     if (isBand(drag)) showSelection(selection)
     const layer = doc && findNodeIn(doc.layers, drag.layerId)
@@ -7015,7 +7019,7 @@ export function createEngine(
     if (press.kind === "grab" || press.kind === "box") {
       publish({
         vectorNodes: press.nodes,
-        vectorHandleHeld: press.kind === "grab" && isHandle(press.grab.part),
+        vectorHandleHeld: press.kind === "grab" ? heldHandle(press.grab) : null,
       })
       shapeDrag = {
         layerId: layer.id,
@@ -8883,6 +8887,10 @@ export function createEngine(
           break
         case "alignVectorObjects": {
           const document = requireDocument()
+          // As a transform of its own would: nothing is left half done.
+          await commitTransform()
+          await commitLayerTransform()
+          cancelVectorTransform()
           const layer = selectedVectorLayer()
           const box = objectsBounds(layer.scene, snapshot.vectorSelection)
           const within =
@@ -8890,7 +8898,6 @@ export function createEngine(
               ? { x: 0, y: 0, width: document.width, height: document.height }
               : selection?.bounds
           if (!box || !within) break
-          await beginVectorTransform()
           const placement = {
             x: box.x + box.width / 2,
             y: box.y + box.height / 2,
@@ -8901,11 +8908,24 @@ export function createEngine(
             flipY: false,
           }
           const aligned = alignedPlacement(placement, command.anchor, within)
-          adjustVectorTransform(
-            [1, 0, 0, 1, aligned.x - placement.x, aligned.y - placement.y],
-            false
+          const dx = aligned.x - placement.x,
+            dy = aligned.y - placement.y
+          // Already there: nothing to move, and so no step to undo.
+          if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) break
+          // Straight into the scene, not through a transform box: the box's
+          // bar would take the style panel's place and close it.
+          editScene(
+            layer.id,
+            transformObjects(layer.scene, snapshot.vectorSelection, [
+              1,
+              0,
+              0,
+              1,
+              dx,
+              dy,
+            ]),
+            "transform objects"
           )
-          commitVectorTransform()
           break
         }
         case "setShapeStyle": {

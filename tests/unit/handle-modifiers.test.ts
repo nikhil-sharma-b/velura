@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import {
   constrainHandle,
   dragNodes,
+  heldHandle,
   pressNode,
   retractHandle,
   type NodeGrab,
@@ -199,4 +200,27 @@ test("retracting a handle lays it on its anchor as one update", () => {
   // An auto node would only pull it out again: it is a cusp now.
   expect(n.type).toBe("cusp")
   expect(retractHandle({ object: o, index: 1, part: "anchor" })).toEqual([])
+})
+
+test("a held handle says which keys change its drag", () => {
+  const o = object([
+    node(0, 0, { out: { x: 10, y: 0 } }),
+    node(50, 0, { in: { x: 40, y: 0 }, out: { x: 60, y: 0 } }),
+    node(100, 0, {
+      in: { x: 90, y: 0 },
+      out: { x: 110, y: 0 },
+      type: "smooth",
+    }),
+    node(150, 0),
+  ])
+  const held = (index: number, part: "in" | "out" | "anchor") =>
+    heldHandle({ object: o, index, part })
+  expect(held(1, "out")).toEqual({ keepsLength: true, mirrors: true })
+  // Shift does nothing with no other handle, or on a node already smooth.
+  expect(held(0, "out")).toEqual({ keepsLength: true, mirrors: false })
+  expect(held(2, "in")).toEqual({ keepsLength: true, mirrors: false })
+  // A handle only now pulled out had no length to keep, and out of a bare
+  // corner there is none to mirror either.
+  expect(held(3, "out")).toEqual({ keepsLength: false, mirrors: false })
+  expect(held(1, "anchor")).toBeNull()
 })

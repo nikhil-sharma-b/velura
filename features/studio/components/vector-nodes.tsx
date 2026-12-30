@@ -6,10 +6,12 @@ import {
   type Engine,
   type EngineSnapshot,
   handlesShown,
-  insertPoint,
   NODE_REACH,
+  type NodeUnder,
+  nodeUnder,
   type PathNode,
   PATH_CLOSE_REACH,
+  type VectorNode,
   type VectorObject,
 } from "@/engine"
 
@@ -177,17 +179,18 @@ export function PenPath({ engine, snapshot, canvas }: OverlayProps) {
 
 /**
  * The nodes of the paths being edited, each marked by its type and in ink
- * while it is selected, with the handles there are to pull, and where on a
- * segment under the pointer a node would be added.
+ * while it is selected, with the handles there are to pull. Under the pointer,
+ * a node with no handle to pull is lined in vermilion, and on a segment the
+ * point shows where a node would be added.
  */
 export function PathNodes({
   engine,
   snapshot,
   canvas,
-  onInserting,
+  onUnder,
 }: OverlayProps & {
-  /** The pointer comes to a segment a node can be added on, or leaves it. */
-  onInserting(inserting: boolean): void
+  /** What the pointer comes to on them, or null as it leaves or presses. */
+  onUnder(under: NodeUnder["kind"] | null): void
 }) {
   const { toCss, toDoc } = useDocumentToCss(canvas, snapshot)
   const { vectorNodes: selection } = snapshot
@@ -198,15 +201,20 @@ export function PathNodes({
   const selected = useRef<SVGPathElement>(null)
   const inkDots = useRef<SVGPathElement>(null)
   const paperDots = useRef<SVGPathElement>(null)
+  const bare = useRef<SVGPathElement>(null)
   const insert = useRef<SVGCircleElement>(null)
 
   useEffect(() => {
     if (!canvas) return
     let paths: readonly VectorObject[] = []
     let pressed = false
+    /** The node under the pointer that has no handle yet. */
+    let pointed: VectorNode | null = null
 
     const drawNodes = () => {
       const marks = { lines: "", idle: "", selected: "", ink: "", paper: "" }
+      let lined = ""
+      let linedHeld = false
       for (const object of paths) {
         if (object.geometry.kind !== "path") continue
         const [a, b, c, d, e, f] = object.transform
@@ -226,7 +234,10 @@ export function PathNodes({
           const held = selection.some(
             (n) => n.objectId === object.id && n.index === index
           )
-          marks[held ? "selected" : "idle"] += marker(node.type, anchor)
+          if (pointed?.objectId === object.id && pointed.index === index) {
+            lined = marker(node.type, anchor)
+            linedHeld = held
+          } else marks[held ? "selected" : "idle"] += marker(node.type, anchor)
           if (node.type === "symmetric")
             marks[held ? "paper" : "ink"] += circle(
               { x: Math.round(anchor.x), y: Math.round(anchor.y) },
@@ -239,13 +250,24 @@ export function PathNodes({
       selected.current?.setAttribute("d", marks.selected)
       inkDots.current?.setAttribute("d", marks.ink)
       paperDots.current?.setAttribute("d", marks.paper)
+      bare.current?.setAttribute("d", lined)
+      bare.current?.toggleAttribute("data-held", linedHeld)
     }
 
     const drawInsert = () => {
       const hand = pressed ? null : overCanvas(canvas, at.current)
-      const spot =
-        hand && insertPoint(paths, selection, toDoc(hand), NODE_REACH / zoom)
-      onInserting(!!spot)
+      const under =
+        hand && nodeUnder(paths, selection, toDoc(hand), NODE_REACH / zoom)
+      onUnder(under?.kind ?? null)
+      const found = under?.kind === "bare" ? under.node : null
+      if (
+        found?.objectId !== pointed?.objectId ||
+        found?.index !== pointed?.index
+      ) {
+        pointed = found
+        drawNodes()
+      }
+      const spot = under?.kind === "segment" ? under.at : null
       const mark = insert.current
       if (!mark) return
       mark.style.display = spot ? "" : "none"
@@ -267,9 +289,9 @@ export function PathNodes({
     return () => {
       stop()
       unfollow()
-      onInserting(false)
+      onUnder(null)
     }
-  }, [engine, canvas, at, toCss, toDoc, zoom, selection, onInserting])
+  }, [engine, canvas, at, toCss, toDoc, zoom, selection, onUnder])
 
   return (
     <svg
@@ -280,6 +302,11 @@ export function PathNodes({
       <path ref={handles} className="fill-none" />
       <path ref={idle} data-testid="nodes-idle" className="fill-paper-raised" />
       <path ref={selected} data-testid="nodes-selected" className="fill-ink" />
+      <path
+        ref={bare}
+        data-testid="node-bare"
+        className="fill-paper-raised stroke-vermilion data-held:fill-ink"
+      />
       <path ref={inkDots} className="fill-ink stroke-none" />
       <path ref={paperDots} className="fill-paper-raised stroke-none" />
       <circle

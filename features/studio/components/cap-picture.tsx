@@ -49,3 +49,34 @@ export function CapPicture({ ends }: { ends: CapEnds }) {
     </span>
   )
 }
+
+/** The corner of a 12 px outline, mitred, rounded or bevelled off. */
+const CORNERS = {
+  miter: "M16,2H48V14H28V23H16Z",
+  round: "M22,2H48V14H28V23H16V8C16,4.686 18.686,2 22,2Z",
+  bevel: "M22,2H48V14H28V23H16V8Z",
+}
+
+/** As `CapPicture`, of the corner a path turns, with a ring on the node. */
+export function JoinPicture({ join }: { join: keyof typeof CORNERS }) {
+  return (
+    <span className="block h-6 w-14">
+      <svg
+        aria-hidden
+        viewBox="0 0 56 24"
+        className="size-full fill-current"
+        data-join={join}
+      >
+        <path d={CORNERS[join]} />
+        <path d="M21.5,7.5H48V8.5H22.5V23H21.5Z" fill="var(--segment)" />
+        <circle
+          cx={22}
+          cy={8}
+          r={2}
+          fill="var(--segment)"
+          stroke="currentColor"
+        />
+      </svg>
+    </span>
+  )
+}
