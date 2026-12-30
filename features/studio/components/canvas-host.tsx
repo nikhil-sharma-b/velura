@@ -344,6 +344,8 @@ export function CanvasHost({
   // Zen hides the controls rather than unmounting them, so the panels the
   // artist had open are open again when they come back.
   const [zen, setZen] = useState(false)
+  /** The Drying paused pill, while there is one. */
+  const [dryingPill, setDryingPill] = useState<HTMLElement | null>(null)
   const [rulerLayer, setRulerLayer] = useState<HTMLDivElement | null>(null)
   const rulersVisible = useRulersVisible()
   const rasterMagnification = useRasterMagnification()
@@ -1301,6 +1303,7 @@ export function CanvasHost({
             onSyncFailureSeen={() => setFailure("seen")}
             covered={editingBrush || layersUp}
             barUp={boxUp || isSelectionTool(snapshot.tool) || vectorBarUp}
+            pillRef={setDryingPill}
             history={history}
             historyOpen={openPanels.history}
             onToggleHistory={toggleHistory}
@@ -1315,6 +1318,8 @@ export function CanvasHost({
             openElsewhere={openElsewhere}
             imageProblem={imageProblem}
             inLine={!!history.shown}
+            synced={!!remote}
+            pill={dryingPill}
             bar={
               previewing ? (
                 <VersionPreviewBar history={history} />

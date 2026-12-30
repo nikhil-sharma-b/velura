@@ -95,18 +95,21 @@ test.describe("the card", () => {
     await expect(undo(page)).toBeEnabled()
   })
 
-  test("signed out there is no sync icon, and the pin is next to the name", async ({
+  test("signed out there is no sync icon, and the words and Sign in come before the pin", async ({
     page,
   }) => {
     await openStudio(page)
     await expect(page.getByTestId("sync-status")).toHaveCount(0)
-    const name = (await nameButton(page).boundingBox())!
-    const pin = (await page
-      .getByTestId("edge-top")
-      .getByRole("button", { name: /pin/i })
-      .first()
-      .boundingBox())!
-    expect(pin.x - (name.x + name.width)).toBeLessThan(10)
+    const top = page.getByTestId("edge-top")
+    const lefts = []
+    for (const next of [
+      nameButton(page),
+      top.getByText("On this device only"),
+      top.getByRole("link", { name: "Sign in", exact: true }),
+      top.getByRole("button", { name: /pin/i }).first(),
+    ])
+      lefts.push((await next.boundingBox())!.x)
+    expect(lefts).toEqual(lefts.toSorted((a, b) => a - b))
   })
 })
 

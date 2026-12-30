@@ -165,6 +165,29 @@ test("a previewed version is on the canvas until Back to now", async ({
   await expect(historyPanel(page)).toBeVisible()
 })
 
+test("with drying paused, the pill is held back while a version is on the canvas", async ({
+  page,
+}) => {
+  await openStudio(page)
+  await page.keyboard.press("ControlOrMeta+k")
+  await page
+    .getByRole("combobox", { name: "Search commands" })
+    .fill("Pause or resume drying")
+  await page.getByRole("option", { name: "Pause or resume drying" }).click()
+  await paint(page, "earlier")
+  await sync(page)
+  await paint(page, "later")
+  await sync(page)
+  await historyButton(page).click()
+  const pill = page.getByRole("button", { name: "Drying paused" })
+  await expect(pill).toBeEnabled()
+
+  await previewEarlier(page)
+  await expect(pill).toHaveAttribute("aria-disabled", "true")
+  await backToNow(page).click()
+  await expect(pill).toBeEnabled()
+})
+
 test("what was undone before a preview can still be redone after it", async ({
   page,
 }) => {

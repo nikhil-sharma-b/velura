@@ -95,6 +95,9 @@ for (const width of [1440, 1280])
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await openVectorLayer(page)
+    // Signed out, the top edge says too much to share a 1280 window with the
+    // bar, which stands below it there (40k).
+    const y = width === 1440 ? 28 : 76
     await expect(bar(page).getByRole("radio")).toHaveCount(TOOLS.length)
     const names = await bar(page)
       .getByRole("radio")
@@ -108,7 +111,7 @@ for (const width of [1440, 1280])
       )
       expect(await bar(page).boundingBox(), name).toEqual({
         x: (width - 636) / 2,
-        y: 28,
+        y,
         width: 636,
         height: 46,
       })

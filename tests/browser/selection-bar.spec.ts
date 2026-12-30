@@ -63,13 +63,16 @@ for (const width of [1440, 1280])
     await page.setViewportSize({ width, height: 900 })
     await openStudio(page)
     await expect(bar(page)).toHaveCount(0)
+    // Signed out, the top edge says too much to share a 1280 window with the
+    // bar, which stands below it there (40k).
+    const y = width === 1440 ? 28 : 76
     let places: unknown
     for (const [key, name] of TOOLS) {
       await page.keyboard.press(key)
       await expect(radio(page, name)).toBeChecked()
       expect(await bar(page).boundingBox()).toEqual({
         x: (width - 636) / 2,
-        y: 28,
+        y,
         width: 636,
         height: 46,
       })

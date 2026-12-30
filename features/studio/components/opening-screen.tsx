@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils"
 
 import { canvasTheme, DOCUMENT_PAPER } from "../lib/canvas-theme"
 import { pinEdge, usePinnedEdges } from "../lib/studio-edges"
+import { DeviceOnly } from "./device-only"
 import { IconButton } from "./icon-button"
 import { LoadingSlot } from "./loading-slot"
 import { StateMessage } from "./state-message"
@@ -133,15 +134,17 @@ export function OpeningScreen({
           <span className="z-1 -ml-0.5 inline-flex h-9 max-w-64 min-w-0 items-center rounded-md border border-transparent px-[7px] text-label">
             <span className="truncate">{name}</span>
           </span>
-          {synced && (
+          {synced ? (
             <div className="ml-1.75 flex size-9">
               {!failed && <LoadingSlot says="Opening…" />}
             </div>
+          ) : (
+            <DeviceOnly />
           )}
           <EdgePin
             edge="top"
             edges={edges}
-            className={synced ? "ml-1.5" : "ml-1.25"}
+            className={synced ? "ml-1.5" : "ml-2"}
           />
           {!synced && !failed && (
             <div className="ml-1.5 flex">
