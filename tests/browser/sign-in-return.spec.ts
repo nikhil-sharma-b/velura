@@ -129,3 +129,17 @@ test("signing in from anywhere else ends in the library", async ({ page }) => {
     page.getByText("Your local drawing is now in your library.")
   ).toBeVisible()
 })
+
+test("signing in from the top edge takes the painting along", async ({
+  page,
+}) => {
+  await fakeAccount(page)
+  await openStudio(page)
+  await paint(page)
+  await page.getByRole("link", { name: "Sign in", exact: true }).click()
+  await signIn(page)
+  await expect(page).toHaveURL(/\/library$/)
+  await expect(
+    page.getByText("Your local drawing is now in your library.")
+  ).toBeVisible()
+})

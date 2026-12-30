@@ -1,7 +1,7 @@
 "use client"
 
 import { PushPinIcon } from "@phosphor-icons/react"
-import type { CSSProperties, ReactNode } from "react"
+import type { ComponentProps, CSSProperties, ReactNode } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -83,6 +83,30 @@ const EDGE_OFF =
   "*:opacity-30 *:motion-safe:transition-opacity [&_[data-pinned=false]]:opacity-100"
 
 /**
+ * What of an edge comes and goes, in an edge that has something that stays:
+ * that one is an edge of `parts`, and each part that hides is one of these.
+ */
+export function EdgeFade({
+  edge,
+  edges,
+  className,
+  ...props
+}: ComponentProps<"div"> & {
+  edge: Edge
+  edges: Pick<StudioEdges, "shown" | "cut">
+}) {
+  return (
+    <div
+      data-fades
+      data-shown={edges.shown[edge] || undefined}
+      data-cut={edges.cut || undefined}
+      className={cn("edge-fade", className)}
+      {...props}
+    />
+  )
+}
+
+/**
  * One edge of the studio. Only its controls take the pointer, and only while
  * it shows, so a stroke started between them paints on the canvas. Hidden, it
  * is still laid out: Tab reaches its controls, and reaching one shows it.
@@ -90,19 +114,22 @@ const EDGE_OFF =
  * A panel that opens inside an edge takes the pointer whole by carrying
  * `data-takes-pointer`. An edge with something lying over it is `covered`:
  * out of reach of Tab too, which would take the focus where it can't be seen.
- * One that is `off` is there to be seen, dimmed, and does nothing.
+ * One that is `off` is there to be seen, dimmed, and does nothing. One of
+ * `parts` does not fade as a whole: see `EdgeFade`.
  */
 export function StudioEdge({
   edge,
   edges,
   covered = false,
   off = false,
+  parts = false,
   children,
 }: {
   edge: Edge
   edges: StudioEdges
   covered?: boolean
   off?: boolean
+  parts?: boolean
   children: ReactNode
 }) {
   return (
@@ -116,7 +143,8 @@ export function StudioEdge({
       inert={covered || off}
       style={{ "--edge-slide": SLIDE[edge] } as CSSProperties}
       className={cn(
-        "edge-controls absolute edge-fade",
+        "edge-controls absolute",
+        !parts && "edge-fade",
         covered && "invisible",
         off && EDGE_OFF,
         PLACE[edge]

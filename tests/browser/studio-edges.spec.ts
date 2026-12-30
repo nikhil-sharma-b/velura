@@ -15,6 +15,15 @@ type Side = "top" | "right" | "bottom" | "left"
 
 const edge = (page: Page, side: Side) => page.getByTestId(`edge-${side}`)
 
+/**
+ * What of an edge fades: the top one keeps the Drying paused pill up, so it is
+ * its parts that do.
+ */
+const faded = (page: Page, side: Side) =>
+  side === "top"
+    ? edge(page, side).locator("[data-fades]").first()
+    : edge(page, side)
+
 /** The middle of each edge's strip, and a spot nowhere near any of them. */
 const STRIP: Record<Side, [number, number]> = {
   top: [720, 8],
@@ -45,20 +54,20 @@ for (const side of ["top", "right", "bottom", "left"] as const)
     await openStudio(page)
     for (const other of ["top", "right", "bottom", "left"] as const) {
       await hidden(edge(page, other))
-      await expect(edge(page, other)).toHaveCSS("opacity", "0")
+      await expect(faded(page, other)).toHaveCSS("opacity", "0")
     }
 
     await page.mouse.move(...STRIP[side])
     await page.waitForTimeout(150)
     await hidden(edge(page, side))
     await shown(edge(page, side))
-    await expect(edge(page, side)).toHaveCSS("opacity", "1")
+    await expect(faded(page, side)).toHaveCSS("opacity", "1")
     for (const other of ["top", "right", "bottom", "left"] as const)
       if (other !== side) await hidden(edge(page, other))
 
     await page.mouse.move(...MIDDLE, { steps: 4 })
     await hidden(edge(page, side))
-    await expect(edge(page, side)).toHaveCSS("opacity", "0")
+    await expect(faded(page, side)).toHaveCSS("opacity", "0")
   })
 
 test("with the rulers showing, resting on one reveals the edge it lies along", async ({

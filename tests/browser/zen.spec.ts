@@ -59,7 +59,10 @@ test("f hides the controls, painting still lands, and f restores them", async ({
 
 const EDGES = ["left", "top", "right", "bottom"] as const
 
-/** An edge has no box of its own to be visible by, so the browser is asked. */
+/**
+ * An edge has no box of its own to be visible by, so the browser is asked. Of
+ * the top one it is asked about a part, as that is what fades.
+ */
 const expectEdges = (page: Page, shown: readonly string[]) =>
   expect
     .poll(() =>
@@ -67,7 +70,11 @@ const expectEdges = (page: Page, shown: readonly string[]) =>
         (edges) =>
           edges.filter((edge) =>
             document
-              .querySelector(`[data-testid="edge-${edge}"]`)
+              .querySelector(
+                edge === "top"
+                  ? `[data-testid="edge-top"] [data-fades]`
+                  : `[data-testid="edge-${edge}"]`
+              )
               ?.checkVisibility({ opacityProperty: true })
           ),
         EDGES
