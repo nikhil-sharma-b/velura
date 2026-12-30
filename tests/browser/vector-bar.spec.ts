@@ -450,6 +450,9 @@ async function selectUnlike(page: Page) {
 test("where several objects differ the bar and the panel say Mixed, and one change sets all", async ({
   page,
 }) => {
+  // Two shapes set up and then changed through the panel: most of a minute
+  // where CI rasterizes the canvas in software.
+  test.slow()
   await openVectorLayer(page)
   await selectUnlike(page)
   await expect(chip(page, "Outline")).toHaveAttribute(
@@ -507,6 +510,8 @@ test("where several objects differ the bar and the panel say Mixed, and one chan
 test("an outline only some of the objects have is Mixed, and one switch gives it to all", async ({
   page,
 }) => {
+  // As long as the one above on CI.
+  test.slow()
   await openVectorLayer(page)
   await tool(page, "Rectangle").click()
   await drag(page, [400, 500], [600, 620])
