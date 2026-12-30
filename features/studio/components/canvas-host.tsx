@@ -794,6 +794,8 @@ export function CanvasHost({
     const layer = engine && findSummary(engine.getSnapshot().layers, id)
     if (!layer) return
     if (!layer.mask) await engine.dispatch({ type: "addMask", id })
+    else if (!layer.mask.enabled)
+      await engine.dispatch({ type: "setMaskEnabled", id, enabled: true })
     await engine.dispatch({ type: "selectMask", id })
   }
   const handLayer = findSummary(snapshot.layers, snapshot.activeLayerId)

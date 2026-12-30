@@ -7,6 +7,7 @@ import type { Engine, LayerSummary } from "@/engine"
 import { cn } from "@/lib/utils"
 
 import { leavesTopFirst } from "../lib/layer-tree"
+import { useSelectedGroup } from "../lib/use-selected-group"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { IconButton } from "./icon-button"
 import { LayerSheet } from "./layer-sheet"
@@ -19,11 +20,13 @@ function RoundThumbnail({
   layer,
   hidden,
   active,
+  onPick,
 }: {
   engine: Pick<Engine, "attachThumbnail" | "dispatch">
   layer: LayerSummary
   hidden: boolean
   active: boolean
+  onPick(): void
 }) {
   return (
     <IconButton
@@ -31,9 +34,10 @@ function RoundThumbnail({
       side="left"
       aria-pressed={active}
       data-testid={`edge-layer-${layer.name}`}
-      onClick={() =>
+      onClick={() => {
+        onPick()
         void engine.dispatch({ type: "selectLayer", id: layer.id })
-      }
+      }}
       className={cn(
         "rounded-full bg-paper-raised",
         active ? "size-10 border-[1.5px] border-vermilion" : "border-ink/15"
@@ -93,6 +97,8 @@ export function RightEdge({
     toggled.current = true
     onLayersOpen(open)
   }
+  /** Kept here too, so that closing the sheet does not put a group down. */
+  const { group, selectGroup } = useSelectedGroup(snapshot)
   /** Kept here, so that the sheet opens again with its groups as they were. */
   const [closedGroups, setClosedGroups] = useState<ReadonlySet<string>>(
     new Set()
@@ -114,6 +120,8 @@ export function RightEdge({
           <LayerSheet
             engine={engine}
             snapshot={snapshot}
+            selectedGroup={group}
+            onSelectGroup={selectGroup}
             closedGroups={closedGroups}
             onToggleGroup={toggleGroup}
             collapseRef={toggle}
@@ -153,6 +161,7 @@ export function RightEdge({
                   layer={layer}
                   hidden={hidden}
                   active={layer.id === snapshot.activeLayerId}
+                  onPick={() => selectGroup(null)}
                 />
               </li>
             ))}

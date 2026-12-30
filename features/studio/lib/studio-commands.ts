@@ -1134,11 +1134,16 @@ export const studioCommands = createRegistry<StudioContext>(
           type: layer.mask ? "selectMask" : "addMask",
           id: layer.id,
         }),
-        // A group's is painted beside a layer in it, so it has to hold one.
-        (layer) =>
-          layer.kind === "group" && layer.mask && !leafCount(layer.children)
-            ? `${layer.name} is empty`
-            : undefined
+        (layer) => {
+          if (layer.mask && !layer.mask.enabled) return "Mask is off"
+          // A group's is painted beside a layer in it, so it has to hold one.
+          if (
+            layer.kind === "group" &&
+            layer.mask &&
+            !leafCount(layer.children)
+          )
+            return `${layer.name} is empty`
+        }
       ),
     },
     {

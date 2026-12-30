@@ -196,7 +196,7 @@ test("the refusal offers a mask first, which takes the pen and leaves the photo 
   ])
   await toast.getByRole("button", { name: "Add mask" }).click()
   await expect(toast).toHaveCount(0)
-  await expect(row).toContainText("Painting the mask")
+  await expect(row).toContainText("Painting mask")
   await expect(page.getByTestId("thumbnail-Reference mask")).toHaveAttribute(
     "data-painting",
     "true"
@@ -210,7 +210,7 @@ test("the refusal offers a mask first, which takes the pen and leaves the photo 
   await canvas.click({ position: { x: 320, y: 320 } })
   await expect(toast).toHaveCount(0)
   await page.keyboard.press("ControlOrMeta+z")
-  await expect(row).toContainText("Painting the mask")
+  await expect(row).toContainText("Painting mask")
   await page.keyboard.press("ControlOrMeta+z")
   await expect(row).toContainText("Photo · Normal")
   await expect(page.getByTestId("thumbnail-Reference mask")).toHaveCount(0)

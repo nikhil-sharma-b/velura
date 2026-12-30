@@ -153,6 +153,22 @@ describe("layer commands", () => {
     expect(canRunStudioCommand("layer.mask", context(engine, "g"))).toBe(false)
   })
 
+  test("a mask that is off can be turned on or removed, and not painted", () => {
+    const { engine, sent } = fakeEngine([
+      raster("a", { mask: { id: "m", enabled: false } } as never),
+    ])
+    expect(whyNotStudioCommand("layer.mask", context(engine, "a"))).toBe(
+      "Mask is off"
+    )
+    runStudioCommand("layer.mask", context(engine, "a"))
+    runStudioCommand("layer.toggleMask", context(engine, "a"))
+    runStudioCommand("layer.removeMask", context(engine, "a"))
+    expect(sent).toEqual([
+      { type: "setMaskEnabled", id: "a", enabled: true },
+      { type: "removeMask", id: "a" },
+    ])
+  })
+
   test("clear asks before it empties a layer", () => {
     const { engine, sent } = fakeEngine([raster("a"), raster("b")], "b")
     const asked = mock(() => {})
