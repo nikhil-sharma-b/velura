@@ -2722,6 +2722,12 @@ export function createEngine(
     if (snapshot.dryingPaused) publish({ dryingPaused: false })
     directCount = 0
     samples.clear()
+    // What was being moved goes with the device it was previewed on.
+    imageTransform?.open.close()
+    imageTransform = undefined
+    layerTransform = undefined
+    if (snapshot.imageTransform || snapshot.layerTransform)
+      publish({ imageTransform: null, layerTransform: null })
     renderer?.destroy()
     renderer = undefined
     drawnScenes.clear()
@@ -3229,6 +3235,26 @@ export function createEngine(
     closeTransform(session)
     publish({ imageTransform: null })
     applyLayerChange()
+  }
+
+  /**
+   * Puts back what is only being previewed as the canvas is left: a picture or
+   * a layer still being moved, or a filter still open. None of it was
+   * confirmed, so neither the placements nor the pictures sent may show it
+   * (67).
+   */
+  function abandonPreviews() {
+    cancelFilter()
+    if (imageTransform) {
+      imageTransform.transform.cancel()
+      closeTransform(imageTransform)
+      imageTransform = undefined
+    }
+    if (layerTransform) {
+      layerTransform.transform.cancel()
+      renderer?.closePlacedImage(layerImageId(layerTransform.layerId))
+      layerTransform = undefined
+    }
   }
 
   /** Lets go of an original a transform was holding, on the GPU and off it. */
@@ -10452,12 +10478,6 @@ export function createEngine(
       stopFluidClock()
       thumbnails.dispose()
       thumbnailViews.clear()
-      // A picture still held open by a transform that was never finished.
-      if (imageTransform) closeTransform(imageTransform)
-      imageTransform = undefined
-      if (layerTransform)
-        renderer?.closePlacedImage(layerImageId(layerTransform.layerId))
-      layerTransform = undefined
       detachSampler?.()
       detachSampler = undefined
       detachWarmth?.()
@@ -10490,6 +10510,8 @@ export function createEngine(
         void (async () => {
           await late
           while (underWay.size > 0) await Promise.allSettled(underWay)
+          // Only now: a commit still waiting its turn has had what it commits.
+          abandonPreviews()
           // A wet brush's held press laid paint that has to dry to be kept.
           if (wetTargetId) dryFluid()
           await history?.settle()
@@ -10509,7 +10531,10 @@ export function createEngine(
             await sync.settle()
           }
         })().finally(release)
-      } else release()
+      } else {
+        abandonPreviews()
+        release()
+      }
       publish({ status: "disposed" })
       vectorControlObservers.clear()
       drawnShapeObservers.clear()
