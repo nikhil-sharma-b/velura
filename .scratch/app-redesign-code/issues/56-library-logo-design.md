@@ -2,12 +2,13 @@
 
 **What to build:** The library and its frames agree on whether the logo sits above "Documents".
 
-**Blocked by:** a design, or the owner's word to drop the logo
+**Blocked by:** app redesign 40 (the owner's word: drop the logo)
 
-**Status:** needs-design
+**Status:** ready-for-agent
 
-- [ ] Either the library frames (12a `13460` and the rest of "Library — documents", light and dark) draw the logo, or `features/library/components/document-library.tsx` drops it
-- [ ] DESIGN.md says which
+- [ ] `features/library/components/document-library.tsx` no longer draws the logo; "Documents" stays where 12a (`13460`) draws it
+- [ ] On a phone New document and the avatar stay on their own line at the top right, with the title under it, and nothing sits where the logo was
+- [ ] No other page loses its logo; matches DESIGN.md Document library rule 1 and Logo in Components
 
 ## Notes
 
