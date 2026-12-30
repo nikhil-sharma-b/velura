@@ -303,10 +303,17 @@ test("the last row edits the brush, or says what is in the hand instead", async 
 
   await showLayers(page)
   await page.getByRole("button", { name: "Add vector layer" }).click()
-  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
+  await page.getByRole("radio", { name: "Rectangle", exact: true }).click()
   await openBrushCard(page)
-  await expect(row).toHaveText("Edit brush…Vector brush")
+  await expect(row).toHaveText("Edit brush…Vector tool")
   await expect(row).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
+
+  // The vector brush is edited in the same sheet, built-in as it is.
+  await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
+  await openBrushEditor(page)
+  await expect(editor.getByRole("tab")).toHaveText(["Width", "Texture", "Nib"])
+  await expect(brushCard(page)).toBeHidden()
 })
 
 test("the edge's row stays where it is, whatever is in the hand", async ({

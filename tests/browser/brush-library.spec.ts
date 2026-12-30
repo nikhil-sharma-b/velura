@@ -200,7 +200,6 @@ for (const { kind, brush } of KINDS) {
       "Add to Favourites",
       "Duplicate",
       "Rename",
-      ...(kind === "Vector" ? ["Edit…"] : []),
       "Move to set…No other set",
       "Delete…",
     ])

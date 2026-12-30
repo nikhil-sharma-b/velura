@@ -31,6 +31,7 @@ import type { BrushLibraryState, BrushStore } from "../lib/brush-store"
 import { KRITA_TEXTURES } from "../lib/shipped-textures"
 import type { OpenPanels, SetPanelOpen } from "../lib/studio-panels"
 import { studioImport } from "../lib/texture-import"
+import { freeName, UNSAVED_BRUSH } from "../lib/vector-brush-draft"
 import { homeSet, vectorBrushShelf } from "../lib/vector-brush-shelf"
 import type {
   VectorBrushLibrary as VectorBrushLibraryState,
@@ -74,6 +75,8 @@ export type CurrentBrushProps = {
   onPickBrush(brush: Brush): Promise<unknown>
   vectorBrushLibrary: VectorBrushLibraryState
   vectorBrushStore: VectorBrushStore
+  /** Opens the brush editor on the brush in the hand. */
+  onEditBrush(): void
 }
 
 /**
@@ -93,6 +96,7 @@ export function CurrentBrush({
   onPickBrush,
   vectorBrushLibrary,
   vectorBrushStore,
+  onEditBrush,
 }: CurrentBrushProps) {
   const { brush, eraser, tool, vectorBrush, vectorSelection } = snapshot
   const kind =
@@ -301,10 +305,24 @@ export function CurrentBrush({
           hold: holdVector,
           canApply: vectorSelection.length > 0,
           apply: (next) => send({ type: "applyVectorBrush", brush: next }),
-          makeArt: (art) =>
-            art === "scatter"
-              ? engine.scatterBrushFromSelection()
-              : engine.patternBrushFromSelection(),
+          make: (art) => {
+            const made =
+              art === "scatter"
+                ? engine.scatterBrushFromSelection()
+                : engine.patternBrushFromSelection()
+            holdVector({
+              ...made,
+              id: `${UNSAVED_BRUSH}${crypto.randomUUID()}`,
+              name: freeName(
+                made.name,
+                vectorBrushLibrary.brushes.map((each) => each.name)
+              ),
+            })
+            // The editor works on the brush that is drawing, and the shapes
+            // it was made of are in it now.
+            takeUp("pressure")
+            onEditBrush()
+          },
         }}
       />
     </>

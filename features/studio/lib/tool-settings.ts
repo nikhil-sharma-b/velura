@@ -176,13 +176,12 @@ export function draggedSize(
 
 /**
  * What stands in the way of the brush editor for the tool in the hand, in a
- * word or two, or nothing: it shapes the paint brush, which these do not use.
+ * word or two, or nothing: it shapes the paint brush and the vector brush,
+ * which these use neither of.
  */
 export const editorRefusal = (tool: Tool): string | null =>
   tool === "eraser"
     ? "Eraser"
-    : tool === "pressure"
-      ? "Vector brush"
-      : isVectorTool(tool)
-        ? "Vector tool"
-        : null
+    : tool !== "pressure" && isVectorTool(tool)
+      ? "Vector tool"
+      : null

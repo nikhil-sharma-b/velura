@@ -186,12 +186,13 @@ test("Escape takes an error toast down only when nothing else has a use for it",
   await fromBrushMenu(page, "Solid copy", "Duplicate")
   const toast = page.locator("[data-sonner-toast]")
   await expect(toast).toContainText("No room for it.")
-  await fromBrushMenu(page, "Solid copy", "Edit…")
-  // One Escape for the brush and one for the library under it.
-  for (const left of [1, 0]) {
-    await page.keyboard.press("Escape")
-    await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(left)
-  }
+  await fromBrushMenu(page, "Solid copy", "Delete…")
+  // One Escape for the question and one for the library under it.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("alertdialog")).toHaveCount(0)
+  await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(1)
+  await page.keyboard.press("Escape")
+  await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(0)
 
   // And one for an outline half drawn.
   await page.keyboard.press("Shift+L")

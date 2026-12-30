@@ -6,8 +6,8 @@ import {
   test,
   brushSet,
   currentBrush,
+  openBrushEditor,
   fromBrushMenu,
-  hideLayers,
   showLayers,
   openBrushCard,
   openBrushLibrary,
@@ -118,13 +118,17 @@ test("custom vector brushes are duplicated, edited, reloaded and deleted", async
   await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await openBrushLibrary(page)
   await fromBrushMenu(page, "Solid", "Duplicate")
-  await fromBrushMenu(page, "Solid copy", "Edit…")
-  await page.getByRole("textbox", { name: "Vector brush name" }).fill("My ink")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: My ink"
-  )
+  await page.keyboard.press("Escape")
+  const editor = await openBrushEditor(page)
+  await editor.getByRole("switch", { name: "Pressure controls width" }).click()
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor.getByTestId("brush-standing")).toHaveText("")
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   await openBrushLibrary(page)
+  await fromBrushMenu(page, "Solid copy", "Rename")
+  const name = page.getByRole("textbox", { name: "Name of Solid copy" })
+  await name.fill("My ink")
+  await name.press("Enter")
   await fromBrushMenu(page, "My ink", "Duplicate")
   await expect(card("My ink copy")).toBeVisible()
   await page.reload()
@@ -592,14 +596,17 @@ test("make a pattern brush from a selection and draw with it", async ({
   await page
     .getByRole("button", { name: "Make pattern brush", exact: true })
     .click()
-  const pattern = page.getByRole("group", { name: "Pattern" })
-  await pattern
-    .getByRole("combobox", { name: "Pattern fit" })
-    .selectOption("repeat")
-  await page.getByRole("textbox", { name: "Vector brush name" }).fill("Bricks")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
+  const editor = page.getByRole("region", { name: "Brush editor" })
+  await expect(editor.getByTestId("brush-standing")).toHaveText("New")
+  await editor.getByRole("radio", { name: "Repeat" }).click()
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor.getByTestId("brush-standing")).toHaveText("")
+  // The sheet stays as it was, on the tab it opened on.
+  await expect(
+    editor.getByRole("tab", { name: "Pattern", selected: true })
+  ).toBeVisible()
   await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: Bricks"
+    "Choose vector brush: Pattern brush"
   )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
   await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
@@ -607,7 +614,8 @@ test("make a pattern brush from a selection and draw with it", async ({
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
-  await hideLayers(page)
+  // The editor, which took the layer sheet's place, lies over Share.
+  await page.getByRole("button", { name: "Close brush editor" }).click()
   await page
     .getByRole("button", { name: "Share & export", exact: true })
     .click()
@@ -625,7 +633,7 @@ test("make a pattern brush from a selection and draw with it", async ({
     brush: JSON.parse(group[1].replaceAll("&quot;", '"')),
     paths: group[3].match(/<path /g)?.length ?? 0,
   }
-  expect(exported?.brush.definition.name).toBe("Bricks")
+  expect(exported?.brush.definition.name).toBe("Pattern brush")
   expect(exported?.brush.definition.pattern.mode).toBe("repeat")
   // A 300 pixel stroke repeats the six-to-one brick several times.
   expect(exported!.paths).toBeGreaterThan(2)
@@ -674,46 +682,34 @@ test("a pattern brush's caps are picked from the selection", async ({
   await page
     .getByRole("button", { name: "Make pattern brush", exact: true })
     .click()
-  const pattern = page.getByRole("group", { name: "Pattern" })
-  await expect(
-    pattern.getByRole("img", { name: "Pattern preview" })
-  ).toBeVisible()
-  // Patterns ignore tapers, so the width profile hides them.
-  await expect(
-    page.getByRole("spinbutton", { name: "Start profile taper" })
-  ).toHaveCount(0)
-  // Nor do the sections of kinds a pattern ignores show.
-  for (const name of ["Calligraphy", "Scatter"])
-    await expect(page.getByRole("group", { name })).toHaveCount(0)
-  await pattern
-    .getByRole("combobox", { name: "Shape 2 role" })
-    .selectOption("end")
-  await expect(
-    pattern.getByRole("combobox", { name: "Shape 2 role" })
-  ).toHaveValue("end")
-  await page.getByRole("textbox", { name: "Vector brush name" }).fill("Capped")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
-  await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: Capped"
-  )
+  const editor = page.getByRole("region", { name: "Brush editor" })
+  const role = editor.getByRole("combobox", { name: "Shape 2 role" })
+  const choose = async (name: string) => {
+    await role.click()
+    await page.getByRole("option", { name: new RegExp(`^${name}`) }).click()
+    await expect(role).toHaveText(name)
+  }
+  await choose("End cap")
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor.getByTestId("brush-standing")).toHaveText("")
+  await editor.getByRole("button", { name: "Close brush editor" }).click()
   // Reopened, its kept art can still be reassigned.
-  await openBrushLibrary(page)
-  await fromBrushMenu(page, "Capped", "Edit…")
-  const reopened = page.getByRole("group", { name: "Pattern" })
-  const role = reopened.getByRole("combobox", { name: "Shape 2 role" })
-  await expect(role).toHaveValue("end")
-  await role.selectOption("start")
-  await expect(role).toHaveValue("start")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
+  await openBrushEditor(page)
+  await editor.getByRole("tab", { name: "Pattern" }).click()
+  await expect(role).toHaveText("End cap")
+  await choose("Start cap")
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor.getByTestId("brush-standing")).toHaveText("")
   await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: Capped"
+    "Choose vector brush: Pattern brush"
   )
   await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
   await page.mouse.move(x - 150, y + 80)
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
-  await hideLayers(page)
+  // The editor, which took the layer sheet's place, lies over Share.
+  await page.getByRole("button", { name: "Close brush editor" }).click()
   await page
     .getByRole("button", { name: "Share & export", exact: true })
     .click()
@@ -763,13 +759,15 @@ test("make a scatter brush from a selection and draw with it", async ({
   await page
     .getByRole("button", { name: "Make scatter brush", exact: true })
     .click()
-  const scatter = page.getByRole("group", { name: "Scatter" })
-  await scatter.getByRole("spinbutton", { name: "Scatter spacing" }).fill("300")
-  await scatter.getByRole("checkbox", { name: "Align to path" }).check()
-  await page.getByRole("textbox", { name: "Vector brush name" }).fill("Tiles")
-  await page.getByRole("button", { name: "Save vector brush" }).click()
+  const editor = page.getByRole("region", { name: "Brush editor" })
+  const spacing = editor.getByRole("textbox", { name: "Spacing" })
+  await spacing.fill("300")
+  await spacing.press("Enter")
+  await editor.getByRole("switch", { name: "Align to path" }).click()
+  await editor.getByRole("button", { name: "Save", exact: true }).click()
+  await expect(editor.getByTestId("brush-standing")).toHaveText("")
   await expect(currentBrush(page)).toHaveAccessibleName(
-    "Choose vector brush: Tiles"
+    "Choose vector brush: Scatter brush"
   )
   // Few steps: CI rasterizes in software, and each move redraws the stroke.
   await page.getByRole("radio", { name: "Vector brush", exact: true }).click()
@@ -777,7 +775,8 @@ test("make a scatter brush from a selection and draw with it", async ({
   await page.mouse.down()
   await page.mouse.move(x + 150, y + 80, { steps: 10 })
   await page.mouse.up()
-  await hideLayers(page)
+  // The editor, which took the layer sheet's place, lies over Share.
+  await page.getByRole("button", { name: "Close brush editor" }).click()
   await page
     .getByRole("button", { name: "Share & export", exact: true })
     .click()
@@ -795,7 +794,7 @@ test("make a scatter brush from a selection and draw with it", async ({
     brush: JSON.parse(group[1].replaceAll("&quot;", '"')),
     paths: group[3].match(/<path /g)?.length ?? 0,
   }
-  expect(exported?.brush.definition.name).toBe("Tiles")
+  expect(exported?.brush.definition.name).toBe("Scatter brush")
   expect(exported?.brush.definition.scatter.align).toBe(true)
   // A 300 pixel stroke drops a copy every three stroke widths.
   expect(exported!.paths).toBeGreaterThan(2)

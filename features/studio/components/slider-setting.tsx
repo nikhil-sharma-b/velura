@@ -9,6 +9,11 @@ import { Slider } from "@/components/ui/slider"
 import { cn } from "@/lib/utils"
 
 import { readNumber, writeNumber } from "../lib/number-text"
+import {
+  CURVE_STEP,
+  type SliderCurve,
+  valueAt,
+} from "../lib/vector-brush-draft"
 
 /**
  * A number the artist can both drag to and type. It reads in the units they
@@ -206,6 +211,7 @@ export function SliderSetting({
   mixed,
   fieldInTabOrder,
   nothing,
+  curve,
   onChange,
   onCommit,
 }: {
@@ -235,6 +241,11 @@ export function SliderSetting({
   fieldInTabOrder?: boolean
   /** What nought reads as, where a word says it better: "Flat". */
   nothing?: string
+  /**
+   * For a setting whose range is too wide to lie evenly along the slider, so
+   * that small values can be set. Not for one that has `onCommit`.
+   */
+  curve?: SliderCurve
   onChange(value: number): void
   /**
    * For a setting whose every change is a step to undo: told the value once,
@@ -279,16 +290,23 @@ export function SliderSetting({
       </div>
       <Slider
         aria-labelledby={id}
-        min={min}
-        max={max}
-        step={step}
+        min={curve ? 0 : min}
+        max={curve ? 1 : max}
+        step={curve ? CURVE_STEP : step}
         disabled={disabled}
         mixed={mixed}
-        value={[value]}
+        value={[curve ? curve.toPosition(value) : value]}
+        // A position is no news to a reader of the screen.
+        aria-valuetext={
+          curve && `${writeNumber(value * scale, decimals)}${unit ?? ""}`
+        }
         onPointerDown={() => {
           settled.current = null
         }}
-        onValueChange={([next]) => {
+        onValueChange={([at]) => {
+          const next = curve
+            ? valueAt(curve, at, { value, min, max, step })
+            : at
           if (settled.current !== next) onChange(next)
           settled.current = null
         }}

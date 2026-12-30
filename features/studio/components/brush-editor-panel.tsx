@@ -15,7 +15,7 @@ import type { BrushInHand } from "../lib/use-brush-in-hand"
 import { BrushEditor } from "./brush-editor"
 
 /** An hour's work may be in the brush, so a failure stays until it is read. */
-const sayNotSaved = (error: unknown) =>
+export const sayNotSaved = (error: unknown) =>
   toast.error(
     error instanceof Error ? error.message : "That brush could not be saved."
   )
