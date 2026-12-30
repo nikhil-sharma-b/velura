@@ -818,6 +818,62 @@ test("Shift+drag pulls a handle out of a corner; Ctrl+click retracts it, one ste
   expect(await path(page)).toEqual(object)
 })
 
+test("a handle pulled out of a selected node leaves it selected; a Shift+click still toggles", async ({
+  page,
+}) => {
+  const box = await open(page)
+  await penTriangle(page, box)
+  await page.evaluate(() =>
+    window.engine.dispatch({ type: "setTool", tool: "node" })
+  )
+  const picked = () =>
+    page.evaluate(() =>
+      window.engine.getSnapshot().vectorNodes.map((n) => n.index)
+    )
+  const steps = () => page.evaluate(() => window.engine.historyUsage().steps)
+  const out = async () => {
+    const { geometry } = (await path(page))!
+    if (geometry.kind !== "path") throw new Error("A pen path is a path")
+    return geometry.nodes[1].out
+  }
+  await page.mouse.click(box.x + 100, box.y + 70)
+  await page.mouse.click(box.x + 100, box.y + 20)
+  await expect.poll(picked).toEqual([1])
+  const before = await steps()
+  await page.keyboard.down("Shift")
+  await page.mouse.move(box.x + 100, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 130, box.y + 20, { steps: 5 })
+  await page.mouse.up()
+  await page.keyboard.up("Shift")
+  await expect.poll(steps).toBe(before + 1)
+  expect(await picked()).toEqual([1])
+  // The handle is in sight: a plain drag takes it again.
+  await page.mouse.move(box.x + 130, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 130, box.y + 40, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(out).toEqual({ x: 130, y: 40 })
+  expect(await picked()).toEqual([1])
+
+  // Retracted, the node is bare again. Without a drag, Shift takes it out of
+  // the selection and puts it back, and the path is not edited.
+  await page.keyboard.down("Control")
+  await page.mouse.click(box.x + 130, box.y + 40)
+  await page.keyboard.up("Control")
+  await expect.poll(out).toBeNull()
+  await expect.poll(steps).toBe(before + 3)
+  const retracted = await path(page)
+  await page.keyboard.down("Shift")
+  await page.mouse.click(box.x + 100, box.y + 20)
+  await expect.poll(picked).toEqual([])
+  await page.mouse.click(box.x + 100, box.y + 20)
+  await expect.poll(picked).toEqual([1])
+  await page.keyboard.up("Shift")
+  expect(await path(page)).toEqual(retracted)
+  expect(await steps()).toBe(before + 3)
+})
+
 test("deleting nodes that leave too few removes the path, as one step", async ({
   page,
 }) => {

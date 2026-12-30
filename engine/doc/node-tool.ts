@@ -66,6 +66,8 @@ export type NodePress = {
       /** Where the grabbed part sits, in document coordinates. */
       at: Point
       lastClick: NodeClick | undefined
+      /** A node selected already, which a click without a drag takes out. */
+      drops?: VectorNode
     }
   | {
       kind: "split"
@@ -144,26 +146,31 @@ export function pressNode({
       : shift
         ? [...selection, object.id]
         : [object.id]
-    // Shift+drag on an anchor with no handle pulls one out of it; an open
-    // path's last node can only have the one coming in. A click without a
-    // drag still toggles it, as the press already has.
+    // Shift+click toggles a node. On one with no handle it may instead be
+    // the start of a drag that pulls one out, which keeps the node selected:
+    // only the release can tell, so taking it out waits until then. An open
+    // path's last node can only pull the handle coming in.
     if (shift && part === "anchor") {
       const node = object.geometry.nodes[index]
       const onlyIn =
         !object.geometry.closed && index === object.geometry.nodes.length - 1
-      const toggled = {
-        selection: paths,
-        nodes: held ? nodes.filter((n) => !same(n, picks)) : [...nodes, picks],
-        lastClick: { point, time },
+      const toggled = { selection: paths, lastClick: { point, time } }
+      if (handleOf(node, node.in) || handleOf(node, node.out))
+        return {
+          kind: "select",
+          ...toggled,
+          nodes: held
+            ? nodes.filter((n) => !same(n, picks))
+            : [...nodes, picks],
+        }
+      return {
+        kind: "grab",
+        grab: { object, index, part: onlyIn ? "in" : "out" },
+        at,
+        ...toggled,
+        nodes: held ? [...nodes] : [...nodes, picks],
+        drops: held ? picks : undefined,
       }
-      return handleOf(node, node.in) || handleOf(node, node.out)
-        ? { kind: "select", ...toggled }
-        : {
-            kind: "grab",
-            grab: { object, index, part: onlyIn ? "in" : "out" },
-            at,
-            ...toggled,
-          }
     }
     return {
       kind: "grab",

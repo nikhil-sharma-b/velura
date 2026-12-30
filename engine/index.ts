@@ -3810,6 +3810,8 @@ export function createEngine(
         /** The grabbed part has left its place: the pointer went past the
          * drag threshold, so a click alone never moves it. */
         nodeMoved?: boolean
+        /** A selected node that this press takes out if it is only a click. */
+        nodeDrops?: VectorNode
         /** The node tool is drawing a rubber band, not moving a node. */
         nodeBox?: boolean
         anchor: Point
@@ -4924,8 +4926,18 @@ export function createEngine(
         render()
         return
       }
-      const moved = drag.node && nodeDragEdits(drag, layer.scene)
+      // A click leaves the part where it was: a handle not yet pulled out
+      // of its node must not be laid on it as an edit.
+      const moved =
+        drag.node && (drag.nodeMoved ? nodeDragEdits(drag, layer.scene) : [])
       if (drag.node) publish({ vectorHandleHeld: null })
+      const dropped = drag.nodeDrops
+      if (dropped && !drag.nodeMoved)
+        publish({
+          vectorNodes: snapshot.vectorNodes.filter(
+            (n) => n.objectId !== dropped.objectId || n.index !== dropped.index
+          ),
+        })
       if (drag.ctrlClick && drag.node && !moved?.length) {
         const retracted = retractHandle(drag.node)
         if (retracted.length) editScene(layer.id, retracted, "retract handle")
@@ -7031,6 +7043,7 @@ export function createEngine(
           ? {
               node: press.grab,
               nodeAt: press.at,
+              nodeDrops: press.drops,
               ctrlClick: ctrlHeld,
             }
           : { nodeBox: true as const }),
@@ -7561,9 +7574,9 @@ export function createEngine(
       }
       if (shapeDrag.tool === "polygon" && !shapeDrag.ended) return
       shapeDrag.ended = true
-      // A node band settles which nodes are selected the moment it is let
-      // go, as a click on empty canvas always has, not a frame later.
-      if (shapeDrag.nodeBox) {
+      // A node band, or a click that takes a node out, settles which nodes
+      // are selected the moment it is let go, not a frame later.
+      if (shapeDrag.nodeBox || shapeDrag.nodeDrops) {
         if (frame !== undefined) cancelAnimationFrame(frame)
         frame = undefined
         drawShapeDrag()

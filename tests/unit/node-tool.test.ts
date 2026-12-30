@@ -136,7 +136,35 @@ test("Shift+click toggles a node in and out of the selection", () => {
       shift: true,
     }
   )
-  expect(removed.nodes).toEqual([node("a", 0)])
+  // Held already: it stays through the press, as a drag would keep it, and
+  // goes only if the press is let go as a click.
+  expect(removed).toMatchObject({ kind: "grab", drops: node("a", 1) })
+  expect(removed.nodes).toEqual(added.nodes)
+  expect(added.kind === "grab" && added.drops).toBeUndefined()
+})
+
+test("Shift+click on a selected node with handles takes it out on the press", () => {
+  const corner = triangle("a")
+  if (corner.geometry.kind !== "path") throw new Error("expected a path")
+  const curved: VectorObject = {
+    ...corner,
+    geometry: {
+      ...corner.geometry,
+      nodes: corner.geometry.nodes.map((n, i) =>
+        i === 1 ? { ...n, out: { x: 120, y: 0 } } : n
+      ),
+    },
+  }
+  const result = press(
+    scene(curved),
+    { x: 100, y: 0 },
+    {
+      nodes: [node("a", 0), node("a", 1)],
+      selection: ["a"],
+      shift: true,
+    }
+  )
+  expect(result).toMatchObject({ kind: "select", nodes: [node("a", 0)] })
 })
 
 test("Shift+click on another path's node adds that path to the edit", () => {
