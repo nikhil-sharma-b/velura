@@ -18,7 +18,6 @@ import {
   useSyncExternalStore,
 } from "react"
 
-import { Logo } from "@/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -144,15 +143,14 @@ function Library({
     setCreating(true)
   }
 
-  // On a phone the title starts 8 lower, as far under the buttons as it is
-  // drawn under the logo.
+  // On a phone the title starts 8 lower, to stand clear of the buttons on the
+  // line above it.
   return (
     <main className="relative min-h-svh px-7 pt-16 pb-35 max-[27.5rem]:pt-18 md:px-16 min-[90rem]:px-20">
-      <Logo className="absolute top-7 text-dialog-title" />
       <header className="flex items-start justify-between gap-4">
         <h1 className="h-9.75 text-page-title leading-9.75">Documents</h1>
-        {/* Too wide to share the title's row on a phone, they go up to the
-            logo's. */}
+        {/* Too wide to share the title's row on a phone, they go up to a line
+            of their own. */}
         <div className="mt-1 flex items-center gap-4 max-[27.5rem]:absolute max-[27.5rem]:top-5 max-[27.5rem]:right-7 max-[27.5rem]:mt-0">
           {/* There whether or not it has anything to say, so that the button
               stays the same one as it is turned off. */}

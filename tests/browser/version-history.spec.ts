@@ -132,6 +132,12 @@ async function openHistory(page: Page) {
   await sync(page)
   await paint(page, "later")
   await sync(page)
+  // A version is listed before the save that made it is done, and the panel
+  // reads the list again once it is: nothing is done to the list until then.
+  await expect(page.getByTestId("sync-status")).toHaveAttribute(
+    "data-sync-state",
+    "saved"
+  )
   await historyButton(page).click()
   await expect(versions(page)).toHaveCount(2)
 }

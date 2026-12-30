@@ -130,6 +130,11 @@ test("documents are cards in four columns, in the account's order", async ({
   await expect(card(page, "Untitled")).toHaveText("Blank canvas")
   await expect(card(page, "Koi")).toHaveText("")
 
+  // The title is the first thing on the page, with no logo over it.
+  const title = page.getByRole("heading", { name: "Documents" })
+  await expect(page.getByRole("img", { name: "Velura" })).toHaveCount(0)
+  expect(await title.boundingBox()).toMatchObject({ x: 80, y: 64 })
+
   const box = (name: string) => card(page, name).boundingBox()
   expect(await box("Winter branch")).toEqual({
     x: 80,
@@ -152,6 +157,7 @@ test("documents are cards in four columns, in the account's order", async ({
 
   // Four at 1280 too, a little smaller (12p).
   await page.setViewportSize({ width: 1280, height: 900 })
+  expect(await title.boundingBox()).toMatchObject({ x: 64, y: 64 })
   expect(await box("Winter branch")).toEqual({
     x: 64,
     y: 160,
@@ -169,7 +175,6 @@ test("documents are cards in four columns, in the account's order", async ({
 test("the header fits a phone, from 320 up", async ({ page }) => {
   await library(page)
   const parts = [
-    page.getByRole("img", { name: "Velura" }),
     page.getByRole("heading", { name: "Documents" }),
     page.getByRole("button", { name: "New document" }),
     page.getByRole("button", { name: /^Account/ }),
@@ -180,7 +185,7 @@ test("the header fits a phone, from 320 up", async ({ page }) => {
     const boxes = await Promise.all(
       parts.map(async (part) => (await part.boundingBox())!)
     )
-    const [, title, create, account] = boxes
+    const [title, create, account] = boxes
     for (const [at, a] of boxes.entries()) {
       expect(a.x).toBeGreaterThanOrEqual(28)
       expect(a.x + a.width).toBeLessThanOrEqual(width - 28)
@@ -194,6 +199,8 @@ test("the header fits a phone, from 320 up", async ({ page }) => {
     }
     expect(account.x + account.width).toBe(width - 28)
     expect(create.y < title.y).toBe(width < 440)
+    // On their own line they are 20 from the top, with the title under it.
+    expect([create.y, title.y]).toEqual(width < 440 ? [20, 72] : [68, 64])
     expect(
       await page.evaluate(() => window.document.documentElement.scrollWidth)
     ).toBe(width)
