@@ -1503,18 +1503,29 @@ test("what follows a magic wand click that waits applies after it", async ({
     .toEqual(["paper", "paper", "black"])
 })
 
-/** Leaves with a clear still waiting, and opens what was saved. */
-async function leaveAndReopen(page: Page, documentId: string) {
+/**
+ * Leaves with a clear still waiting, or in the same turn as it sends `sent`,
+ * and opens what was saved.
+ */
+async function leaveAndReopen(
+  page: Page,
+  documentId: string,
+  sent: Parameters<Engine["dispatch"]>[0][] = []
+) {
   const tiles = () =>
     page.evaluate((id) => window.savedTilesFor(id), documentId)
   const before = await tiles()
-  await page.evaluate(() => {
+  await page.evaluate((commands) => {
+    for (const command of commands) void window.engine.dispatch(command)
     window.engine.dispose()
     window.releaseReads()
-  })
-  // A selection is saved too, so it is the clear reaching the tiles that says
-  // all of it has been done.
-  await expect.poll(tiles).not.toBe(before)
+  }, sent)
+  // A selection is saved too, ahead of the clear and newer than the account,
+  // so it is the clear reaching the tiles that says all of it has been done.
+  // A manifest read while it is being written names no tiles: not that either.
+  await expect
+    .poll(async () => ["", before].includes(await tiles()))
+    .toBe(false)
   await page.evaluate(async (id) => {
     window.remountEngine({
       persistence: { documentId: id },
@@ -1572,32 +1583,10 @@ test("leaving while a click is still reading keeps a clear sent behind it to wha
   const documentId = newId()
   await reopenOverStored(page, documentId)
   await loadTheRest(page)
-  const clear = {
-    type: "clearLayer" as const,
-    id: await activeLayerId(page),
-  }
-  await page.evaluate(
-    (commands) => {
-      for (const command of commands) void window.engine.dispatch(command)
-      window.engine.dispose()
-    },
-    [wandAt(BESIDE), clear]
-  )
-
-  const { updatedAt } = await page.evaluate(() =>
-    window.fakeCloud.remote.documentMeta()
-  )
-  await expect
-    .poll(() => page.evaluate((id) => window.savedAtFor(id), documentId))
-    .toBeGreaterThan(updatedAt)
-  await page.evaluate(async (id) => {
-    window.remountEngine({
-      persistence: { documentId: id },
-      cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 },
-    })
-    await window.engine.dispatch({ type: "initialize" })
-  }, documentId)
-  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+  await leaveAndReopen(page, documentId, [
+    wandAt(BESIDE),
+    { type: "clearLayer", id: await activeLayerId(page) },
+  ])
   // The upper line was selected, and the lower one was not.
   expect(await inkAt(page, LINES)).toEqual(["paper", "paper", "black"])
 })
