@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -32,12 +33,15 @@ import {
   type PlacementHandle,
   type ViewMatrix,
 } from "@/engine"
+import { usePlatform } from "@/features/commands/hooks/use-keybinds"
+import { formatChord } from "@/features/commands/lib/chord"
 
 import { boxCorners, grownCorners, svgPoints, unit } from "../lib/box-corners"
 import { writeNumber } from "../lib/number-text"
 import { degreesOf } from "../lib/placement-readout"
 import { CanvasPill } from "./canvas-pill"
 import { GuideLine } from "./guide-line"
+import { KeyHintPill } from "./key-hint-pill"
 import { TransformBar } from "./transform-bar"
 
 /**
@@ -315,7 +319,13 @@ function TransformBox({
   detail?: string
 }) {
   const { toCss, toDoc } = useDocumentToCss(canvas, snapshot)
+  const platform = usePlatform()
   const drag = useRef<Drag | null>(null)
+  /** Where the box is, ahead of the render after it was last asked to go. */
+  const latest = useRef(placement)
+  useLayoutEffect(() => {
+    latest.current = placement
+  }, [placement])
   const box = useRef<HTMLDivElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   /** The lines a drag is snapped onto right now, drawn as guides. */
@@ -329,6 +339,7 @@ function TransformBox({
 
   const adjust = useCallback(
     (next: ImagePlacement) => {
+      latest.current = next
       void engine
         .dispatch({ type: commands.adjust, placement: next })
         .catch(() => {
@@ -363,7 +374,7 @@ function TransformBox({
     toDoc(pointerAt(event))
 
   const angleTo = (point: Point) =>
-    Math.atan2(point.y - placement.y, point.x - placement.x)
+    Math.atan2(point.y - latest.current.y, point.x - latest.current.x)
 
   /** The snap reach in document pixels, at the zoom the artist is at. */
   const reach = () => {
@@ -449,6 +460,20 @@ function TransformBox({
     ;(event.target as Element).releasePointerCapture?.(event.pointerId)
   }
 
+  // A press on the box leaves the keyboard where it is, so a field being typed
+  // in is left here, which sets it.
+  const leaveField = () => {
+    if (document.activeElement instanceof HTMLInputElement) box.current?.focus()
+  }
+
+  // The keys that change the drag in hand. An edge goes one way whatever is
+  // held, so there is nothing to say of it.
+  const hint = turningAt
+    ? "Step by 15°"
+    : holding?.includes("-")
+      ? "Free proportions"
+      : null
+
   const commit = () => void engine.dispatch({ type: commands.commit })
   const cancel = () => void engine.dispatch({ type: commands.cancel })
 
@@ -485,9 +510,6 @@ function TransformBox({
           event.preventDefault()
           adjust(nudgedPlacement(placement, { dx: dx * step, dy: dy * step }))
         }
-        // Typing a number is not a nudge or a commit; Escape still cancels.
-        if (event.target instanceof HTMLInputElement && event.key !== "Escape")
-          return
         if (event.key === "ArrowLeft") nudge(-1, 0)
         else if (event.key === "ArrowRight") nudge(1, 0)
         else if (event.key === "ArrowUp") nudge(0, -1)
@@ -508,7 +530,7 @@ function TransformBox({
           event.target === box.current
         ) {
           // To the bar, which stands with the studio's controls and not here.
-          const first = barSlot?.querySelector<HTMLElement>("button")
+          const first = barSlot?.querySelector<HTMLElement>("input, button")
           if (!first) return
           event.preventDefault()
           first.focus()
@@ -523,6 +545,7 @@ function TransformBox({
         // The box is the only thing on this layer that takes a pointer: the
         // rest of the canvas is still the canvas.
         style={{ pointerEvents: "none" }}
+        onPointerDownCapture={leaveField}
       >
         {guides?.x != null && (
           <GuideLine
@@ -550,7 +573,7 @@ function TransformBox({
             begin(event, {
               kind: "move",
               from: pointerIn(event),
-              start: placement,
+              start: latest.current,
             })
           }
         />
@@ -578,7 +601,7 @@ function TransformBox({
             setTurningAt(pointerAt(event))
             begin(event, {
               kind: "rotate",
-              start: placement,
+              start: latest.current,
               fromAngle: angleTo(pointerIn(event)),
             })
           }}
@@ -626,22 +649,27 @@ function TransformBox({
 
       {barSlot &&
         createPortal(
-          <TransformBar
-            placement={placement}
-            detail={detail}
-            turning={!!turningAt}
-            snapping={snapshot.snapping}
-            cancelRef={cancelButton}
-            onChange={adjust}
-            onSnapping={() =>
-              void engine.dispatch({
-                type: "setSnapping",
-                enabled: !snapshot.snapping,
-              })
-            }
-            onCancel={cancel}
-            onApply={commit}
-          />,
+          <>
+            <TransformBar
+              placement={placement}
+              detail={detail}
+              snapping={snapshot.snapping}
+              cancelRef={cancelButton}
+              onChange={adjust}
+              onSnapping={() =>
+                void engine.dispatch({
+                  type: "setSnapping",
+                  enabled: !snapshot.snapping,
+                })
+              }
+              onLeaveField={() => box.current?.focus()}
+              onCancel={cancel}
+              onApply={commit}
+            />
+            {hint && (
+              <KeyHintPill hints={[[formatChord("shift", platform), hint]]} />
+            )}
+          </>,
           barSlot
         )}
     </div>
