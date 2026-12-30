@@ -1,6 +1,12 @@
 "use client"
 
 import {
+  AlignBottomIcon,
+  AlignCenterHorizontalIcon,
+  AlignCenterVerticalIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  AlignTopIcon,
   ArrowLineDownIcon,
   ArrowLineUpIcon,
   BoundingBoxIcon,
@@ -9,30 +15,71 @@ import {
   LinkSimpleIcon,
   TrashIcon,
 } from "@phosphor-icons/react"
-import { type ComponentProps, memo, useEffect, useId, useRef } from "react"
+import {
+  type ComponentProps,
+  Fragment,
+  memo,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+} from "react"
 
 import { Label } from "@/components/ui/label"
 import { Segmented } from "@/components/ui/segmented"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
-import type { Engine, EngineCommand, ShapeStyle } from "@/engine"
+import type { AlignAnchor, Engine, EngineCommand, ShapeStyle } from "@/engine"
 import { lostOn } from "@/features/color/lib/contrast"
 import { cn } from "@/lib/utils"
 
 import type { RunCommand } from "../lib/studio-commands"
+import { CapPicture, JoinPicture, PICTURE_SEGMENTS } from "./cap-picture"
 import { IconButton } from "./icon-button"
 import { SliderSetting } from "./slider-setting"
 
+/** Each choice as a picture of what it does over its word. */
+const pictured = <T extends string>(
+  value: T,
+  name: string,
+  picture: ReactNode
+) =>
+  [
+    value,
+    <>
+      {picture}
+      {name}
+    </>,
+  ] as const
+
 const CAPS = [
-  ["butt", "Butt"],
-  ["round", "Round"],
-  ["square", "Square"],
-] as const
+  pictured("butt", "Butt", <CapPicture ends="butt" />),
+  pictured("round", "Round", <CapPicture ends="round" />),
+  pictured("square", "Square", <CapPicture ends="square" />),
+]
 const JOINS = [
-  ["miter", "Miter"],
-  ["round", "Round"],
-  ["bevel", "Bevel"],
-] as const
+  pictured("miter", "Miter", <JoinPicture join="miter" />),
+  pictured("round", "Round", <JoinPicture join="round" />),
+  pictured("bevel", "Bevel", <JoinPicture join="bevel" />),
+]
+
+/** Across the canvas, then down it. */
+const ALIGNS: readonly (readonly (readonly [
+  AlignAnchor,
+  string,
+  ReactNode,
+])[])[] = [
+  [
+    ["left", "Align left", <AlignLeftIcon key="icon" />],
+    ["hcenter", "Align centre", <AlignCenterHorizontalIcon key="icon" />],
+    ["right", "Align right", <AlignRightIcon key="icon" />],
+  ],
+  [
+    ["top", "Align top", <AlignTopIcon key="icon" />],
+    ["vcenter", "Align middle", <AlignCenterVerticalIcon key="icon" />],
+    ["bottom", "Align bottom", <AlignBottomIcon key="icon" />],
+  ],
+]
 
 /** Nothing differs: one object, several that agree, or none selected. */
 const NOTHING: readonly (keyof ShapeStyle)[] = []
@@ -207,6 +254,15 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
       />
       {selected && (
         <>
+          <AlignToCanvas
+            onAlign={(anchor) =>
+              dispatch({
+                type: "alignVectorObjects",
+                anchor,
+                to: "canvas",
+              })
+            }
+          />
           <Separator />
           <div role="group" aria-label="Object actions" className="space-y-0.5">
             <div className="flex gap-0.5">
@@ -278,6 +334,34 @@ export const ShapeStylePanel = memo(function ShapeStylePanel({
     </div>
   )
 })
+
+/** The selected objects, moved as one box to an edge or middle. */
+function AlignToCanvas({ onAlign }: { onAlign(anchor: AlignAnchor): void }) {
+  const id = useId()
+  return (
+    <div className="space-y-1.5">
+      <Label id={id} className="h-4 text-ink-2">
+        Align to canvas
+      </Label>
+      <div role="group" aria-labelledby={id} className="flex gap-0.5">
+        {ALIGNS.map((axis, index) => (
+          <Fragment key={index}>
+            {index > 0 && <span aria-hidden className="w-3.5" />}
+            {axis.map(([anchor, label, icon]) => (
+              <ActionButton
+                key={anchor}
+                label={label}
+                onClick={() => onAlign(anchor)}
+              >
+                {icon}
+              </ActionButton>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function ActionButton({
   className,
@@ -414,7 +498,7 @@ function Choice<T extends string>({
   onChange,
 }: {
   label: string
-  options: readonly (readonly [T, string])[]
+  options: readonly (readonly [T, ReactNode])[]
   /** Null while the objects differ, with nothing picked. */
   value: T | null
   disabled?: boolean
@@ -426,15 +510,23 @@ function Choice<T extends string>({
       <Label id={id} className="h-4 text-ink-2">
         {label}
       </Label>
-      <Segmented
-        aria-labelledby={id}
-        options={options}
-        value={value}
-        disabled={disabled}
-        onChange={onChange}
-        // Faint as a whole, the one picked still in ink.
-        className="*:disabled:text-choice-idle! *:picked:disabled:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
-      />
+      {/* One stop, so the ring goes round it all (24b). Round it from
+          outside, as the group has its own outline turned off. */}
+      <div className="rounded-md focus-ring-within">
+        <Segmented
+          aria-labelledby={id}
+          options={options}
+          value={value}
+          disabled={disabled}
+          onChange={onChange}
+          // Faint as a whole, the one picked still in ink.
+          className={cn(
+            PICTURE_SEGMENTS,
+            "*:focus-visible:outline-none",
+            "*:disabled:text-choice-idle! *:picked:disabled:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
+          )}
+        />
+      </div>
     </div>
   )
 }

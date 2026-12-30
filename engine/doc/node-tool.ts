@@ -327,29 +327,75 @@ export function handlesShown(
 }
 
 /**
- * Where on the paths being edited a double-click at `point` would add a node,
- * in document coordinates: on the segment under it, unless there is an anchor
- * or a handle there to be taken hold of instead.
+ * What under the pointer a key or a double-click does something with: a
+ * handle, an anchor with no handle yet, or a segment, with where on it a node
+ * would be added.
  */
-export function insertPoint(
+export type NodeUnder =
+  | { kind: "handle" }
+  | { kind: "bare"; node: VectorNode }
+  | { kind: "segment"; at: Point }
+
+/**
+ * What a press at `point`, in document coordinates, would find on the paths
+ * being edited: an anchor or a handle is taken hold of before the segment
+ * under it, and an anchor with handles of its own has nothing to add.
+ */
+export function nodeUnder(
   paths: readonly VectorObject[],
   nodes: readonly VectorNode[],
   point: Point,
   reach: number
-): Point | null {
+): NodeUnder | null {
   const topDown = paths.filter(isPath).reverse()
-  const taken = topDown.some((object) =>
-    pickPathNode(object.geometry, point, object.transform, reach, {
-      handles: (index) => handlesShown(object, index, nodes),
-    })
-  )
-  if (taken) return null
+  for (const object of topDown) {
+    const picked = pickPathNode(
+      object.geometry,
+      point,
+      object.transform,
+      reach,
+      { handles: (index) => handlesShown(object, index, nodes) }
+    )
+    if (!picked) continue
+    if (picked.part !== "anchor") return { kind: "handle" }
+    const node = object.geometry.nodes[picked.index]
+    return handleOf(node, node.in) || handleOf(node, node.out)
+      ? null
+      : { kind: "bare", node: { objectId: object.id, index: picked.index } }
+  }
   for (const object of topDown) {
     const hit = nearestPathSegment(object.geometry, point, object.transform)
     if (hit && hit.distance <= reach)
-      return placed(object, segmentPoint(object.geometry, hit.index, hit.t))
+      return {
+        kind: "segment",
+        at: placed(object, segmentPoint(object.geometry, hit.index, hit.t)),
+      }
   }
   return null
+}
+
+/** Which keys, besides Ctrl, change a drag of the handle held. */
+export type HeldHandle = {
+  /** Alt keeps the length it had; one only now pulled out had none. */
+  keepsLength: boolean
+  /** Shift mirrors a cusp's other handle, if it has one. */
+  mirrors: boolean
+}
+
+/** What a grabbed part's drag takes keys for; null if it is no handle. */
+export function heldHandle({
+  object,
+  index,
+  part,
+}: NodeGrab): HeldHandle | null {
+  if (!isPath(object) || !isHandle(part)) return null
+  const node = object.geometry.nodes[index]
+  return {
+    keepsLength: !!handleOf(node, node[part]),
+    mirrors:
+      node.type === "cusp" &&
+      !!handleOf(node, node[part === "in" ? "out" : "in"]),
+  }
 }
 
 /**
@@ -395,11 +441,10 @@ export function dragNode(
     part,
     point: local,
   })
-  if (!modifiers.shift || part === "anchor" || original.type !== "cusp")
-    return { ...object, geometry }
   // Shift mirrors a cusp's other handle for this drag, if it has one.
+  if (!modifiers.shift || part === "anchor" || !heldHandle(grab)?.mirrors)
+    return { ...object, geometry }
   const opposite = part === "in" ? "out" : "in"
-  if (!handleOf(original, original[opposite])) return { ...object, geometry }
   const nodes = [...geometry.nodes]
   nodes[index] = {
     ...nodes[index],

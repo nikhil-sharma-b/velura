@@ -6,7 +6,7 @@ import {
   dragNode,
   editNode,
   handlesShown,
-  insertPoint,
+  nodeUnder,
   nodeCommand,
   pressNode,
   pruneNodes,
@@ -47,6 +47,11 @@ const node = (objectId: string, index: number): VectorNode => ({
   objectId,
   index,
 })
+/** Where on a segment the pointer is a double-click would add a node. */
+const insertPoint = (...args: Parameters<typeof nodeUnder>) => {
+  const under = nodeUnder(...args)
+  return under?.kind === "segment" ? under.at : null
+}
 const press = (
   s: VectorScene,
   point: { x: number; y: number },
@@ -549,6 +554,30 @@ test("a double-click would add a node on the segment under it, not on what can b
   expect(
     insertPoint([withHandle], [node("a", 0)], { x: 50, y: 0 }, 6)
   ).toBeNull()
+})
+
+test("under the pointer: a handle, an anchor with none yet, or a segment", () => {
+  const corner = triangle("a")
+  if (corner.geometry.kind !== "path") throw new Error("a path")
+  const [first, ...rest] = corner.geometry.nodes
+  const path: VectorObject = {
+    ...corner,
+    geometry: {
+      ...corner.geometry,
+      nodes: [{ ...first, out: { x: 40, y: 0 } }, ...rest],
+    },
+  }
+  const under = (x: number, y: number, nodes: VectorNode[] = []) =>
+    nodeUnder([path], nodes, { x, y }, 6)?.kind ?? null
+
+  // A handle is there to be taken only while its node's are shown.
+  expect(under(40, 0, [node("a", 0)])).toBe("handle")
+  expect(under(40, 0)).toBe("segment")
+  // An anchor with no handle can have one dragged out of it; one with a
+  // handle of its own cannot, and nothing is added over either.
+  expect(under(100, 0)).toBe("bare")
+  expect(under(0, 0)).toBeNull()
+  expect(under(60, 40)).toBeNull()
 })
 
 test("the path on top is the one a node would be added to", () => {

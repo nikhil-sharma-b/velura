@@ -319,7 +319,7 @@ From the note of the same name on Studio — empty paper (frames 38a–38l, 38o,
 12. Mixed (24k): Mixed value in the panel and the bar; a change sets every selected object.
 13. Empty vector layer (24l): the bar's tip reads "Empty layer, U Draw"; the chips set the next shape. Foundations → "Controls · Vector (ticket 24)" has every state.
 14. Align to canvas (8c, 40g): six 36 px buttons in the style panel, left, centre, right, a 14 px gap, then top, middle, bottom, with tooltips Align left, Align centre, Align right, Align top, Align middle, Align bottom. The selected shapes move together, as one box, to that edge or the middle of the canvas; one undo step.
-15. Keys of the node tool (8d, 40h, 40i), in the key hint pill. Over a segment: "Double-click to add a node". Over a node with no handles: ⇧ Drag out a handle. Over a handle: Ctrl Click to take it back. While a handle is pulled: Ctrl Step by 15°, ⌥ Keep length, and on a cusp ⇧ Mirror.
+15. Keys of the node tool (8d, 40h, 40i), in the key hint pill. Over a segment: "Double-click to add a node". Over a node with no handles: ⇧ Drag out a handle. Over a handle: Ctrl Click to take it back. While a handle is pulled: Ctrl Step by 15°, ⌥ Keep length, and on a cusp ⇧ Mirror; a key that would change nothing is not named (⌥ on a handle only now pulled out, ⇧ on a cusp with no other handle). A node with no handles is lined in vermilion while the pointer is on it (40i).
 16. Count (40j): with two or more nodes selected the bar's tip always counts them ("2 of 3 nodes"); the list names their type when it is the same, or reads Mixed.
 
 ### Filters (09)

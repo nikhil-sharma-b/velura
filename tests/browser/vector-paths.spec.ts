@@ -784,15 +784,16 @@ test("Shift+drag pulls a handle out of a corner; Ctrl+click retracts it, one ste
   await page.mouse.move(box.x + 130, box.y + 20, { steps: 5 })
   const held = () =>
     page.evaluate(() => window.engine.getSnapshot().vectorHandleHeld)
-  // The hint bar names the handle modifiers while one is held.
-  expect(await held()).toBe(true)
+  // The pill names the keys that change the drag: a handle only now pulled
+  // out of a corner has no length to keep, and no other handle to mirror.
+  expect(await held()).toEqual({ keepsLength: false, mirrors: false })
   await page.mouse.up()
   await page.keyboard.up("Shift")
   await page.waitForFunction(
     (n) => window.engine.historyUsage().steps === n + 1,
     before
   )
-  expect(await held()).toBe(false)
+  expect(await held()).toBeNull()
   const pulled = (await path(page))!.geometry
   if (pulled.kind !== "path") throw new Error("A pen path is a path")
   expect(pulled.nodes[1]).toMatchObject({

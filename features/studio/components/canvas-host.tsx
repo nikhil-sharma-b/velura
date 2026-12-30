@@ -17,6 +17,7 @@ import {
   INITIAL_SNAPSHOT,
   isSelectionTool,
   isVectorTool,
+  type NodeUnder,
   type Paper,
   type RemoteIndex,
 } from "@/engine"
@@ -800,8 +801,8 @@ export function CanvasHost({
   }
   const handLayer = findSummary(snapshot.layers, snapshot.activeLayerId)
   const { intoMask, onVectorLayer } = markTarget(snapshot)
-  // The node tool is over a segment, where a double-click adds a node.
-  const [inserting, setInserting] = useState(false)
+  /** What the node tool's pointer is on. */
+  const [nodeUnder, setNodeUnder] = useState<NodeUnder["kind"] | null>(null)
   // It comes with a vector layer, or with its tools wherever they are held.
   const vectorBarUp =
     !isSelectionTool(snapshot.tool) &&
@@ -1091,7 +1092,7 @@ export function CanvasHost({
                 : isSelectionTool(snapshot.tool)
                   ? selectionCursor(snapshot.tool, selectionMode)
                   : isVectorTool(snapshot.tool)
-                    ? inserting && snapshot.tool === "node"
+                    ? nodeUnder === "segment" && snapshot.tool === "node"
                       ? NODE_INSERT_CURSOR
                       : VECTOR_CURSORS[snapshot.tool]
                     : "crosshair",
@@ -1127,7 +1128,7 @@ export function CanvasHost({
                   engine={engine}
                   snapshot={snapshot}
                   canvas={canvasElement}
-                  onInserting={setInserting}
+                  onUnder={setNodeUnder}
                 />
               )}
               <DrawnShape
@@ -1341,6 +1342,7 @@ export function CanvasHost({
                   empty={
                     handLayer?.kind === "vector" && handLayer.objects === 0
                   }
+                  nodeUnder={nodeUnder}
                   runCommand={runCommand}
                 />
               ) : null
