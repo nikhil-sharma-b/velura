@@ -6,6 +6,7 @@ declare global {
   interface Window {
     fakeCloud: ReturnType<Window["createFakeCloud"]>
     sawReadyWhileLoading: boolean
+    sentPreview?: Uint8Array
     releaseReads(failed?: Promise<never>): void
   }
 }
@@ -1806,4 +1807,197 @@ test("a clear behind a reading wand click reaches the account as the canvas is l
   await gone(page)
 
   expect((await account(page)).tiles).not.toEqual(before)
+})
+
+/* 67: what is only being previewed as the canvas is left. */
+
+/**
+ * A red square at (90..110, 50..70) in the account, with a stroke along y = 20
+ * still owed to it, and every preview the account is sent kept.
+ */
+async function placedAndOwed(page: Page, documentId: string) {
+  const origin = await openWithCloud(page, documentId)
+  await page.evaluate(
+    async ([id, width, height]) => {
+      window.engine.dispose()
+      window.remountEngine({
+        persistence: { documentId: id as string },
+        cloud: {
+          remote: window.fakeCloud.remote,
+          idleMs: 60_000,
+          onPreview: ({ bytes }) => (window.sentPreview = bytes),
+        },
+      })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize" })
+      await window.engine.dispatch({ type: "setStabilization", strength: 0 })
+      await window.engine.dispatch({ type: "setBrush", radius: 6 })
+      const red = new Uint8ClampedArray(20 * 20 * 4)
+      for (let at = 0; at < red.length; at += 4) red.set([255, 0, 0, 255], at)
+      await window.engine.dispatch({
+        type: "placeImage",
+        image: { width: 20, height: 20, pixels: red },
+      })
+      await window.engine.save()
+    },
+    [documentId, WIDTH, HEIGHT] as const
+  )
+  const imageId = await activeLayerId(page)
+  await page.evaluate(() => window.engine.dispatch({ type: "addLayer" }))
+  await paint(page, origin, 20)
+  return { imageId, paintId: await activeLayerId(page) }
+}
+
+/** What the preview the account was last sent shows at each point. */
+const previewInk = (page: Page, points: { x: number; y: number }[]) =>
+  page.evaluate(async (points) => {
+    const picture = await createImageBitmap(
+      new Blob([window.sentPreview!.slice()])
+    )
+    const context = new OffscreenCanvas(
+      picture.width,
+      picture.height
+    ).getContext("2d")!
+    context.drawImage(picture, 0, 0)
+    return points.map(({ x, y }) => {
+      const [red, green] = context.getImageData(x, y, 1, 1).data
+      if (green! > 200) return "paper"
+      return red! > 200 ? "red" : "black"
+    })
+  }, points)
+
+/** Where the account says the placed picture is. */
+const sentPlacement = (page: Page, id: string) =>
+  page.evaluate(async (id) => {
+    const { structure } = await window.fakeCloud.remote.documentMeta()
+    return structure!.layers.find((layer) => layer.id === id)!.placed!.placement
+  }, id)
+
+/** Picks the picture up and moves it 50 px right, without putting it down. */
+const moveImage = (page: Page, id: string) =>
+  page.evaluate(async (id) => {
+    await window.engine.dispatch({ type: "beginImageTransform", id })
+    const from = window.engine.getSnapshot().imageTransform!.placement
+    await window.engine.dispatch({
+      type: "adjustImageTransform",
+      placement: { ...from, x: from.x + 50 },
+    })
+  }, id)
+
+/** Where the square was placed, and where the move takes it. */
+const PUT = { x: 100, y: 60 }
+const TAKEN = { x: 150, y: 60 }
+
+test("an image being moved as the canvas is left is sent where it was picked up", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const { imageId } = await placedAndOwed(page, documentId)
+  await moveImage(page, imageId)
+  await page.evaluate(() => window.engine.dispose())
+  await gone(page)
+
+  expect(await sentPlacement(page, imageId)).toMatchObject(PUT)
+  expect(await previewInk(page, [PUT, TAKEN])).toEqual(["red", "paper"])
+  expect(await reopenedInk(page, documentId, PUT)).toEqual(["red", "red"])
+})
+
+test("an image put down behind a reading wand as the canvas is left stays put down", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const { imageId } = await placedAndOwed(page, documentId)
+  await moveImage(page, imageId)
+  await page.evaluate(
+    (commands) => {
+      for (const command of commands) void window.engine.dispatch(command)
+      window.engine.dispose()
+    },
+    [wandAt({ x: 5, y: 110 }), { type: "commitImageTransform" as const }]
+  )
+  await gone(page)
+
+  expect(await sentPlacement(page, imageId)).toMatchObject(TAKEN)
+  expect(await previewInk(page, [PUT, TAKEN])).toEqual(["paper", "red"])
+  expect(await reopenedInk(page, documentId, TAKEN)).toEqual(["red", "red"])
+})
+
+test("a painted layer being moved as the canvas is left is pictured where it was", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const { paintId } = await placedAndOwed(page, documentId)
+  await page.evaluate(async (id) => {
+    await window.engine.dispatch({ type: "beginLayerTransform", id })
+    const from = window.engine.getSnapshot().layerTransform!.placement
+    await window.engine.dispatch({
+      type: "adjustLayerTransform",
+      placement: { ...from, x: from.x + 100 },
+    })
+  }, paintId)
+  await page.evaluate(() => window.engine.dispose())
+  await gone(page)
+
+  const points = [
+    { x: 20, y: 20 },
+    { x: 120, y: 20 },
+  ]
+  expect(await previewInk(page, points)).toEqual(["black", "paper"])
+})
+
+test("a filter still open as the canvas is left is not in the picture sent", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const { paintId } = await placedAndOwed(page, documentId)
+  await page.evaluate(async (id) => {
+    await window.engine.dispatch({ type: "beginFilter", id, kind: "hsl" })
+    await window.engine.dispatch({
+      type: "previewFilter",
+      filter: { kind: "hsl", hue: 0, saturation: 0, lightness: 100 },
+    })
+  }, paintId)
+  await page.evaluate(() => window.engine.dispose())
+  await gone(page)
+
+  expect(await previewInk(page, [{ x: 20, y: 20 }])).toEqual(["black"])
+})
+
+test("an image being moved when the graphics device is lost is let go", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const request = GPUAdapter.prototype.requestDevice
+    GPUAdapter.prototype.requestDevice = async function (...args) {
+      const device = await request.apply(this, args)
+      Object.assign(window, { loseDevice: () => device.destroy() })
+      return device
+    }
+  })
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  const documentId = newId()
+  const { imageId } = await placedAndOwed(page, documentId)
+  await moveImage(page, imageId)
+
+  await page.evaluate(() =>
+    (window as unknown as { loseDevice(): void }).loseDevice()
+  )
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.engine.getSnapshot().imageTransform === null)
+    )
+    .toBe(true)
+  await page.evaluate(() => window.engine.dispose())
+  await gone(page)
+
+  expect(errors).toEqual([])
+  // This device kept the picture where it was picked up.
+  await reopenSized(page, documentId, false)
+  expect(await inkAt(page, [PUT, TAKEN])).toEqual(["red", "paper"])
 })

@@ -4,9 +4,9 @@
 
 **Blocked by:** 66 (work done just before leaving)
 
-**Status:** ready-for-agent
+**Status:** done: branch `app-redesign-code/leaving-during-an-image-transform`
 
-- [ ] After leaving mid-transform, the placement in the account is the one the image was picked up at, as on this device
+- [x] After leaving mid-transform, the placement in the account is the one the image was picked up at, as on this device
 
 ## Notes
 
@@ -16,3 +16,17 @@ image, save, `beginImageTransform`, `adjustImageTransform` 50 px to the right,
 of the old one. `structureForSave` in `engine/index.ts` puts the placement back
 only while `imageTransform` is set, and `dispose` clears it before anything is
 sent. It takes something owed to the account to be sent at all.
+
+## Decisions
+
+- A transform still open is cancelled, not committed, as the canvas is left, and
+  the picture is drawn back before the last picture for the library is made.
+- That happens after the commands under way, so a `commitImageTransform` still
+  waiting behind a wand click is kept. It was dropped before, with the new
+  placement sent and the old pixels.
+- A painted layer still being moved and a filter still open are put back the
+  same way: their previews were in the picture sent.
+- A lost graphics device now closes an open transform. Its preview went with the
+  device, and cancelling it later would have thrown in `dispose`.
+- Tried only in the headless harness (software GPU).
+- A save made while the canvas stays open can still picture a preview: 68.
