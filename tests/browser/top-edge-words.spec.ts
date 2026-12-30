@@ -94,16 +94,29 @@ test("signed out, the top edge says where the painting is, with a way to sign in
 
 test("the painting on its way open says it too, in the same places", async ({
   page,
+  context,
 }) => {
+  // Against the studio once open, as text is as wide as the platform draws it.
+  const places = async (of: Page) => [
+    await box(words(of)),
+    await box(signIn(of)),
+    await box(pin(of)),
+  ]
+  await openStudio(page)
+  await reveal(page)
+  const open = await places(page)
+
+  const held = await context.newPage()
   // The graphics card never answers, so the painting stays on its way.
-  await page.addInitScript(() => {
+  await held.addInitScript(() => {
     navigator.gpu.requestAdapter = () => new Promise(() => {})
   })
-  await page.goto("/")
-  const opening = page.getByTestId("opening-screen")
-  await expect(opening).toContainText("On this device only")
-  await expect(signIn(page)).toHaveAttribute("href", "/signin")
-  expect((await box(words(page))).x).toBe(132)
+  await held.goto("/")
+  await expect(held.getByTestId("opening-screen")).toContainText(
+    "On this device only"
+  )
+  await expect(signIn(held)).toHaveAttribute("href", "/signin")
+  expect(await places(held)).toEqual(open)
 })
 
 test("signed in, there is nothing to say", async ({ page }) => {
