@@ -88,6 +88,7 @@ import { useVersionHistory } from "../lib/use-version-history"
 import type { VectorBrushStore } from "../lib/vector-brush-store"
 import { BottomEdge } from "./bottom-edge"
 import { BrushEditorPanel } from "./brush-editor-panel"
+import { VectorBrushEditorPanel } from "./vector-brush-editor-panel"
 import {
   ConfirmLayerDialog,
   type LayerConfirmation,
@@ -1351,15 +1352,28 @@ export function CanvasHost({
               ref={brushPanel}
               className="pointer-events-auto absolute top-7 right-7 bottom-23 flex w-90 max-w-[calc(50vw-2.5rem)] animate-in flex-col rounded-xl raised duration-popover-in ease-appear fade-in-0 slide-in-from-bottom-2"
             >
-              <BrushEditorPanel
-                engine={engine}
-                snapshot={snapshot}
-                library={library}
-                brushStore={brushStore}
-                inHand={inHand}
-                onClose={closeBrushEditor}
-                onEscape={closeInFront}
-              />
+              {/* The one the bottom edge shows, so that what is edited is
+                  what is named there. */}
+              {snapshot.tool === "pressure" || onVectorLayer ? (
+                <VectorBrushEditorPanel
+                  engine={engine}
+                  snapshot={snapshot}
+                  library={vectorBrushLibrary}
+                  store={vectorBrushStore}
+                  onClose={closeBrushEditor}
+                  onEscape={closeInFront}
+                />
+              ) : (
+                <BrushEditorPanel
+                  engine={engine}
+                  snapshot={snapshot}
+                  library={library}
+                  brushStore={brushStore}
+                  inHand={inHand}
+                  onClose={closeBrushEditor}
+                  onEscape={closeInFront}
+                />
+              )}
             </aside>
           )}
           {imageOverCanvas && (

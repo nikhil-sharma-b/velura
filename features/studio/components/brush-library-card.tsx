@@ -33,8 +33,6 @@ export type CardActions = {
   rename(name: string | null): void
   move(set: string): void
   remove(): void
-  /** Only a vector brush is edited from here. */
-  edit?: () => void
 }
 
 /**
@@ -187,13 +185,6 @@ export function LibraryCard<Kind extends Brush | VectorBrush>({
                   >
                     Rename
                   </DropdownMenuItem>
-                  {actions.edit && (
-                    <DropdownMenuItem
-                      onSelect={() => (next.current = actions.edit ?? null)}
-                    >
-                      Edit…
-                    </DropdownMenuItem>
-                  )}
                   {targets.length === 0 ? (
                     <DropdownMenuItem
                       disabled

@@ -37,11 +37,10 @@ import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
-import { DEFAULT_BRUSH_SET, normaliseSetName } from "@/convex/lib/brush"
+import { normaliseSetName } from "@/convex/lib/brush"
 import type { Brush } from "@/engine/brush/brush"
 import {
   ART_BRUSH_KINDS,
-  type ArtBrush,
   type ArtBrushKind,
   type VectorBrush,
 } from "@/engine/brush/vector-brush"
@@ -87,7 +86,6 @@ import type {
 import { LibraryCard } from "./brush-library-card"
 import { AdaptOption, LibrarySets, NewSet } from "./brush-library-sets"
 import { ImportProgress, ImportReport } from "./import-report"
-import { VectorBrushEditor, type VectorBrushDraft } from "./vector-brush-editor"
 
 /** Which of the two libraries is showing. */
 export type LibraryKind = "paint" | "vector"
@@ -133,8 +131,11 @@ export type BrushLibraryProps = {
     /** Shapes are selected, to be made into a brush or given one. */
     canApply: boolean
     apply(brush: VectorBrush): void
-    /** Throws when the shapes cannot make one. */
-    makeArt(kind: ArtBrushKind): ArtBrush
+    /**
+     * Makes a brush of the selected shapes and takes it to the editor, to be
+     * looked at before it is saved. Throws when the shapes cannot make one.
+     */
+    make(kind: ArtBrushKind): void
   }
 }
 
@@ -220,10 +221,6 @@ export function BrushLibrary(props: BrushLibraryProps) {
     [vector.library.brushes]
   )
 
-  const [draft, setDraft] = useState<VectorBrushDraft | null>(null)
-  const editVector = (id: string | null, brush: VectorBrush) =>
-    setDraft({ id, brush: structuredClone(brush) })
-
   return (
     <>
       {/* One element for both, so that the switch between them stays the one
@@ -234,13 +231,13 @@ export function BrushLibrary(props: BrushLibraryProps) {
           {...vector}
           {...shared}
           shelf={vectorShelf}
-          edit={editVector}
           foot={
             vector.canApply && (
               <SelectionBar
                 onMake={(art) => {
                   try {
-                    editVector(null, vector.makeArt(art))
+                    vector.make(art)
+                    onClose()
                   } catch (error) {
                     toast.error(
                       error instanceof Error
@@ -260,19 +257,6 @@ export function BrushLibrary(props: BrushLibraryProps) {
       ) : (
         <LibrarySheet key={visit} {...paint} {...shared} shelf={paintShelf} />
       )}
-      <VectorBrushEditor
-        draft={draft}
-        onChange={setDraft}
-        onSave={async ({ id, brush }) => {
-          if (id) await vector.store.update(id, brush)
-          const saved =
-            id ??
-            (await vector.store.save(brush.name, DEFAULT_BRUSH_SET, brush))
-          setDraft(null)
-          vector.pick({ ...brush, id: saved })
-          onClose()
-        }}
-      />
     </>
   )
 }
@@ -295,7 +279,6 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
   current,
   pick,
   hold,
-  edit,
   foot,
 }: Hand<Kind> & {
   open: boolean
@@ -312,7 +295,6 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
   library: LibraryState<Kind>
   store: LibraryStore<Kind>
   shelf: readonly BrushSet<Kind>[]
-  edit?: (id: string, brush: Kind) => void
   /** Under the cards, whichever set is open. */
   foot?: ReactNode
 }) {
@@ -439,7 +421,6 @@ function LibrarySheet<Kind extends Brush | VectorBrush>({
           void attempt(() => store.move(entry.id, set, library.brushes.length))
         },
         remove: () => setDeleting(entry),
-        ...(edit && { edit: () => edit(entry.id, entry.brush) }),
       }}
       // A place among what a search found, or among favourites, is none in
       // the set.

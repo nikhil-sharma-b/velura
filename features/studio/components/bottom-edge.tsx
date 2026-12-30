@@ -75,6 +75,7 @@ export function BottomEdge({
           onVectorLayer={onVectorLayer}
           open={open}
           setOpen={setOpen}
+          onEditBrush={onEditBrush}
           {...brushes}
         />
         <div className="relative mr-6 ml-4">

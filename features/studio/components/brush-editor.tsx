@@ -1,16 +1,10 @@
 "use client"
 
-import {
-  ArrowCounterClockwiseIcon,
-  PlusIcon,
-  XIcon,
-} from "@phosphor-icons/react"
-import { type ReactNode, useCallback, useId, useState } from "react"
+import { PlusIcon } from "@phosphor-icons/react"
+import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ChangedDot } from "@/components/ui/changed-dot"
-import { IconButton } from "@/components/ui/icon-button"
-import { Kbd } from "@/components/ui/kbd"
 import { Segmented } from "@/components/ui/segmented"
 import {
   Select,
@@ -19,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   type Brush,
   type BrushBlot,
@@ -58,7 +52,14 @@ import {
   SOURCES,
   TARGET_LABELS,
 } from "./brush-mappings"
-import { BrushPreview } from "./brush-preview"
+import {
+  BrushSheet,
+  Hint,
+  SheetBody,
+  SheetFooter,
+  SheetPreview,
+} from "./brush-sheet"
+import { ChoiceSetting } from "./choice-setting"
 import { SettingLabel, SHEET_SELECT } from "./setting-label"
 import { SliderSetting } from "./slider-setting"
 import {
@@ -77,12 +78,6 @@ const TABS = [
   ["rendering", "Rendering"],
   ["dynamics", "Dynamics"],
 ] as const
-
-/** A Save that is off, as the editor's frames fill it. */
-const UNSAVABLE = "aria-disabled:bg-ink/6"
-
-/** Why there is nothing to save or to reset. */
-const UNCHANGED = "Nothing has changed yet"
 
 /** A setting from none to all of something, read in per cent. */
 const SHARE = { min: 0, max: 1, step: 0.01, scale: 100, unit: "%" } as const
@@ -123,79 +118,6 @@ const PAINT_SUMMARIES: Record<Paint | "blender", string> = {
   blender: "Drags the paint under it and lays none",
   fluid: "Lays water and pigment that run until they dry",
   blot: "Lifts water and pigment out of a wet wash",
-}
-
-type Choice<T extends string> = Readonly<{
-  value: T
-  label: string
-  /** What choosing it does, under its name in the list and after it once chosen. */
-  detail?: string
-}>
-
-/** A setting that is one of a few named things. */
-function ChoiceSetting<T extends string>({
-  label,
-  name = label,
-  value,
-  choices,
-  changed,
-  disabled,
-  onChange,
-}: {
-  label: string
-  /** What it is called where the label says too little. */
-  name?: string
-  value: T
-  choices: readonly Choice<T>[]
-  changed: boolean
-  disabled?: boolean
-  onChange(value: T): void
-}) {
-  const chosen = choices.find((choice) => choice.value === value)
-  return (
-    <div className="space-y-2">
-      <SettingLabel label={label} changed={changed} />
-      <Select
-        disabled={disabled}
-        value={value}
-        onValueChange={(next) => onChange(next as T)}
-      >
-        <SelectTrigger className={SHEET_SELECT} aria-label={name}>
-          <SelectValue>
-            {[chosen?.label, chosen?.detail].filter(Boolean).join(" — ")}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {choices.map((choice) => (
-            <SelectItem key={choice.value} value={choice.value}>
-              <span className="flex flex-col py-1.5">
-                {choice.label}
-                {choice.detail && (
-                  <span className="text-meta text-ink-2">
-                    {choice.detail[0].toUpperCase() + choice.detail.slice(1)}
-                  </span>
-                )}
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  )
-}
-
-/** What says how a tab's settings work, in one line where it is `short`. */
-function Hint({ short, children }: { short?: boolean; children: ReactNode }) {
-  return (
-    <p
-      className={cn(
-        "text-meta text-ink-2",
-        short ? "leading-[15px]" : "leading-normal"
-      )}
-    >
-      {children}
-    </p>
-  )
 }
 
 /** How many frames a tip has to choose between. */
@@ -326,24 +248,6 @@ export function BrushEditor({
   if (!waiting && drawn !== brush.id) setDrawn(brush.id)
   /** The mapping open under Dynamics, kept while another tab is looked at. */
   const [openMapping, setOpenMapping] = useState(0)
-  const [saving, setSaving] = useState<"over" | "new" | null>(null)
-  const keep = (how: "over" | "new") => {
-    setSaving(how)
-    void (how === "over" ? onSave() : onSaveAsNew()).finally(() =>
-      setSaving(null)
-    )
-  }
-  /** For either Save, which keeps its focus once there is nothing to save. */
-  const saveButton = (how: "over" | "new") => ({
-    busy: saving === how && "Saving…",
-    // While the other is at work it is held back without a word: the brush did
-    // change, and the wait is a short one.
-    "aria-disabled": saving !== null,
-    disabled: !edited,
-    reason: UNCHANGED,
-    onClick: () => keep(how),
-  })
-
   /**
    * The wet setting a brush had when it was made fluid or a blot. It is one of
    * them at a time (D42), so either takes wet off the brush; it is kept here,
@@ -412,46 +316,14 @@ export function BrushEditor({
   const tooth = grain ?? NEW_GRAIN
 
   return (
-    <section
-      aria-label="Brush editor"
-      className="flex min-h-0 flex-1 flex-col px-5 pt-5 pb-4"
-      onKeyDown={(event) => {
-        // Only a key pressed in the editor itself: a select's list is portaled
-        // out of it and dismisses itself on Escape without closing the editor.
-        if (
-          event.key !== "Escape" ||
-          !event.currentTarget.contains(event.target as Node)
-        )
-          return
-        event.preventDefault()
-        onEscape()
-      }}
+    <BrushSheet
+      name={brush.name}
+      origin={origin}
+      edited={edited}
+      onClose={onClose}
+      onEscape={onEscape}
     >
-      <header className="flex h-7 shrink-0 items-center gap-2 text-body">
-        <h2 className="truncate font-medium">{brush.name}</h2>
-        <span
-          role="status"
-          data-testid="brush-standing"
-          className="shrink-0 text-ink-2"
-        >
-          {[origin === "builtin" && "Built-in", edited && "Edited"]
-            .filter(Boolean)
-            .join(" · ")}
-        </span>
-        <IconButton
-          label="Close brush editor"
-          shortcut={<Kbd>Esc</Kbd>}
-          side="left"
-          size="icon-sm"
-          onClick={onClose}
-          className="ml-auto"
-        >
-          <XIcon className="size-5" />
-        </IconButton>
-      </header>
-      <div className="mt-4 h-24 shrink-0 rounded-lg border border-hairline bg-paper px-3.5 py-[11px] text-ink">
-        <BrushPreview brush={brush} waiting={waiting} className="size-full" />
-      </div>
+      <SheetPreview brush={brush} waiting={waiting} />
       <Tabs defaultValue="shape" className="mt-4 min-h-0 flex-1 gap-0">
         {/* Six tabs do not fit the sheet's width in one row: two rows of
             three keep every name whole rather than scrolling it. */}
@@ -463,7 +335,7 @@ export function BrushEditor({
           ))}
         </TabsList>
 
-        <Body tab="shape">
+        <SheetBody tab="shape">
           <TextureSelect
             {...textureSelect}
             label="Tip"
@@ -568,9 +440,9 @@ export function BrushEditor({
               ))}
             </SelectContent>
           </Select>
-        </Body>
+        </SheetBody>
 
-        <Body tab="scatter">
+        <SheetBody tab="scatter">
           {legacyScatter.length > 0 && (
             <div
               role="status"
@@ -633,9 +505,9 @@ export function BrushEditor({
             How far each dab may be thrown off the path, in dab radii. A Scatter
             mapping under Dynamics scales it per dab.
           </Hint>
-        </Body>
+        </SheetBody>
 
-        <Body tab="colour">
+        <SheetBody tab="colour">
           {(["hue", "saturation", "lightness"] as const).map((target) => {
             const label = TARGET_LABELS[target]
             const inputs = dynamics
@@ -701,9 +573,9 @@ export function BrushEditor({
             and lightness, scaled here. Randomness gives jitter; pressure or
             stroke progress give a shift the hand controls.
           </Hint>
-        </Body>
+        </SheetBody>
 
-        <Body tab="grain">
+        <SheetBody tab="grain">
           <TextureSelect
             {...textureSelect}
             label="Paper"
@@ -753,9 +625,9 @@ export function BrushEditor({
               grain && apply({ grain: { ...grain, movement } })
             }
           />
-        </Body>
+        </SheetBody>
 
-        <Body tab="rendering">
+        <SheetBody tab="rendering">
           <div className="space-y-2">
             <SettingLabel label="Paint" changed={changed("paint")} />
             <Segmented
@@ -824,12 +696,12 @@ export function BrushEditor({
                 {
                   value: "coverage",
                   label: "Coverage",
-                  detail: "a crossing stays flat",
+                  detail: "A crossing stays flat",
                 },
                 {
                   value: "buildup",
                   label: "Buildup",
-                  detail: "a crossing darkens",
+                  detail: "A crossing darkens",
                 },
               ]}
               onChange={(accumulation) =>
@@ -867,9 +739,9 @@ export function BrushEditor({
                 "Blender: lays nothing, drags what is there. Pickup sets how hard. Above zero, flow trades with a load of its own instead, and a low flow barely marks."}
             </p>
           </div>
-        </Body>
+        </SheetBody>
 
-        <Body tab="dynamics">
+        <SheetBody tab="dynamics">
           <BrushMappings
             mappings={dynamics}
             saved={saved.dynamics}
@@ -879,87 +751,19 @@ export function BrushEditor({
             onOpen={setOpenMapping}
             onChange={(next) => apply({ dynamics: next })}
           />
-        </Body>
+        </SheetBody>
       </Tabs>
 
-      {/* Edits are already on the brush in the hand; what Save changes is the
-          brush they are measured against, and Reset is the way back to it. All
-          are off until the working brush has moved, and hold on to the focus,
-          so that Escape still closes the editor from them. */}
-      <footer className="mt-4 flex shrink-0 items-center gap-2 border-t border-hairline pt-3.5">
-        <IconButton
-          label="Reset to saved"
-          disabled={!edited || saving !== null}
-          reason={!edited && UNCHANGED}
-          onClick={() => {
-            setImportProblem(null)
-            put(saved)
-          }}
-          className="mr-auto"
-        >
-          <ArrowCounterClockwiseIcon />
-        </IconButton>
-        <Button
-          variant={origin === "own" ? "outline" : "default"}
-          className={cn(
-            origin === "own" ? "px-3" : "px-[11px]",
-            origin !== "own" && UNSAVABLE
-          )}
-          {...saveButton("new")}
-        >
-          Save as new
-        </Button>
-        {origin === "own" && (
-          <Button
-            className={cn("px-[13px]", UNSAVABLE)}
-            {...saveButton("over")}
-          >
-            Save
-          </Button>
-        )}
-      </footer>
-    </section>
-  )
-}
-
-/**
- * What is under the tabs, scrolling on its own between them and the footer. It
- * runs to the sheet's edge, so that its scrollbar is there and the ring round
- * a control in it is never cut off. The rows are 20 apart to the eye: a slider's
- * is 2 higher than the words in it, and is moved up by that.
- *
- * While there is more of it below, the foot fades, and what the keyboard goes
- * to is brought clear of that.
- */
-function Body({ tab, children }: { tab: string; children: ReactNode }) {
-  const [more, setMore] = useState(false)
-  /** Watches the last of it, which is only there while the tab is open. */
-  const watch = useCallback((last: HTMLDivElement | null) => {
-    if (!last) return
-    const seen = new IntersectionObserver(
-      (entries) => setMore(!entries.at(-1)!.isIntersecting),
-      { root: last.parentElement }
-    )
-    seen.observe(last)
-    return () => seen.disconnect()
-  }, [])
-  return (
-    <TabsContent value={tab} className="relative -mx-5 mt-4 min-h-0">
-      <div className="scroll-rounded scroll-slim h-full scroll-pb-8 overflow-y-auto overscroll-contain py-1 pr-2.5 pl-5 [scrollbar-gutter:stable]">
-        {/* A slider that does nothing is a bare rail with its knob (20m). */}
-        <div className="space-y-5 [&_[data-slot=slider-range][data-disabled]]:hidden [&_[data-slot=slider-setting]]:-mt-0.5 [&_[data-slot=slider-thumb][data-disabled]]:bg-paper">
-          {children}
-        </div>
-        <div ref={watch} aria-hidden className="-mt-px h-px" />
-      </div>
-      <div
-        aria-hidden
-        data-testid="more-below"
-        className={cn(
-          "pointer-events-none absolute right-2.5 bottom-0 left-0 h-8 bg-linear-to-b from-paper-raised/0 to-paper-raised transition-opacity duration-tooltip ease-appear",
-          !more && "opacity-0"
-        )}
+      <SheetFooter
+        origin={origin}
+        edited={edited}
+        onReset={() => {
+          setImportProblem(null)
+          put(saved)
+        }}
+        onSave={onSave}
+        onSaveAsNew={onSaveAsNew}
       />
-    </TabsContent>
+    </BrushSheet>
   )
 }
