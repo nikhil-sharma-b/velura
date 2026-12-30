@@ -1619,3 +1619,191 @@ for (const by of ["command", "pen"] as const)
       .toBe(false)
     expect(await inkAt(page, [ABOVE])).toEqual(["red"])
   })
+
+/* 66: what was done just before leaving. */
+
+/** Waits for the engine that was left to have let go of everything. */
+const gone = (page: Page) =>
+  expect
+    .poll(
+      () =>
+        page.workers().filter((worker) => worker.url().includes("tile-worker"))
+          .length
+    )
+    .toBe(0)
+
+/** Opens the 200 by 120 document again, with the canvas sized to show it. */
+async function reopenSized(page: Page, documentId: string, account: boolean) {
+  await page.evaluate(
+    async ([id, account, width, height]) => {
+      window.remountEngine({
+        persistence: { documentId: id as string },
+        ...(account
+          ? { cloud: { remote: window.fakeCloud.remote, idleMs: 60_000 } }
+          : {}),
+      })
+      await window.engine.dispatch({
+        type: "resize",
+        width: width as number,
+        height: height as number,
+        devicePixelRatio: 1,
+      })
+      await window.engine.dispatch({ type: "initialize" })
+    },
+    [documentId, account, WIDTH, HEIGHT] as const
+  )
+  await page.waitForFunction(() => !window.engine.getSnapshot().loading)
+}
+
+/**
+ * What a point shows on reopening: first what this device saved, then what
+ * the account was sent, with this device's own copy forgotten.
+ */
+async function reopenedInk(
+  page: Page,
+  documentId: string,
+  point: { x: number; y: number }
+) {
+  await reopenSized(page, documentId, false)
+  const [here] = await inkAt(page, [point])
+  await page.evaluate(() => window.engine.dispose())
+  await gone(page)
+  await page.evaluate(async (id) => {
+    const root = await navigator.storage.getDirectory()
+    const dir = await root.getDirectoryHandle("velura")
+    await dir.removeEntry(encodeURIComponent(`documents/${id}`))
+  }, documentId)
+  await reopenSized(page, documentId, true)
+  const [sent] = await inkAt(page, [point])
+  return [here, sent]
+}
+
+/**
+ * Leaves in the turn the pen next lifts: heard after the engine, and before
+ * the frame that would have landed what was drawn.
+ */
+const leaveAsThePenLifts = (page: Page) =>
+  page.evaluate(() => {
+    document
+      .querySelector("canvas")!
+      .addEventListener("pointerup", () => window.engine.dispose(), {
+        once: true,
+      })
+  })
+
+async function dragThenLeave(page: Page, origin: { x: number; y: number }) {
+  await page.mouse.move(origin.x + 10, origin.y + 40)
+  await page.mouse.down()
+  await page.mouse.move(origin.x + 60, origin.y + 80, { steps: 20 })
+  await leaveAsThePenLifts(page)
+  await page.mouse.up()
+  await gone(page)
+}
+
+test("a stroke lifted just before leaving is saved and sent", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  await dragThenLeave(page, origin)
+
+  expect(await reopenedInk(page, documentId, { x: 35, y: 60 })).toEqual([
+    "black",
+    "black",
+  ])
+})
+
+test("a shape let go just before leaving is saved and sent", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  await page.evaluate(async () => {
+    await window.engine.dispatch({ type: "addVectorLayer" })
+    await window.engine.dispatch({ type: "setTool", tool: "rectangle" })
+  })
+  await dragThenLeave(page, origin)
+
+  // Inside the box, and off its diagonal, so it is no stroke.
+  expect(await reopenedInk(page, documentId, { x: 50, y: 50 })).toEqual([
+    "black",
+    "black",
+  ])
+})
+
+test("a clear followed at once by leaving is saved and sent", async ({
+  page,
+}) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  const documentId = newId()
+  const origin = await openWithCloud(page, documentId)
+  await paint(page, origin, 40)
+  await page.evaluate(() => window.engine.save())
+  expect((await account(page)).tiles).not.toEqual([])
+  const painted = { x: 20, y: 40 }
+  expect(await inkAt(page, [painted])).toEqual(["black"])
+
+  await page.evaluate(
+    (id) => {
+      void window.engine.dispatch({ type: "clearLayer", id })
+      window.engine.dispose()
+    },
+    await activeLayerId(page)
+  )
+  await gone(page)
+
+  expect(errors).toEqual([])
+  expect(await reopenedInk(page, documentId, painted)).toEqual([
+    "paper",
+    "paper",
+  ])
+})
+
+test("a picture placed just before leaving is saved and sent", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await openWithCloud(page, documentId)
+  await page.evaluate(() => {
+    const red = new Uint8ClampedArray(20 * 20 * 4)
+    for (let at = 0; at < red.length; at += 4) red.set([255, 0, 0, 255], at)
+    // Encoded into a file before it is recorded, which is a wait of its own.
+    void window.engine.dispatch({
+      type: "placeImage",
+      image: { width: 20, height: 20, pixels: red },
+    })
+    window.engine.dispose()
+  })
+  await gone(page)
+
+  expect(await reopenedInk(page, documentId, { x: 100, y: 60 })).toEqual([
+    "red",
+    "red",
+  ])
+})
+
+test("a clear behind a reading wand click reaches the account as the canvas is left", async ({
+  page,
+}) => {
+  const documentId = newId()
+  await reopenOverStored(page, documentId)
+  await loadTheRest(page)
+  // Nothing else is owed to the account.
+  expect(await syncStatus(page)).toBe("fully-synced")
+  const before = (await account(page)).tiles
+
+  await page.evaluate(
+    (commands) => {
+      for (const command of commands) void window.engine.dispatch(command)
+      window.engine.dispose()
+    },
+    [
+      wandAt(BESIDE),
+      { type: "clearLayer" as const, id: await activeLayerId(page) },
+    ]
+  )
+  await gone(page)
+
+  expect((await account(page)).tiles).not.toEqual(before)
+})

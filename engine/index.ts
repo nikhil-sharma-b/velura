@@ -2205,6 +2205,11 @@ export function createEngine(
   let landingWait: Promise<void> | undefined
   /** Set while a command that waited is being handed back to `dispatch`. */
   let takingTurn = false
+  /**
+   * Commands under way, which leaving waits for (66): some record only after
+   * a wait of their own, such as wet paint drying.
+   */
+  const underWay = new Set<Promise<void>>()
   /** Moves on as what waits is let go. */
   let penGeneration = 0
   /** The surface waited on, whose tiles are loaded first. */
@@ -10426,14 +10431,24 @@ export function createEngine(
     dispose() {
       if (disposed) return
       cancelVectorTransform()
+      // A stroke just lifted, or a gesture just let go, is a frame from
+      // landing, and leaving does not wait for that frame (66). A press held
+      // behind a wait (60) is lifted too: the pen can send it nothing more.
+      heldPresses.lift()
+      if (snapshot.status === "ready") {
+        landEndedShapeDrag()
+        if (vectorErase?.ended) drawVectorErase()
+        landEndedMarquee()
+        landLiftedStroke()
+      }
       // Wet paint does not outlive the canvas (D42): it dries into its layer
       // while there is still a device to dry it on.
-      const dried = !!wetTargetId
-      if (dried) dryFluid()
+      if (wetTargetId) dryFluid()
       disposed = true
-      // A command still waiting goes by what is selected (62), which `release`
-      // lets go of once it has been run.
-      if (!penWait) stopSelection()
+      // The ants stop. What is selected is kept until `release`: a command
+      // still to run goes by it (62).
+      if (antsTimer) clearInterval(antsTimer)
+      antsTimer = undefined
       stopFluidClock()
       thumbnails.dispose()
       thumbnailViews.clear()
@@ -10462,38 +10477,36 @@ export function createEngine(
       // would otherwise cancel the idle flush that had not fired yet, or tear
       // the device out from under one mid-preview, leaving the cloud without
       // the latest strokes and the library without a picture of them. The
-      // runtime is kept just long enough to finish that flush; nothing is
-      // shown from it meanwhile, and the canvas is free for another engine.
-      // Paint dried just now is a step still being read back. The runtime is
-      // kept for that too, until the save its commit queues has finished.
+      // runtime is kept just long enough to record what was done, save it and
+      // send it; nothing is shown from it meanwhile, and the canvas is free
+      // for another engine.
       const sync = cloudSync
-      const unsent =
-        sync &&
-        (sync.status() === "syncing" ||
-          dried ||
-          (committedSinceOpen && sync.status() !== "fully-synced"))
-      const saving = dried && restored && !restoreOnTrial()
-      const flushing =
-        restored && unsent && !restoreOnTrial() && !snapshot.loading
-      // A stroke still waiting for its tiles is landed and kept (60). The pen
-      // can send it nothing more, and one just lifted may yet have to wait.
-      heldPresses.lift()
-      if (pendingTiles.size > 0) landLiftedStroke()
       const late = penWait
-      if (saving || flushing || late) {
+      if ((history && restored) || late || underWay.size > 0) {
         if (frame !== undefined) cancelAnimationFrame(frame)
         frame = undefined
         context?.unconfigure()
         context = null
         void (async () => {
           await late
+          while (underWay.size > 0) await Promise.allSettled(underWay)
           // A wet brush's held press laid paint that has to dry to be kept.
-          if (late && wetTargetId) dryFluid()
+          if (wetTargetId) dryFluid()
           await history?.settle()
-          if (saving || late) await persistence?.settle()
-          if (flushing) {
+          await persistence?.settle()
+          // Only now is it known what the account is owed: a step still being
+          // recorded, or a command behind a wand click, counts too (66). A
+          // document not all loaded, or a version on trial, is not sent.
+          if (
+            sync &&
+            restored &&
+            !restoreOnTrial() &&
+            !snapshot.loading &&
+            (sync.status() === "syncing" ||
+              (committedSinceOpen && sync.status() !== "fully-synced"))
+          ) {
             flushScheduler?.flushNow()
-            await sync?.settle()
+            await sync.settle()
           }
         })().finally(release)
       } else release()
@@ -10503,6 +10516,16 @@ export function createEngine(
       lassoObservers.clear()
       listeners.clear()
     },
+  }
+  const carryOut = engine.dispatch
+  engine.dispatch = (command) => {
+    const done = carryOut(command)
+    // Neither a start nor a brush waiting on its texture has a step to wait
+    // for, and either could keep the runtime for as long as a fetch.
+    if (command.type === "initialize" || command.type === "setBrush")
+      return done
+    underWay.add(done)
+    return done.finally(() => void underWay.delete(done))
   }
   return engine
 }

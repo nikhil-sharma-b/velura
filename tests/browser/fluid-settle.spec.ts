@@ -361,3 +361,45 @@ test("leaving the canvas settles wet paint, and the document reopens with it", a
   await openCanvas(page, documentId)
   expect(same(await pixels(page), wet)).toBe(true)
 })
+
+/* 66: a command that waits for wet paint to dry, left before it has. */
+test("a clear of a selection on wet paint, left at once, is saved and takes no more", async ({
+  page,
+}) => {
+  const documentId = newId()
+  const origin = await openCanvas(page, documentId)
+  await addLayer(page)
+  await drag(page, origin, 40, 200)
+  // Selecting dries the wash; the one after it is left wet inside.
+  await page.evaluate(() =>
+    window.engine.dispatch({
+      type: "selectLasso",
+      points: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 120 },
+        { x: 0, y: 120 },
+      ],
+    })
+  )
+  await drag(page, origin, 20, 80)
+  expect(await isWet(page)).toBe(true)
+
+  await page.evaluate(() => {
+    const id = window.engine.getSnapshot().activeLayerId!
+    void window.engine.dispatch({ type: "clearLayer", id })
+    window.engine.dispose()
+  })
+  await expect
+    .poll(
+      () =>
+        page.workers().filter((worker) => worker.url().includes("tile-worker"))
+          .length
+    )
+    .toBe(0)
+
+  await openCanvas(page, documentId)
+  const image = await pixels(page)
+  const inked = (x: number) => image[(ROW * WIDTH + x) * 4] < 200
+  expect([inked(60), inked(150)]).toEqual([false, true])
+})
