@@ -340,6 +340,11 @@ export interface Renderer {
   /** Lets go of an original's texture. */
   closePlacedImage(id: string): void
   /**
+   * Keeps a surface as it is now, for something that is about to draw over it
+   * for a moment. Calling what is returned puts it back, texel for texel.
+   */
+  holdSurface(id: string): () => void
+  /**
    * Redraws `region` of a vector layer's surface from its objects (19): the
    * region becomes exactly `draws`, bottom first, antialiased, and the rest
    * of the surface is left alone. The caller passes what touches the region;
@@ -3363,6 +3368,16 @@ export function createRenderer(
       held.lifted?.original.texture.destroy()
       held.lifted?.base.texture.destroy()
       placedImages.delete(id)
+    },
+    holdSurface(id) {
+      const surface = ensureSurface(id)
+      const held = createSurface()
+      copySurface(surface, held)
+      return () => {
+        copySurface(held, surface)
+        held.texture.destroy()
+        invalidateCaches()
+      }
     },
     rasterizeVector(surfaceId, draws, region) {
       const canvas = { x: 0, y: 0, width, height }
