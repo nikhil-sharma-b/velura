@@ -130,7 +130,7 @@ describe("the strip along each edge", () => {
   })
 })
 
-test("the pointer is within an edge for as far as its veil reaches", () => {
+test("the pointer is within an edge until it is well clear of its tools", () => {
   expect(edgesWithin({ x: 219, y: 300 }, studio)).toEqual(["left"])
   expect(edgesWithin({ x: 220, y: 300 }, studio)).toEqual([])
   expect(edgesWithin({ x: 801, y: 300 }, studio)).toEqual(["right"])

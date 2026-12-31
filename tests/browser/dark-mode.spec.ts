@@ -142,36 +142,37 @@ test("over dark paper the edges take the dark rules, and a stronger fade", async
   // A button since 39, it fades to its colour, once there are frames to.
   await expect(title(page)).toHaveCSS("color", `rgb(${INK.dark.join(", ")})`)
 
-  /** Each stop of the left veil: how opaque it is, and where. */
+  /** Each stop of the first veil, the left: how opaque it is, and where. */
   const veil = () =>
-    page.locator(".edge-fade.bg-linear-to-r").evaluate((element) => {
-      const style = getComputedStyle(element)
-      return ["from", "via", "to"].map((stop) => [
-        Number(
-          /\/ ([\d.]+)\)/.exec(
-            style.getPropertyValue(`--tw-gradient-${stop}`)
-          )![1]
-        ),
-        style.getPropertyValue(`--tw-gradient-${stop}-position`),
-      ])
-    })
+    page
+      .locator(".edge-veil")
+      .first()
+      .evaluate((element) =>
+        [
+          ...getComputedStyle(element).backgroundImage.matchAll(
+            /\/ ([\d.]+)\) ([\d.]+)%/g
+          ),
+        ].map(([, opacity, at]) => [Number(opacity), Number(at)])
+      )
   const dark = await veil()
   await page
     .getByRole("main")
     .evaluate((main) => main.setAttribute("data-paper", "light"))
   const light = await veil()
-  expect({ dark, light }).toEqual({
-    dark: [
-      [0.96, "0%"],
-      [0.92, "50%"],
-      [0, "100%"],
-    ],
-    light: [
-      [0.96, "0%"],
-      [0.85, "40%"],
-      [0, "100%"],
-    ],
-  })
+  for (const [stops, hold] of [
+    [dark, 15],
+    [light, 5],
+  ] as const) {
+    expect(stops).toHaveLength(11)
+    expect(stops[0]).toEqual([0.96, hold])
+    expect(stops.at(-1)).toEqual([0, 100])
+    // It eases off at both ends, so neither shows as a line on the painting.
+    const falls = stops.slice(1).map(([opacity], i) => stops[i][0] - opacity)
+    const steepest = Math.max(...falls)
+    expect(Math.min(...falls)).toBeGreaterThan(0)
+    expect(falls[0]).toBeLessThan(steepest / 2)
+    expect(falls.at(-1)).toBeLessThan(steepest / 20)
+  }
 
   // A card over it is still the theme's.
   const card = await openBrushCard(page)

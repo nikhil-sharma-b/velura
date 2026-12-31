@@ -50,6 +50,17 @@ const STRIP = 24
 
 /** How far in from its edge each veil reaches, in CSS px. */
 export const VEIL_REACH: Readonly<Record<Edge, number>> = {
+  left: 360,
+  top: 240,
+  right: 340,
+  bottom: 260,
+}
+
+/**
+ * How far in the pointer may go before a revealed edge hides, in CSS px: short
+ * of the veil's end, the last of which is too faint to be by the tools.
+ */
+const NEAR: Readonly<Record<Edge, number>> = {
   left: 220,
   top: 120,
   right: 200,
@@ -77,12 +88,12 @@ export function stripAt(point: Point, studio: Box, inset = 0): Edge | null {
   return depth[nearest] < STRIP ? nearest : null
 }
 
-/** The edges whose veils reach as far as a point. */
+/** The edges a point is near enough to for their tools to stay. */
 export function edgesWithin(
   point: Point,
   studio: Box,
   inset = 0
 ): readonly Edge[] {
   const depth = depths(point, studio, inset)
-  return EDGES.filter((edge) => depth[edge] < VEIL_REACH[edge])
+  return EDGES.filter((edge) => depth[edge] < NEAR[edge])
 }

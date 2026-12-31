@@ -361,6 +361,38 @@ body:has(
   }
 }
 
+/* The paper under an edge's tools: whole for `--veil-hold`, then thinning
+   toward `--veil-to` on a curve, 0.96 (1 - p)³ (1 + 3p). A straight ramp shows
+   a line where it starts and another where it stops. */
+@utility edge-veil {
+  --veil-hold: 5%;
+  --veil-tenth: calc((100% - var(--veil-hold)) / 10);
+  background-image: linear-gradient(
+    to var(--veil-to),
+    color-mix(in srgb, var(--paper) 96%, transparent)
+      var(--veil-hold),
+    color-mix(in srgb, var(--paper) 91%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 1),
+    color-mix(in srgb, var(--paper) 78.6%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 2),
+    color-mix(in srgb, var(--paper) 62.6%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 3),
+    color-mix(in srgb, var(--paper) 45.6%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 4),
+    color-mix(in srgb, var(--paper) 30%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 5),
+    color-mix(in srgb, var(--paper) 17.2%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 6),
+    color-mix(in srgb, var(--paper) 8%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 7),
+    color-mix(in srgb, var(--paper) 2.6%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 8),
+    color-mix(in srgb, var(--paper) 0.4%, transparent)
+      calc(var(--veil-hold) + var(--veil-tenth) * 9),
+    color-mix(in srgb, var(--paper) 0%, transparent) 100%
+  );
+}
+
 /* Only the controls take the pointer, and only while they show. */
 @utility edge-controls {
   pointer-events: none;

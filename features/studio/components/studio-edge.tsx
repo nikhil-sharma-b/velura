@@ -25,11 +25,12 @@ const PLACE: Record<Edge, string> = {
   bottom: "inset-x-0 bottom-0",
 }
 
+/** Which way the paper thins out: in from the edge. */
 const VEIL: Record<Edge, string> = {
-  left: "bg-linear-to-r",
-  top: "bg-linear-to-b",
-  right: "bg-linear-to-l",
-  bottom: "bg-linear-to-t",
+  left: "[--veil-to:right]",
+  top: "[--veil-to:bottom]",
+  right: "[--veil-to:left]",
+  bottom: "[--veil-to:top]",
 }
 
 /** Where the tools slide in from: 4px further out. */
@@ -65,9 +66,9 @@ export function EdgeVeil({
       data-cut={edges.cut || undefined}
       style={{ [deep]: VEIL_REACH[edge] }}
       className={cn(
-        "pointer-events-none absolute edge-fade from-paper/96 via-paper/85 via-40% to-paper/0",
+        "pointer-events-none absolute edge-fade edge-veil",
         // Light tools need more behind them than dark ones do.
-        "in-data-[paper=dark]:via-paper/92 in-data-[paper=dark]:via-50%",
+        "in-data-[paper=dark]:[--veil-hold:15%]",
         PLACE[edge],
         VEIL[edge]
       )}
