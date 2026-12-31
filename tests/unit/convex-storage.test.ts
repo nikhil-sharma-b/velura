@@ -101,7 +101,8 @@ describe("counting", () => {
     )
     await paint(await create(), hashes)
     expect(await used()).toBe(2500 * 400)
-  })
+    // It takes seconds alone, and past the usual 5 beside the other files.
+  }, 30_000)
 
   test("a release counted ahead of its hold comes to nothing", async () => {
     const { t, userId, used } = await setup()

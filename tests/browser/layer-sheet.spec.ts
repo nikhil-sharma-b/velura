@@ -270,9 +270,13 @@ test("a finger scrolls the list, and drags a row once it has rested on it", asyn
   const to = (await row(page, "Layer 3").boundingBox())!.y + 5
   const lifted = page.getByTestId("lifted-layer")
 
-  await touch("touchStart", from)
-  await touch("touchMove", from - 30)
-  await touch("touchMove", to)
+  // Sent together: waited for one by one, on a busy machine the finger would
+  // rest long enough to take the row.
+  await Promise.all([
+    touch("touchStart", from),
+    touch("touchMove", from - 30),
+    touch("touchMove", to),
+  ])
   await expect(lifted).toHaveCount(0)
   await touch("touchEnd")
   expect(await rows(page)).toEqual(["Layer 3", "Layer 2", "Layer 1"])
