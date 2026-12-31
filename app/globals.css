@@ -86,6 +86,8 @@
   --transition-duration-popover-in: 200ms;
   --transition-duration-popover-out: 140ms;
   --transition-duration-glide: 220ms;
+  --transition-duration-press: 80ms;
+  --transition-duration-release: 200ms;
   --transition-duration-toast: 200ms;
   --toast-stay: 4s;
 
@@ -415,6 +417,40 @@ body:has(
       calc(var(--veil-hold) + var(--veil-tenth) * 9),
     color-mix(in srgb, var(--paper) 0%, transparent) 100%
   );
+}
+
+/* Gives a little under the pen, quick to go and slower to come back. What opens
+   a popover or menu holds still, as they are placed by its box. */
+@utility gives {
+  --gives-colour: var(--transition-duration-tooltip)
+    var(--default-transition-timing-function);
+  transition:
+    color var(--gives-colour),
+    background-color var(--gives-colour),
+    border-color var(--gives-colour),
+    scale var(--transition-duration-release) var(--ease-appear);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not([aria-disabled="true"], [aria-haspopup]) {
+      scale: var(--give, 0.98);
+      transition-duration:
+        var(--transition-duration-tooltip), var(--transition-duration-tooltip),
+        var(--transition-duration-tooltip), var(--transition-duration-press);
+    }
+  }
+}
+
+/* The same of the icon alone, so a press near the edge of the button is still
+   on it when it is let go of. */
+@utility icon-gives {
+  & svg {
+    transition: scale var(--transition-duration-release) var(--ease-appear);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:active:not([aria-disabled="true"]) svg {
+      scale: 0.88;
+      transition-duration: var(--transition-duration-press);
+    }
+  }
 }
 
 /* Only the controls take the pointer, and only while they show. */

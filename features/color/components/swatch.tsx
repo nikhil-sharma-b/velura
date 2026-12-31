@@ -97,7 +97,7 @@ export function Swatch({
       title={hex}
       className={cn(
         // Pressed anywhere up to half way to the next one.
-        "relative block size-6 rounded-full border border-transparent after:absolute after:-inset-[5px] after:rounded-full data-[lost=light]:border-ink/10 dark:data-[lost=dark]:border-picker-keyline",
+        "relative block size-6 gives rounded-full border border-transparent [--give:0.88] after:absolute after:-inset-[5px] after:rounded-full active:after:-inset-2 data-[lost=light]:border-ink/10 dark:data-[lost=dark]:border-picker-keyline",
         className
       )}
       style={{ backgroundColor: hex }}

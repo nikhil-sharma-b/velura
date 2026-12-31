@@ -296,6 +296,8 @@ describe("type, radii and motion", () => {
       "transition-duration-popover-in": "200ms",
       "transition-duration-popover-out": "140ms",
       "transition-duration-glide": "220ms",
+      "transition-duration-press": "80ms",
+      "transition-duration-release": "200ms",
       "transition-duration-toast": "200ms",
       "toast-stay": "4s",
     })

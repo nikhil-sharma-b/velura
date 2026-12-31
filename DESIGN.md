@@ -89,7 +89,9 @@ Inter, two weights only (Regular 400, Medium 500).
 - Popovers, menus and panels: 200ms fade and an 8px slide from the control or the edge they open from; close: 140ms fade, 4px back that way. Dialogs do the same, rising from below. What a panel lies over fades out in 100ms as it comes, and back in as it goes.
 - Picked: the fill behind the one picked (tools, a bar's icons, tabs, segmented controls) glides from the last one to the next in 220ms, and a label changes colour as the fill passes its middle. With nothing picked before, it is there at once.
 - Toast: fades in 200ms, stays 4s (errors stay until dismissed). Duplicated card thumbnail fades in 200ms.
-- Reduced motion: fades only, no slides or glides; delays stay.
+- Pressed: an icon goes to 88% of its size in 80ms and comes back in 200ms, and so does a swatch; a button with words goes to 98%. One that opens a menu or a popover holds still, as they are placed by it.
+- Layer rows: 220ms to a new place, a new row fading in where it lies and one that goes fading out where it lay. One let go of goes there from under the hand, over the others.
+- Reduced motion: fades only, no slides, glides or give; delays stay.
 
 ## Icons
 

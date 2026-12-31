@@ -13,10 +13,16 @@ import { cn } from "@/lib/utils"
 /**
  * 40 × 40 to hit, however small the button is drawn. The drawn box lies over
  * its neighbours' larger ones, so where two overlap the one seen is the one
- * pressed.
+ * pressed. Held, only the icon gives.
  */
 const HIT_AREA =
-  "before:absolute before:inset-0 before:z-1 after:absolute after:top-1/2 after:left-1/2 after:z-0 after:size-10 after:-translate-1/2"
+  "icon-gives before:absolute before:inset-0 before:z-1 after:absolute after:top-1/2 after:left-1/2 after:z-0 after:size-10 after:-translate-1/2"
+
+/**
+ * The whole of a button with words gives. Held, it takes the pen 4px further
+ * out than it is drawn, as it would otherwise let go of a press on its edge.
+ */
+const GIVES = "gives active:after:absolute active:after:-inset-1"
 
 const buttonVariants = cva(
   "group/button relative inline-flex shrink-0 items-center justify-center rounded-sm border border-transparent text-label whitespace-nowrap transition-colors duration-tooltip select-none disabled:pointer-events-none aria-disabled:cursor-default aria-invalid:border-vermilion-ink [&_svg]:pointer-events-none [&_svg]:shrink-0",
@@ -36,12 +42,17 @@ const buttonVariants = cva(
           "bg-vermilion-ink font-medium text-paper-raised not-aria-disabled:hover:bg-[color-mix(in_srgb,var(--ink)_6%,var(--vermilion-ink))] not-aria-disabled:active:bg-[color-mix(in_srgb,var(--ink)_10%,var(--vermilion-ink))] disabled:bg-hairline disabled:text-ink-3 aria-disabled:bg-hairline aria-disabled:text-ink-3",
       },
       size: {
-        default:
+        default: cn(
           "h-8 gap-2 px-3.5 max-md:h-10 [&_svg:not([class*='size-'])]:size-4",
+          GIVES
+        ),
         /** For tight spots. */
-        sm: "h-7 gap-1.5 px-2.5 [&_svg:not([class*='size-'])]:size-4",
+        sm: cn(
+          "h-7 gap-1.5 px-2.5 [&_svg:not([class*='size-'])]:size-4",
+          GIVES
+        ),
         /** Sign-in, and wherever a page has one thing to press. */
-        lg: "h-10 gap-2 px-3.5 [&_svg:not([class*='size-'])]:size-4",
+        lg: cn("h-10 gap-2 px-3.5 [&_svg:not([class*='size-'])]:size-4", GIVES),
         icon: cn("size-8 [&_svg:not([class*='size-'])]:size-6", HIT_AREA),
         "icon-xs": cn("size-6 [&_svg:not([class*='size-'])]:size-4", HIT_AREA),
         "icon-sm": cn("size-7 [&_svg:not([class*='size-'])]:size-4", HIT_AREA),

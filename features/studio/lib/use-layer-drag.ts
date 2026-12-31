@@ -7,6 +7,8 @@ import {
   useState,
 } from "react"
 
+import { IN_HAND, slideFrom } from "@/lib/motion"
+
 import { dropAt, type LayerDrop, ROW_HEIGHT } from "./layer-drop"
 import type { LayerRow } from "./layer-tree"
 
@@ -78,6 +80,7 @@ export function useLayerDrag(
     const touch = pointerType === "touch"
     let lifted: LayerDrop | null | undefined
     let y = clientY
+    let top = 0
     let frame = 0
     let over: string | null = null
     let opens = 0
@@ -110,7 +113,7 @@ export function useLayerDrag(
             OPENS_AFTER_MS
           )
       }
-      const top = Math.min(
+      top = Math.min(
         Math.max(y - box.top + HANGS_BELOW, 0),
         box.height - ROW_HEIGHT
       )
@@ -127,6 +130,9 @@ export function useLayerDrag(
       holding.current = false
       letGo.current = null
       setDrag(null)
+      // Let go of, the row goes from there to where it lies, or will.
+      const row = list.current?.querySelector<HTMLElement>("[data-dragging]")
+      if (row) slideFrom(row, top + list.current!.scrollTop, IN_HAND)
     }
     letGo.current = end
 

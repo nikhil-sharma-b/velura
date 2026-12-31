@@ -43,7 +43,18 @@ async function openSheet(page: Page, layers = 1) {
     await sheet(page).getByRole("button", { name: "Add layer" }).click()
     await expect(row(page, `Layer ${layer}`)).toBeVisible()
   }
+  await settled(page)
 }
+
+/** Once no row is on its way to its place, to be found where it lies. */
+const settled = (page: Page) =>
+  page
+    .getByTestId("layer-list")
+    .evaluate((list) =>
+      Promise.allSettled(
+        list.getAnimations({ subtree: true }).map((each) => each.finished)
+      )
+    )
 
 async function stroke(page: Page, y = 300) {
   await page.mouse.move(300, y)
@@ -54,6 +65,7 @@ async function stroke(page: Page, y = 300) {
 
 /** Takes hold of a row by its name, and moves to a height in another. */
 async function pull(page: Page, from: Locator, to: Locator, share: number) {
+  await settled(page)
   const start = (await from.boundingBox())!
   const end = (await to.boundingBox())!
   await page.mouse.move(start.x + 150, start.y + 26)

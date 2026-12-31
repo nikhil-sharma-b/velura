@@ -285,9 +285,10 @@ export function LayerRow({
       onPointerUp={release}
       onPointerCancel={release}
       className={cn(
-        "group/row relative select-none [-webkit-touch-callout:none]",
+        // Opaque, as rows pass over each other on their way (lib/motion.ts).
+        "group/row relative bg-paper-raised select-none [-webkit-touch-callout:none]",
         ROW,
-        selected && "bg-ink/6",
+        selected && "bg-[color-mix(in_srgb,var(--ink)_6%,var(--paper-raised))]",
         dragging && "opacity-35"
       )}
     >

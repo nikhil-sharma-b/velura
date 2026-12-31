@@ -5,6 +5,7 @@ import type { Ref } from "react"
 import type { Engine } from "@/engine"
 import { lostOn } from "@/features/color/lib/contrast"
 import type { PaletteStore } from "@/features/color/lib/palette-store"
+import { cn } from "@/lib/utils"
 
 import { IconButton } from "./icon-button"
 
@@ -12,6 +13,8 @@ import { IconButton } from "./icon-button"
 const FIRST_COLOURS = ["#1e1c19", "#d9542b", "#9aa38e", "#b8ae9c", "#5e6b73"]
 /** How many there are beside the current one. */
 const OTHERS = 4
+/** A colour gives as a whole, and takes the pen as far out as at rest. */
+const GIVES = "gives [--give:0.88] active:after:size-12"
 
 /**
  * The colour in the hand, which opens the colour picker, among the ones last
@@ -46,7 +49,10 @@ export function ColourSwatches({
         onClick={() => void engine.dispatch({ type: "setColor", hex: other })}
         data-lost={lostOn(other)}
         // The ring follows the theme, though what is under it does not (5a).
-        className="size-5 rounded-full data-[lost=light]:border-ink/15 dark:data-[lost=dark]:border-[#ece6da]/24"
+        className={cn(
+          "size-5 rounded-full data-[lost=light]:border-ink/15 dark:data-[lost=dark]:border-[#ece6da]/24",
+          GIVES
+        )}
         style={{ backgroundColor: other }}
       >
         <span />
@@ -67,7 +73,10 @@ export function ColourSwatches({
         // As a popover's trigger is marked, so the edge stays while it is open.
         data-state={open ? "open" : "closed"}
         onClick={onToggle}
-        className="size-7 rounded-full border-3 border-paper shadow-swatch"
+        className={cn(
+          "size-7 rounded-full border-3 border-paper shadow-swatch",
+          GIVES
+        )}
         style={{ backgroundColor: hex }}
       >
         <span />

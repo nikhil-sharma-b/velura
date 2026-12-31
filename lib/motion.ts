@@ -1,3 +1,13 @@
+/** How long and on what curve an element's own classes say to move. */
+function timingOf(element: Element) {
+  const { transitionDuration, transitionTimingFunction } =
+    getComputedStyle(element)
+  return {
+    duration: parseFloat(transitionDuration) * 1000,
+    easing: transitionTimingFunction,
+  }
+}
+
 /** How a control says that it is the one picked. */
 const PICKED =
   ':is([aria-checked="true"], [aria-pressed="true"], [aria-selected="true"])'
@@ -46,12 +56,7 @@ export function glides(group: HTMLElement | null) {
       for (const animation of each.getAnimations()) animation.cancel()
     const to = next.getBoundingClientRect()
     if (!from.width || !to.width) return
-    const { transitionDuration, transitionTimingFunction } =
-      getComputedStyle(next)
-    const timing = {
-      duration: parseFloat(transitionDuration) * 1000,
-      easing: transitionTimingFunction,
-    }
+    const timing = timingOf(next)
     next.animate(
       [
         {
@@ -94,10 +99,47 @@ export function glides(group: HTMLElement | null) {
   return () => observer.disconnect()
 }
 
-/** What finds or fills in the panel itself, which its picture is not. */
-const OWN = ["id", "name", "data-testid", "data-takes-pointer"]
+/** What tells a row's slide from whatever else moves it. */
+const SLIDE = "slide"
 
-/** A panel as it looks now, which nothing can reach. */
+/** How far down its list each row lies, or lay when it was last looked at. */
+const places = new WeakMap<HTMLElement, number>()
+
+/** Above whatever else is on its way. */
+export const IN_HAND = 10_000
+
+/**
+ * Slides a row to its place from `top`, in CSS pixels down its list. The one
+ * that goes furthest passes over the others, or the one with the highest
+ * `over`.
+ */
+export function slideFrom(row: HTMLElement, top: number, over = 0) {
+  for (const animation of row.getAnimations())
+    if (animation.id === SLIDE) animation.cancel()
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  const by = top - row.offsetTop
+  const zIndex = Math.max(over, Math.round(Math.abs(by)))
+  row.animate(
+    [
+      { transform: `translateY(${by}px)`, zIndex },
+      { transform: "none", zIndex },
+    ],
+    { ...timingOf(row.parentElement!), id: SLIDE }
+  )
+}
+
+/** What finds or fills in a thing itself, which its picture is not. */
+const OWN = [
+  "id",
+  "name",
+  "role",
+  "data-testid",
+  "data-takes-pointer",
+  "data-layer-row",
+  "data-row-stop",
+]
+
+/** A panel, or a row, as it looks now, which nothing can reach. */
 function pictureOf(panel: HTMLElement) {
   const picture = panel.cloneNode(true) as HTMLElement
   const copies = [picture, ...picture.querySelectorAll<HTMLElement>("*")]
@@ -145,5 +187,82 @@ export function leaves(panel: HTMLElement | null) {
       if (leaving) leaving.finished.then(remove, remove)
       else remove()
     })
+  }
+}
+
+/** Leaves a picture of a row that has gone from `top`, to fade out there. */
+function fadeFrom(list: HTMLElement, row: HTMLElement, top: number) {
+  const { picture } = pictureOf(row)
+  Object.assign(picture.style, {
+    position: "absolute",
+    insetInline: "0",
+    top: `${top}px`,
+    // The others close up over it.
+    zIndex: "-1",
+  })
+  list.append(picture)
+  const remove = () => picture.remove()
+  picture
+    .animate([{ opacity: 1 }, { opacity: 0 }], {
+      ...timingOf(list),
+      fill: "forwards",
+    })
+    .finished.then(remove, remove)
+}
+
+/**
+ * A ref for a list whose rows come, go and change places, in a parent that
+ * scrolls it. The ones that move slide there, from wherever they had got to; a
+ * new one fades in, and one that has gone fades out. The list is `isolate` and
+ * its rows opaque, as they pass over each other.
+ */
+export function slides(list: HTMLElement | null) {
+  if (!list) return
+  const scroller = list.parentElement!
+  let scrolled = scroller.scrollTop
+  const onScroll = () => {
+    scrolled = scroller.scrollTop
+  }
+  const look = (changes: readonly MutationRecord[] = []) => {
+    const rows = [
+      ...list.querySelectorAll<HTMLElement>(':scope > [role="row"]'),
+    ]
+    const gone = changes
+      .flatMap(({ removedNodes }) => [...removedNodes] as HTMLElement[])
+      .filter((node) => places.has(node) && !node.isConnected)
+    // None of them the same, it is another list.
+    const same = rows.some((row) => places.has(row))
+    // A shorter list can be scrolled back, as it now ends sooner.
+    const back = gone.length ? scroller.scrollTop - scrolled : 0
+    for (const row of rows) {
+      const was = places.get(row)
+      const is = row.offsetTop
+      places.set(row, is)
+      if (was === undefined) {
+        if (same) row.animate([{ opacity: 0, offset: 0 }], timingOf(list))
+      } else if (was + back !== is) {
+        const sliding = row.getAnimations().some(({ id }) => id === SLIDE)
+        const { transform, zIndex } = getComputedStyle(row)
+        if (sliding)
+          slideFrom(
+            row,
+            was + back + new DOMMatrix(transform).f,
+            Number(zIndex)
+          )
+        else slideFrom(row, was + back)
+      }
+    }
+    for (const row of new Set(gone)) {
+      if (same) fadeFrom(list, row, places.get(row)! + back)
+      places.delete(row)
+    }
+  }
+  look()
+  const observer = new MutationObserver(look)
+  observer.observe(list, { childList: true })
+  scroller.addEventListener("scroll", onScroll, { passive: true })
+  return () => {
+    observer.disconnect()
+    scroller.removeEventListener("scroll", onScroll)
   }
 }

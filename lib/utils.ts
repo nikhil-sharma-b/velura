@@ -10,6 +10,8 @@ const DURATIONS = [
   "popover-in",
   "popover-out",
   "glide",
+  "press",
+  "release",
   "toast",
 ]
 
@@ -18,7 +20,7 @@ const DURATIONS = [
  * apart by itself: it takes an unknown `text-…` for a colour, so a type role
  * would be dropped for the text colour beside it.
  */
-const twMerge = extendTailwindMerge({
+const twMerge = extendTailwindMerge<"gives">({
   extend: {
     theme: {
       text: ["page-title", "dialog-title", "body", "label", "meta"],
@@ -28,6 +30,12 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       duration: [{ duration: DURATIONS }],
       delay: [{ delay: ["edge", "tooltip"] }],
+      gives: ["gives"],
+    },
+    // It says all there is to say of how an element changes.
+    conflictingClassGroups: {
+      gives: ["transition", "duration", "ease"],
+      transition: ["gives"],
     },
   },
 })

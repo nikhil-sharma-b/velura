@@ -34,6 +34,7 @@ import {
   type EngineSnapshot,
   type LayerSummary,
 } from "@/engine"
+import { slides } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 import { BLEND_GROUPS } from "../lib/blend-groups"
@@ -158,13 +159,17 @@ export function LayerSheet({
           role="treegrid"
           aria-label="Layers"
           data-testid="layer-list"
-          className="scroll-rounded h-full overflow-y-auto overscroll-contain [--scroll-inset:0.25rem]"
+          className="scroll-rounded h-full overflow-y-auto overscroll-contain [--scroll-inset:0.25rem] [overflow-anchor:none]"
           onPointerLeave={(event) => {
             if (event.pointerType !== "touch")
               void engine.dispatch({ type: "highlightLayer", id: null })
           }}
         >
-          <div role="rowgroup" className="relative">
+          <div
+            ref={slides}
+            role="rowgroup"
+            className="relative isolate transition-none duration-glide ease-appear"
+          >
             {rows.map((row, at) => (
               <LayerRow
                 key={row.layer.id}
