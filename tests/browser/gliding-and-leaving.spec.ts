@@ -378,8 +378,8 @@ test("a press held on the edge of what gives still counts", async ({
   await openStudio(page)
   const swatch = page.getByRole("button", { name: "Paint with #d9542b" })
   const { x, y, width } = (await swatch.boundingBox())!
-  // As far above it as it can be pressed.
-  await hold(page, [x + width / 2, y - 9.5], () =>
+  // As far below it as it can be pressed. Above, its tooltip comes to lie.
+  await hold(page, [x + width / 2, y + width + 9.5], () =>
     expect(swatch).toHaveCSS("scale", "0.88")
   )
   await expect(
