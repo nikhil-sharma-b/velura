@@ -408,3 +408,28 @@ test("a press held on the edge of what gives still counts", async ({
   )
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
 })
+
+for (const [when, pressFirst] of [
+  ["that was open already", false],
+  ["that opened while it was held", true],
+] as const)
+  test(`a press on the edge of a swatch counts under a tooltip ${when}`, async ({
+    page,
+  }) => {
+    await openStudio(page)
+    const swatch = page.getByRole("button", { name: "Paint with #d9542b" })
+    const { x, y, width } = (await swatch.boundingBox())!
+    // It is pressed 10 out from where it is drawn, and its tooltip is 8 out.
+    const at = [x + width / 2, y - 9.5] as const
+    await page.mouse.move(...at)
+    if (pressFirst) await page.mouse.down()
+    const tip = page.locator('[data-slot="tooltip-content"]')
+    await expect(tip).toBeVisible()
+    const { y: top, height } = (await tip.boundingBox())!
+    expect(top + height).toBeGreaterThan(at[1])
+    if (!pressFirst) await page.mouse.down()
+    await page.mouse.up()
+    await expect(
+      page.getByRole("button", { name: "Colour", exact: true })
+    ).toHaveCSS("background-color", "rgb(217, 84, 43)")
+  })

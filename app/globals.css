@@ -336,6 +336,14 @@ body:has(
   pointer-events: none !important;
 }
 
+/* A tooltip only says something. What it lies over takes the press, be that the
+   edge of its own control or the painting. Radix sets the pointer inline here
+   too, for one over a dialog. */
+[data-slot="tooltip-content"],
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+  pointer-events: none !important;
+}
+
 /* What a dialog, popover, menu or toast is made of. */
 @utility raised {
   --field: var(--paper);
