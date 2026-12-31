@@ -83,12 +83,13 @@ Inter, two weights only (Regular 400, Medium 500).
 
 ### Motion — quiet fades, nothing bounces
 
-- Ease: `cubic-bezier(0.16, 1, 0.3, 1)` for everything that appears.
-- Edge reveal: 400ms dwell, then 180ms fade in (opacity plus 4px slide from the edge). Hide: 120ms fade, instant when a stroke starts.
+- Ease: `cubic-bezier(0.3, 0.2, 0.2, 1)` for everything that appears. It starts gently: a quicker start has half of a fade there in one frame, which reads as a flash.
+- Edge reveal: 400ms dwell, then the paper fades in over 280ms while it spreads from the edge, from 60% of its reach to all of it over 420ms. The tools follow 40ms behind, with the same fade and an 8px slide from the edge that settles over 420ms. Hide: 220ms, back the way they came. When a stroke starts: a 100ms fade in place.
 - Tooltip: 400ms delay, 120ms fade; moving between icons swaps instantly.
-- Popovers and dialogs: 200ms fade and 8px rise; close 140ms.
+- Popovers, menus and panels: 200ms fade and an 8px slide from the control or the edge they open from; close: 140ms fade, 4px back that way. Dialogs do the same, rising from below. What a panel lies over fades out in 100ms as it comes, and back in as it goes.
+- Picked: the fill behind the one picked (tools, a bar's icons, tabs, segmented controls) glides from the last one to the next in 220ms, and a label changes colour as the fill passes its middle. With nothing picked before, it is there at once.
 - Toast: fades in 200ms, stays 4s (errors stay until dismissed). Duplicated card thumbnail fades in 200ms.
-- Reduced motion: fades only, no slides; delays stay.
+- Reduced motion: fades only, no slides or glides; delays stay.
 
 ## Icons
 

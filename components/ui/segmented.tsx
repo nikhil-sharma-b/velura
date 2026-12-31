@@ -3,12 +3,14 @@
 import { RadioGroup } from "radix-ui"
 import * as React from "react"
 
+import { PickedFill } from "@/components/ui/picked-fill"
 import { CHOICE, CHOICE_TRACK } from "@/components/ui/styles"
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { glides } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 /**
@@ -39,6 +41,7 @@ function Segmented<T extends string>({
 }) {
   return (
     <RadioGroup.Root
+      ref={glides}
       data-slot="segmented"
       orientation="horizontal"
       className={cn(
@@ -61,6 +64,7 @@ function Segmented<T extends string>({
                 onClick={(event) => event.preventDefault()}
                 className={CHOICE}
               >
+                <PickedFill />
                 {label}
               </RadioGroup.Item>
             </TooltipTrigger>
@@ -68,6 +72,7 @@ function Segmented<T extends string>({
           </Tooltip>
         ) : (
           <RadioGroup.Item key={option} value={option} className={CHOICE}>
+            <PickedFill />
             {label}
           </RadioGroup.Item>
         )

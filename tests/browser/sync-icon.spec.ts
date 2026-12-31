@@ -64,8 +64,8 @@ test("the icon goes from the device to saving to saved, in one place", async ({
   await page.mouse.move(...TOP_STRIP)
   // It slides in, and is where it stays once it has.
   await expect(topEdge(page).locator("[data-fades]").first()).toHaveCSS(
-    "opacity",
-    "1"
+    "translate",
+    "0px"
   )
   const slot = (await historyButton(page).boundingBox())!
   const icon = historyButton(page).locator("svg")

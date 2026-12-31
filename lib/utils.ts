@@ -3,10 +3,13 @@ import { extendTailwindMerge } from "tailwind-merge"
 
 const DURATIONS = [
   "edge-in",
+  "edge-settle",
   "edge-out",
+  "edge-cut",
   "tooltip",
   "popover-in",
   "popover-out",
+  "glide",
   "toast",
 ]
 

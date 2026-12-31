@@ -1,7 +1,9 @@
 import type { Page } from "@playwright/test"
 
-import { expect, test, openBrushCard, showLayers } from "./studio-test"
 import { PNG } from "pngjs"
+
+import { VEIL_REACH } from "../../features/studio/lib/studio-edges"
+import { expect, test, openBrushCard, showLayers } from "./studio-test"
 
 /**
  * The empty-paper theme (app redesign code 17): the canvas surround follows
@@ -20,12 +22,15 @@ async function openStudio(page: Page) {
   )
 }
 
-/** Beside the document once it is zoomed out, clear of every panel. */
+/**
+ * Beside the document once it is zoomed out, clear of every panel and of the
+ * paper under the edges, whose last trace is a shade off.
+ */
 async function surround(page: Page): Promise<number[]> {
   const image = PNG.sync.read(
     await page.getByRole("img", { name: "Drawing canvas" }).screenshot()
   )
-  const x = Math.round(image.width / 4)
+  const x = VEIL_REACH.left + 20
   const y = Math.round(image.height / 2)
   const offset = (y * image.width + x) * 4
   return [...image.data.subarray(offset, offset + 3)]

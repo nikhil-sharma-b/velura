@@ -3,7 +3,7 @@
 import { Select as SelectPrimitive } from "radix-ui"
 import * as React from "react"
 
-import { MENU, MENU_ITEM, RISE } from "@/components/ui/styles"
+import { EMERGE, MENU, MENU_ITEM } from "@/components/ui/styles"
 import { cn } from "@/lib/utils"
 import { CaretDownIcon, CaretUpIcon, CheckIcon } from "@phosphor-icons/react"
 
@@ -72,7 +72,7 @@ function SelectContent({
         data-align-trigger={position === "item-aligned"}
         className={cn(
           MENU,
-          RISE,
+          EMERGE,
           "relative max-h-(--radix-select-content-available-height) min-w-36 overflow-x-hidden overflow-y-auto data-[align-trigger=true]:animate-none",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",

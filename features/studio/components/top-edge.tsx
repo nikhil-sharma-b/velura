@@ -8,7 +8,9 @@ import {
 import Link from "next/link"
 import type { Ref, RefObject } from "react"
 
+import { PANEL } from "@/components/ui/styles"
 import type { Engine, EngineSnapshot } from "@/engine"
+import { leaves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 import type { ShareLink } from "../lib/share-link"
@@ -23,7 +25,7 @@ import { IconButton } from "./icon-button"
 import { LoadingSlot } from "./loading-slot"
 import { FAINT_REDO } from "./opening-screen"
 import { ShareExport } from "./share-export"
-import { EdgeFade, EdgePin, StudioEdge } from "./studio-edge"
+import { EdgeFade, EdgePin, StudioEdge, UNCOVERED } from "./studio-edge"
 import { SyncButton } from "./sync-button"
 import { VersionPanel } from "./version-panel"
 
@@ -207,7 +209,14 @@ export function TopEdge({
                 }}
               />
               {historyOpen && (
-                <div data-takes-pointer className="absolute top-11 left-0.5">
+                <div
+                  ref={leaves}
+                  data-takes-pointer
+                  className={cn(
+                    "absolute top-11 left-0.5 slide-in-from-top-2 slide-out-to-top-1",
+                    PANEL
+                  )}
+                >
                   <VersionPanel
                     history={history}
                     onClose={onCloseHistory}
@@ -248,7 +257,11 @@ export function TopEdge({
         edge="top"
         edges={edges}
         inert={covered}
-        className="absolute top-5.5 right-5.5 flex h-9 items-center gap-1 inert:invisible"
+        data-covered={covered || undefined}
+        className={cn(
+          "absolute top-5.5 right-5.5 flex h-9 items-center gap-1",
+          UNCOVERED
+        )}
       >
         <IconButton
           label="Undo"

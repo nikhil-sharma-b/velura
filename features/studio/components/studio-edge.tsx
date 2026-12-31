@@ -25,21 +25,24 @@ const PLACE: Record<Edge, string> = {
   bottom: "inset-x-0 bottom-0",
 }
 
-/** Which way the paper thins out: in from the edge. */
+/** Which way the paper thins out, and spreads as it comes: in from the edge. */
 const VEIL: Record<Edge, string> = {
-  left: "[--veil-to:right]",
-  top: "[--veil-to:bottom]",
-  right: "[--veil-to:left]",
-  bottom: "[--veil-to:top]",
+  left: "origin-left [--edge-spread:0.6_1] [--veil-to:right]",
+  top: "origin-top [--edge-spread:1_0.6] [--veil-to:bottom]",
+  right: "origin-right [--edge-spread:0.6_1] [--veil-to:left]",
+  bottom: "origin-bottom [--edge-spread:1_0.6] [--veil-to:top]",
 }
 
-/** Where the tools slide in from: 4px further out. */
+/** Where the tools slide in from: 8px further out. */
 const SLIDE: Record<Edge, string> = {
-  left: "-4px 0",
-  top: "0 -4px",
-  right: "4px 0",
-  bottom: "0 4px",
+  left: "-8px 0",
+  top: "0 -8px",
+  right: "8px 0",
+  bottom: "0 8px",
 }
+
+/** How far behind the paper they come. */
+const LAG = "40ms"
 
 const NAME: Record<Edge, string> = {
   left: "Tools",
@@ -115,6 +118,7 @@ export function EdgeFade({
  * A panel that opens inside an edge takes the pointer whole by carrying
  * `data-takes-pointer`. An edge with something lying over it is `covered`:
  * out of reach of Tab too, which would take the focus where it can't be seen.
+ * What it holds goes out of sight itself: see `UNCOVERED`.
  * One that is `off` is there to be seen, dimmed, and does nothing. One of
  * `parts` does not fade as a whole: see `EdgeFade`.
  */
@@ -142,11 +146,12 @@ export function StudioEdge({
       data-shown={edges.shown[edge] || undefined}
       data-cut={edges.cut || undefined}
       inert={covered || off}
-      style={{ "--edge-slide": SLIDE[edge] } as CSSProperties}
+      style={
+        { "--edge-slide": SLIDE[edge], "--edge-lag": LAG } as CSSProperties
+      }
       className={cn(
         "edge-controls absolute",
         !parts && "edge-fade",
-        covered && "invisible",
         off && EDGE_OFF,
         PLACE[edge]
       )}
@@ -155,6 +160,13 @@ export function StudioEdge({
     </div>
   )
 }
+
+/**
+ * For the part of an edge that a panel lies over, `data-covered` for as long as
+ * it does: it goes as the panel comes, and comes back as the panel fades.
+ */
+export const UNCOVERED =
+  "animate-in fade-in-0 animation-duration-(--transition-duration-popover-in) ease-appear data-covered:animate-covered"
 
 /** Keeps an edge open, or lets it hide again. */
 export function EdgePin({

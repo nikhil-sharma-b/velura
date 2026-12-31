@@ -11,7 +11,7 @@ import type { StudioEdges } from "../lib/use-studio-edges"
 import { BrushDot, type BrushDotProps } from "./brush-dot"
 import { CurrentBrush, type CurrentBrushProps } from "./current-brush"
 import { ColourSwatches } from "./colour-swatches"
-import { EdgePin, StudioEdge } from "./studio-edge"
+import { EdgePin, StudioEdge, UNCOVERED } from "./studio-edge"
 import { ViewControls } from "./view-controls"
 
 /**
@@ -104,7 +104,11 @@ export function BottomEdge({
       </div>
       <div
         inert={covered}
-        className="absolute right-6 bottom-9 flex h-8 items-center inert:invisible"
+        data-covered={covered || undefined}
+        className={cn(
+          "absolute right-6 bottom-9 flex h-8 items-center",
+          UNCOVERED
+        )}
       >
         <ViewControls
           engine={engine}

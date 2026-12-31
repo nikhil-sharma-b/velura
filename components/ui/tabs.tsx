@@ -3,7 +3,9 @@
 import { Tabs as TabsPrimitive } from "radix-ui"
 import * as React from "react"
 
+import { PickedFill } from "@/components/ui/picked-fill"
 import { CHOICE, CHOICE_TRACK } from "@/components/ui/styles"
+import { glides } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 function Tabs({
@@ -25,6 +27,7 @@ function TabsList({
 }: React.ComponentProps<typeof TabsPrimitive.List>) {
   return (
     <TabsPrimitive.List
+      ref={glides}
       data-slot="tabs-list"
       className={cn(CHOICE_TRACK, "inline-flex w-fit gap-0.5", className)}
       {...props}
@@ -34,6 +37,7 @@ function TabsList({
 
 function TabsTrigger({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
   return (
@@ -41,7 +45,10 @@ function TabsTrigger({
       data-slot="tabs-trigger"
       className={cn(CHOICE, "flex-1", className)}
       {...props}
-    />
+    >
+      <PickedFill />
+      {children}
+    </TabsPrimitive.Trigger>
   )
 }
 

@@ -281,18 +281,21 @@ describe("type, radii and motion", () => {
       shared.get(`radius-${size}`)
     )
     expect(radii).toEqual(["2px", "6px", "8px", "10px", "12px"])
-    expect(shared.get("ease-appear")).toBe("cubic-bezier(0.16, 1, 0.3, 1)")
+    expect(shared.get("ease-appear")).toBe("cubic-bezier(0.3, 0.2, 0.2, 1)")
     const timings = Object.fromEntries(
       [...shared].filter(([name]) => /^transition-|-stay$/.test(name))
     )
     expect(timings).toEqual({
       "transition-delay-edge": "400ms",
-      "transition-duration-edge-in": "180ms",
-      "transition-duration-edge-out": "120ms",
+      "transition-duration-edge-in": "280ms",
+      "transition-duration-edge-settle": "420ms",
+      "transition-duration-edge-out": "220ms",
+      "transition-duration-edge-cut": "100ms",
       "transition-delay-tooltip": "400ms",
       "transition-duration-tooltip": "120ms",
       "transition-duration-popover-in": "200ms",
       "transition-duration-popover-out": "140ms",
+      "transition-duration-glide": "220ms",
       "transition-duration-toast": "200ms",
       "toast-stay": "4s",
     })

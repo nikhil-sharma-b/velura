@@ -41,6 +41,7 @@ import {
   usePlatform,
 } from "@/features/commands/hooks/use-keybinds"
 import { formatChord } from "@/features/commands/lib/chord"
+import { glides } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
@@ -124,6 +125,7 @@ export function VectorBar({
   const bar = (
     <StudioBar aria-label="Vector" className="pr-3.5">
       <ToggleGroup.Root
+        ref={glides}
         type="single"
         aria-label="Vector tools"
         value={tool}

@@ -169,12 +169,36 @@ test("a stroke hides the tools at once, and one on the veil paints", async ({
     false
   )
   await hidden(edge(page, "left"))
-  // At once: no fade to wait for.
-  expect(
-    await edge(page, "left").evaluate((left) => getComputedStyle(left).opacity)
-  ).toBe("0")
+  // Out of the stroke's way in a blink, where they stand.
+  const going = await edge(page, "left").evaluate((left) => {
+    const style = getComputedStyle(left)
+    return [style.transitionDuration, style.transitionDelay]
+  })
+  expect(going).toEqual(["0.1s, 0s, 0s", "0s, 0.1s, 0.1s"])
+  await expect(edge(page, "left")).toHaveCSS("opacity", "0")
   await page.mouse.up()
   await expect(undo(page)).toBeEnabled()
+})
+
+test("an edge's paper spreads in and its tools slide, and with reduced motion they only fade", async ({
+  page,
+}) => {
+  await openStudio(page)
+  const veil = page.locator(".edge-veil").first()
+  const tools = edge(page, "left")
+  await expect(veil).toHaveCSS("scale", "0.6 1")
+  await expect(tools).toHaveCSS("translate", "-8px")
+  await page.mouse.move(...STRIP.left)
+  await shown(tools)
+  await expect(veil).toHaveCSS("scale", "1")
+  await expect(tools).toHaveCSS("translate", "0px")
+
+  await page.mouse.move(...MIDDLE, { steps: 4 })
+  await hidden(tools)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(tools).toHaveCSS("opacity", "0")
+  await expect(veil).toHaveCSS("scale", "1")
+  await expect(tools).toHaveCSS("translate", "0px")
 })
 
 test("only the icons take the pointer", async ({ page }) => {
@@ -370,10 +394,10 @@ test("the tool in the hand has a soft disc behind it", async ({ page }) => {
   const brush = page.getByRole("button", { name: "Brush tool" })
   const eraser = page.getByRole("button", { name: "Eraser tool" })
   const disc = (tool: Locator) =>
-    tool.evaluate((button) => {
-      const { width, height } = button.getBoundingClientRect()
+    tool.locator("[data-fill]").evaluate((fill) => {
+      const { width, height } = fill.getBoundingClientRect()
       const paint = document.createElement("canvas").getContext("2d")!
-      paint.fillStyle = getComputedStyle(button).backgroundColor
+      paint.fillStyle = getComputedStyle(fill).backgroundColor
       paint.fillRect(0, 0, 1, 1)
       const alpha = paint.getImageData(0, 0, 1, 1).data[3]
       return { width, height, alpha: Math.round((alpha / 255) * 100) }

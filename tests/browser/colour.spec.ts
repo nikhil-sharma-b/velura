@@ -112,7 +112,9 @@ test.describe("the colour picker", () => {
   /** Where the picker ends up, once it has risen into place. */
   async function pickerBox(page: Page) {
     await picker(page).evaluate((element) =>
-      Promise.all(element.getAnimations().map((each) => each.finished))
+      Promise.all(
+        element.parentElement!.getAnimations().map((each) => each.finished)
+      )
     )
     return (await picker(page).boundingBox())!
   }

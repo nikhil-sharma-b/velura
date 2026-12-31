@@ -9,7 +9,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { useComposedRefs } from "radix-ui/internal"
 
+import { PANEL } from "@/components/ui/styles"
 import {
   type CloudOptions,
   createEngine,
@@ -36,9 +38,11 @@ import {
 import { SettingsDialog } from "@/features/settings/components/settings-dialog"
 import type { SettingsSection } from "@/features/settings/lib/sections"
 import { lastInputWasPointer } from "@/lib/input-modality"
+import { leaves } from "@/lib/motion"
 import { useOnline } from "@/hooks/use-online"
 import { useUnclaimedEscape } from "@/hooks/use-unclaimed-escape"
 import { toast } from "@/lib/toast"
+import { cn } from "@/lib/utils"
 
 import { resolveLibraryBrush } from "../lib/brush-shelf"
 import type { BrushStore } from "../lib/brush-store"
@@ -301,6 +305,7 @@ export function CanvasHost({
   const brushDot = useRef<HTMLButtonElement>(null)
   /** The editor's sheet, whose strip fitting the view has to avoid. */
   const brushPanel = useRef<HTMLElement>(null)
+  const brushPanelRef = useComposedRefs(brushPanel, leaves)
   function closeBrushEditor() {
     setPanelOpen("brushEditor", false)
     // As the popovers do: focus back for the keyboard only, or the button's
@@ -1358,8 +1363,11 @@ export function CanvasHost({
               the bottom one, and leaves half of a narrow window to paint on. */}
           {editingBrush && (
             <aside
-              ref={brushPanel}
-              className="pointer-events-auto absolute top-7 right-7 bottom-23 flex w-90 max-w-[calc(50vw-2.5rem)] animate-in flex-col rounded-xl raised duration-popover-in ease-appear fade-in-0 slide-in-from-bottom-2"
+              ref={brushPanelRef}
+              className={cn(
+                "pointer-events-auto absolute top-7 right-7 bottom-23 flex w-90 max-w-[calc(50vw-2.5rem)] flex-col rounded-xl raised slide-in-from-bottom-2 slide-out-to-bottom-1",
+                PANEL
+              )}
             >
               {/* The one the bottom edge shows, so that what is edited is
                   what is named there. */}

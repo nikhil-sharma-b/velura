@@ -61,7 +61,7 @@ const OFFSET = bySquare(MAX_SCATTER_OFFSET)
 
 /** A control off as a whole: faint, with the one picked still in ink. */
 const FAINT_SEGMENTS =
-  "opacity-35 *:disabled:text-choice-idle! *:picked:disabled:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
+  "opacity-35 *:disabled:text-choice-idle! *:picked:disabled:*:data-fill:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
 
 const CAPS = [
   ["style", "Shape style", "style"],

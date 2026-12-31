@@ -77,7 +77,11 @@ async function showPicker(page: Page) {
 /** Where the picker ends up, once it has risen into place. */
 async function boxOf(locator: Locator) {
   await locator.evaluate((element) =>
-    Promise.all(element.getAnimations().map((each) => each.finished))
+    Promise.all(
+      [element, element.parentElement!]
+        .flatMap((each) => each.getAnimations())
+        .map((each) => each.finished)
+    )
   )
   return (await locator.boundingBox())!
 }

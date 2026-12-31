@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { KeyHint, KeyHints } from "@/components/ui/kbd"
+import { PickedFill } from "@/components/ui/picked-fill"
 import {
   Tooltip,
   TooltipContent,
@@ -27,7 +28,7 @@ export function StudioBar({ className, ...props }: ComponentProps<"div">) {
       role="toolbar"
       data-studio-bar
       className={cn(
-        "pointer-events-auto flex h-11.5 w-159 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-xl raised p-1 [scrollbar-width:none] *:shrink-0",
+        "pointer-events-auto isolate flex h-11.5 w-159 max-w-full items-center gap-0.5 overflow-x-auto overflow-y-hidden rounded-xl raised p-1 [scrollbar-width:none] *:shrink-0",
         className
       )}
       {...props}
@@ -38,6 +39,7 @@ export function StudioBar({ className, ...props }: ComponentProps<"div">) {
 /** One of its icons, on a chip that stays inked while what it does is on. */
 export function BarButton({
   className,
+  children,
   ...props
 }: ComponentProps<typeof IconButton>) {
   return (
@@ -47,10 +49,13 @@ export function BarButton({
       size="icon-lg"
       {...props}
       className={cn(
-        "aria-checked:bg-ink/8! aria-pressed:bg-ink/8! [&_svg:not([class*='size-'])]:size-5",
+        "aria-checked:bg-transparent! aria-pressed:bg-transparent! [&_svg:not([class*='size-'])]:size-5",
         className
       )}
-    />
+    >
+      <PickedFill className="-inset-px group-aria-checked/button:bg-ink/8 group-aria-pressed/button:bg-ink/8" />
+      {children}
+    </IconButton>
   )
 }
 

@@ -3,7 +3,9 @@
 import { PlusIcon, StackIcon } from "@phosphor-icons/react"
 import { type ComponentProps, useEffect, useRef, useState } from "react"
 
+import { PANEL } from "@/components/ui/styles"
 import type { Engine, LayerSummary } from "@/engine"
+import { leaves } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 import { leavesTopFirst } from "../lib/layer-tree"
@@ -11,7 +13,7 @@ import { useSelectedGroup } from "../lib/use-selected-group"
 import type { StudioEdges } from "../lib/use-studio-edges"
 import { IconButton } from "./icon-button"
 import { LayerSheet } from "./layer-sheet"
-import { EdgePin, StudioEdge } from "./studio-edge"
+import { EdgePin, StudioEdge, UNCOVERED } from "./studio-edge"
 import { ThumbnailCanvas } from "./thumbnail-canvas"
 
 /** A layer as a round picture of what is on it; the active one is ringed. */
@@ -114,8 +116,13 @@ export function RightEdge({
     <StudioEdge edge="right" edges={edges} covered={covered} off={off}>
       {layersOpen ? (
         <aside
+          ref={leaves}
           data-takes-pointer
-          className="absolute inset-y-7 right-7 flex w-80 max-w-[calc(100vw-3.5rem)] flex-col rounded-xl raised"
+          data-covered={covered || undefined}
+          className={cn(
+            "absolute inset-y-7 right-7 flex w-80 max-w-[calc(100vw-3.5rem)] flex-col rounded-xl raised slide-in-from-right-2 slide-out-to-right-1 data-covered:animate-covered",
+            PANEL
+          )}
         >
           <LayerSheet
             engine={engine}
@@ -139,7 +146,13 @@ export function RightEdge({
           />
         </aside>
       ) : (
-        <div className="absolute top-[max(calc(4.75rem+var(--rulers)),min(calc(50%-194px),256px))] right-5 bottom-23 flex w-12 flex-col items-center">
+        <div
+          data-covered={covered || undefined}
+          className={cn(
+            "absolute top-[max(calc(4.75rem+var(--rulers)),min(calc(50%-194px),256px))] right-5 bottom-23 flex w-12 flex-col items-center",
+            UNCOVERED
+          )}
+        >
           <EdgePin edge="right" edges={edges} />
           <IconButton
             ref={toggle}

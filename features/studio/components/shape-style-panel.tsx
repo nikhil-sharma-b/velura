@@ -523,7 +523,7 @@ function Choice<T extends string>({
           className={cn(
             PICTURE_SEGMENTS,
             "*:focus-visible:outline-none",
-            "*:disabled:text-choice-idle! *:picked:disabled:bg-choice-selected! *:picked:disabled:text-choice-on-selected!"
+            "*:disabled:text-choice-idle! *:picked:disabled:text-choice-on-selected! *:picked:disabled:*:data-fill:bg-choice-selected!"
           )}
         />
       </div>

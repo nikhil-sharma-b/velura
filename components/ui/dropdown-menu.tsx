@@ -4,7 +4,7 @@ import * as React from "react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon } from "@phosphor-icons/react"
 
-import { MENU, MENU_ITEM, RISE } from "@/components/ui/styles"
+import { EMERGE, MENU, MENU_ITEM } from "@/components/ui/styles"
 import {
   Tooltip,
   TooltipContent,
@@ -44,7 +44,7 @@ function DropdownMenuContent({
         collisionPadding={8}
         className={cn(
           MENU,
-          RISE,
+          EMERGE,
           "max-h-(--radix-dropdown-menu-content-available-height) min-w-44 overflow-x-hidden overflow-y-auto",
           className
         )}
@@ -241,7 +241,7 @@ function DropdownMenuSubContent({
       data-slot="dropdown-menu-sub-content"
       sideOffset={4}
       collisionPadding={8}
-      className={cn(MENU, RISE, "min-w-32 overflow-x-hidden", className)}
+      className={cn(MENU, EMERGE, "min-w-32 overflow-x-hidden", className)}
       {...props}
     />
   )

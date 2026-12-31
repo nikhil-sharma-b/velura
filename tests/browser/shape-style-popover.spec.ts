@@ -56,6 +56,8 @@ test("a selected object's fill colour and outline width change from the shape op
   await page.mouse.down()
   await page.mouse.move(cx + 80, cy + 50, { steps: 8 })
   await page.mouse.up()
+  // Both clear of the paper under the left edge, which would tint them.
+  const inside = { x: cx + 60, y: cy }
   const outside = { x: cx + 86, y: cy }
   const paper = await screenPixel(page, outside.x, outside.y)
 
@@ -96,17 +98,25 @@ test("a selected object's fill colour and outline width change from the shape op
 
   // A new fill colour lands on the object as it is picked, and a run of
   // picks is one step to take back.
-  const original = await screenPixel(page, cx, cy)
+  const original = await screenPixel(page, inside.x, inside.y)
   await options.getByLabel("Fill colour").fill("#c0c000")
-  await expect.poll(() => screenPixel(page, cx, cy)).toEqual([192, 192, 0])
+  await expect
+    .poll(() => screenPixel(page, inside.x, inside.y))
+    .toEqual([192, 192, 0])
   // Closed at once, before the pick's frame: the colour still lands.
   await options.getByLabel("Fill colour").fill("#00c040")
   await page.keyboard.press("Escape")
-  await expect.poll(() => screenPixel(page, cx, cy)).toEqual([0, 192, 64])
+  await expect
+    .poll(() => screenPixel(page, inside.x, inside.y))
+    .toEqual([0, 192, 64])
   await page.keyboard.press("ControlOrMeta+z")
-  await expect.poll(() => screenPixel(page, cx, cy)).toEqual(original)
+  await expect
+    .poll(() => screenPixel(page, inside.x, inside.y))
+    .toEqual(original)
   await page.keyboard.press("ControlOrMeta+Shift+z")
-  await expect.poll(() => screenPixel(page, cx, cy)).toEqual([0, 192, 64])
+  await expect
+    .poll(() => screenPixel(page, inside.x, inside.y))
+    .toEqual([0, 192, 64])
   await trigger.click()
 
   // A fill-only object has no outline to colour until it has one.
@@ -141,7 +151,7 @@ test("a selected object's fill colour and outline width change from the shape op
   // Delete takes the selected object away, as in every vector app.
   await page.keyboard.press("Escape")
   await page.keyboard.press("Delete")
-  await expect.poll(() => screenPixel(page, cx, cy)).toEqual(paper)
+  await expect.poll(() => screenPixel(page, inside.x, inside.y)).toEqual(paper)
 })
 
 test("the opacity slider sets a new shape's opacity, then the selected object's", async ({

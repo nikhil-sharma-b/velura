@@ -13,11 +13,13 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/kbd"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PANEL } from "@/components/ui/styles"
 import type { Engine, EngineSnapshot } from "@/engine"
 import { useKeybindLabel } from "@/features/commands/hooks/use-keybinds"
 import { useBoundRegistry } from "@/features/commands/hooks/use-keybind-overrides"
 import { studioCommands } from "@/features/studio/lib/studio-commands"
 import { lastInputWasPointer } from "@/lib/input-modality"
+import { leaves } from "@/lib/motion"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
@@ -198,9 +200,13 @@ export function ColorPanel({
 
   return (
     <div
+      ref={leaves}
       hidden={picking}
       data-takes-pointer
-      className="absolute bottom-full left-1/2 mb-4 w-75 max-w-[calc(100vw-3rem)] -translate-x-1/2"
+      className={cn(
+        "absolute bottom-full left-1/2 mb-4 w-75 max-w-[calc(100vw-3rem)] -translate-x-1/2 slide-in-from-bottom-2 slide-out-to-bottom-1",
+        PANEL
+      )}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented) return
         // The eyedropper's to hear. Hidden, the card can still have the focus
@@ -216,7 +222,7 @@ export function ColorPanel({
         aria-label="Colour picker"
         aria-busy={!state.loaded}
         data-testid="colour-panel"
-        className="scroll-rounded flex max-h-[calc(100dvh-6.875rem)] animate-in flex-col gap-4 overflow-y-auto rounded-xl raised p-4 duration-popover-in ease-appear fade-in-0 outline-none slide-in-from-bottom-2"
+        className="scroll-rounded flex max-h-[calc(100dvh-6.875rem)] flex-col gap-4 overflow-y-auto rounded-xl raised p-4 outline-none"
       >
         <div className="flex shrink-0 items-center gap-2">
           <div

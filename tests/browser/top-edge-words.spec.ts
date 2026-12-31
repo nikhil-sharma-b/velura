@@ -38,6 +38,8 @@ async function openStudio(page: Page, url = "/") {
 async function reveal(page: Page) {
   await page.mouse.move(...TOP_STRIP)
   await expect(tools(page)).toHaveCSS("opacity", "1")
+  // It settles into place for a little longer than it fades.
+  await expect(tools(page)).toHaveCSS("translate", "0px")
 }
 
 /** Pauses drying, or lets it go on, leaving the focus nowhere. */

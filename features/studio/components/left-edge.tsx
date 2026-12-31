@@ -9,6 +9,7 @@ import {
 } from "@phosphor-icons/react"
 import { type ComponentProps, useState } from "react"
 
+import { PickedFill } from "@/components/ui/picked-fill"
 import {
   type EngineSnapshot,
   isSelectionTool,
@@ -16,6 +17,7 @@ import {
   type SelectionTool,
   type Tool,
 } from "@/engine"
+import { glides } from "@/lib/motion"
 import { cn } from "@/lib/utils"
 
 import { type RunCommand, transformCommand } from "../lib/studio-commands"
@@ -29,6 +31,7 @@ function EdgeTool({
   active,
   dimmed = false,
   className,
+  children,
   ...props
 }: ComponentProps<typeof IconButton> & { active: boolean; dimmed?: boolean }) {
   return (
@@ -38,11 +41,14 @@ function EdgeTool({
       size="icon-lg"
       aria-pressed={active}
       className={cn(
-        "rounded-full aria-pressed:bg-ink/8!",
+        "rounded-full aria-pressed:bg-transparent!",
         dimmed && DIMMED_TOOL,
         className
       )}
-    />
+    >
+      <PickedFill className="-inset-px group-aria-pressed/button:bg-ink/8" />
+      {children}
+    </IconButton>
   )
 }
 
@@ -121,7 +127,10 @@ export function LeftEdge({
 
   return (
     <StudioEdge edge="left" edges={edges} off={off}>
-      <div className="absolute top-[max(calc(1rem+var(--rulers)),calc(50%-156px))] left-[22px] flex w-9 flex-col items-center gap-3">
+      <div
+        ref={glides}
+        className="absolute top-[max(calc(1rem+var(--rulers)),calc(50%-156px))] left-[22px] isolate flex w-9 flex-col items-center gap-3"
+      >
         <EdgePin edge="left" edges={edges} className="-mb-1.5" />
         <EdgeTool
           label="Brush tool"

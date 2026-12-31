@@ -38,6 +38,7 @@ import {
   usePlatform,
 } from "@/features/commands/hooks/use-keybinds"
 import { formatChord } from "@/features/commands/lib/chord"
+import { glides } from "@/lib/motion"
 
 import { type RunCommand, studioCommands } from "../lib/studio-commands"
 import { SliderSetting } from "./slider-setting"
@@ -144,6 +145,7 @@ export function SelectionBar({
       className={tool === "magicWand" ? undefined : "pr-3.5"}
     >
       <ToggleGroup.Root
+        ref={glides}
         type="single"
         aria-label="Selection tools"
         value={tool}
@@ -160,6 +162,7 @@ export function SelectionBar({
       </ToggleGroup.Root>
       <BarDivider />
       <ToggleGroup.Root
+        ref={glides}
         type="single"
         aria-label="Selection mode"
         value={mode}

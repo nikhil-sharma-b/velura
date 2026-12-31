@@ -10,7 +10,7 @@ import {
 import { Popover as PopoverPrimitive } from "radix-ui"
 import { useComposedRefs, useControllableState } from "radix-ui/internal"
 
-import { RISE } from "@/components/ui/styles"
+import { EMERGE } from "@/components/ui/styles"
 import { lastInputWasPointer } from "@/lib/input-modality"
 import { cn } from "@/lib/utils"
 
@@ -187,7 +187,11 @@ function Content({
       collisionPadding={12}
       onCloseAutoFocus={(event) => event.preventDefault()}
       {...props}
-      className={cn("z-50 rounded-xl raised p-3 outline-none", RISE, className)}
+      className={cn(
+        "z-50 rounded-xl raised p-3 outline-none",
+        EMERGE,
+        className
+      )}
       onPointerDownOutside={(event) => {
         // Only a modal popover needs this: a non-modal one already ignores a
         // press on its trigger and lets the click toggle it.

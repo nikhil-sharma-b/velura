@@ -72,15 +72,20 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
 
+  /* The curve starts gently: one as quick as an exponential has half of a fade
+     there in its first frame, which is a flash. */
+  --ease-appear: cubic-bezier(0.3, 0.2, 0.2, 1);
   /* The delay is how long the pointer rests before the thing appears. */
-  --ease-appear: cubic-bezier(0.16, 1, 0.3, 1);
   --transition-delay-edge: 400ms;
-  --transition-duration-edge-in: 180ms;
-  --transition-duration-edge-out: 120ms;
+  --transition-duration-edge-in: 280ms;
+  --transition-duration-edge-settle: 420ms;
+  --transition-duration-edge-out: 220ms;
+  --transition-duration-edge-cut: 100ms;
   --transition-delay-tooltip: 400ms;
   --transition-duration-tooltip: 120ms;
   --transition-duration-popover-in: 200ms;
   --transition-duration-popover-out: 140ms;
+  --transition-duration-glide: 220ms;
   --transition-duration-toast: 200ms;
   --toast-stay: 4s;
 
@@ -91,6 +96,15 @@
   /* The canvas's spinner while it opens or restarts, in steps for the same
      reason: it turns while the painting is still being brought in. */
   --animate-tick: spin 1s steps(12) infinite;
+  /* What a panel has come to lie over, out of its way before it is there. */
+  --animate-covered: covered var(--transition-duration-edge-cut)
+    var(--ease-appear) forwards;
+  @keyframes covered {
+    to {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
   @keyframes breathe {
     50% {
       opacity: 0.5;
@@ -338,26 +352,36 @@ body:has(
 }
 
 /* An edge of the studio, or the veil under it: `data-shown` while it shows,
-   `data-cut` where it went for a stroke, so at once. The slide is only for
-   coming in; going, it waits for the fade to end. */
+   `data-cut` where it went for a stroke, so out of its way in a blink and
+   without moving. The veil spreads in from the edge by `--edge-spread`, and
+   the tools slide in by `--edge-slide` and settle on it `--edge-lag` behind.
+   Each goes back the way it came. */
 @utility edge-fade {
   opacity: 0;
   translate: var(--edge-slide, 0);
-  transition:
-    opacity var(--transition-duration-edge-out) var(--ease-appear),
-    translate 0s var(--transition-duration-edge-out);
+  scale: var(--edge-spread, 1);
+  transition: var(--transition-duration-edge-out) var(--ease-appear);
+  transition-property: opacity, translate, scale;
   &[data-shown] {
     opacity: 1;
     translate: 0;
-    transition:
-      opacity var(--transition-duration-edge-in) var(--ease-appear),
-      translate var(--transition-duration-edge-in) var(--ease-appear);
+    scale: 1;
+    transition-duration:
+      var(--transition-duration-edge-in),
+      var(--transition-duration-edge-settle),
+      var(--transition-duration-edge-settle);
+    transition-delay: var(--edge-lag, 0ms);
   }
   &[data-cut]:not([data-shown]) {
-    transition: none;
+    transition-duration: var(--transition-duration-edge-cut), 0s, 0s;
+    transition-delay:
+      0s,
+      var(--transition-duration-edge-cut),
+      var(--transition-duration-edge-cut);
   }
   @media (prefers-reduced-motion: reduce) {
     translate: 0;
+    scale: 1;
   }
 }
 
